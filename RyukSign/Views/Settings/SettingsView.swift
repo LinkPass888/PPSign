@@ -99,8 +99,8 @@ extension SettingsView {
                     Label {
                         NBTitleWithSubtitleView(
                             title: .localized("Apple ID"),
-                            subtitle: AppleAccountStore.selected.map {
-                                $0.teamName.map { name in "\($0.email) · \(name)" } ?? $0.email
+                            subtitle: AppleAccountStore.selected.map { account in
+                                account.teamName.map { name in "\(account.email) · \(name)" } ?? account.email
                             } ?? .localized("No Apple ID")
                         )
                     } icon: {
