@@ -190,7 +190,7 @@ extension SettingsView {
                 Label {
                     Text(verbatim: .localized("About %@", arguments: Bundle.main.name))
                 } icon: {
-					FRAppIconView(size: 29)
+					FRAppIconView(size: 20)
                 }
             }
             
