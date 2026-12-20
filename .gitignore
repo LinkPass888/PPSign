@@ -97,3 +97,5 @@ manifest-worker
 # Rust engine build products
 RustCore/target/
 RustCore/SideInstallerFFI.xcframework/
+
+!RustCore/vendor/apple-codesign-quick/assets/*.cer
