@@ -17,7 +17,9 @@ extension SourcesAddView {
 		}
 
 		do {
-			let (data, response) = try await URLSession.shared.data(from: RyukSignAPI.reposListURL)
+			var request = URLRequest(url: RyukSignAPI.reposListURL)
+			request.cachePolicy = .reloadIgnoringLocalCacheData
+			let (data, response) = try await URLSession.shared.data(for: request)
 
 			guard let httpResponse = response as? HTTPURLResponse,
 				httpResponse.statusCode == 200 else {
