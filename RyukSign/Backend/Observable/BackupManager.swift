@@ -154,7 +154,6 @@ final class BackupManager {
 	private static let _settingDenylist: Set<String> = [
 		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
 		"feather.selectedCert",
-		"RyukSign.premiumSourceHosts",       // premium activation is install-bound
 		"RyukSign.defaultImportFolderName",
 		"RyukSign.defaultImportFolderBookmark", // security-scoped, dead on another install
 		"Feather.downloadBubblePositionX",
@@ -222,7 +221,6 @@ final class BackupManager {
 		if components.contains(.sources) {
 			sources = Storage.shared.getSources().compactMap { source in
 				guard let url = source.sourceURL, let identifier = source.identifier else { return nil }
-				guard !RyukSignAPI.isPremiumSource(url) else { return nil }
 				return .init(identifier: identifier, name: source.name, url: url, iconURL: source.iconURL)
 			}
 			if !sources.isEmpty { written.insert(.sources) }

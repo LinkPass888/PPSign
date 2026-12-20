@@ -34,7 +34,6 @@ struct SourcesAddView: View {
 	@State var recommendedSourcesData: [(url: URL, data: ASRepository)] = []
 	let recommendedSources: [URL] = [
 		"https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/app-repo.json",
-		"https://source.ryuksign.com/",
 		"https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json",
 		"https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json",
 		"https://github.com/chachillie/Flycast-iOS/raw/main/flycast-ios.json",
@@ -55,11 +54,6 @@ struct SourcesAddView: View {
 	@State var ryukRepos: [URL] = []
 	@State var ryukReposCount: Int = 0
 	@State var ryukReposFetchError: String? = nil
-
-	// MARK: - Premium RyukSign API
-	@State private var _showResetConfirmation = false
-	@State private var _showRestorePrompt = false
-	@ObservedObject var _premium = PremiumManager.shared
 
 	@State private var _isImporting = false
 	@State var _isAddingRyukRepos = false
@@ -84,28 +78,7 @@ struct SourcesAddView: View {
 				} message: {
 					Text(ryukReposFetchError ?? .localized("An unknown error occurred"))
 				}
-				.alert("Reset Premium?", isPresented: $_showResetConfirmation) {
-					Button("Reset", role: .destructive) {
-						_resetPremium()
-					}
-					Button("Cancel", role: .cancel) { }
-				} message: {
-					Text("This will remove all RyukSign premium repositories and clear your activation. You will need a new key to reactivate.")
-				}
-				.alert("Premium Found", isPresented: $_showRestorePrompt) {
-					Button("Restore") {
-						_restorePremium()
-					}
-					Button("No Thanks", role: .destructive) {
-						RyukSignAPI.clearPremiumIdentity()
-					}
-				} message: {
-					Text("A previous RyukSign premium activation was found on this device. Would you like to restore your premium repositories?")
-				}
 				.task {
-					RyukSignAPI.migrateIfNeeded()
-					_premium.refresh()
-					Task { await _premium.refreshTerm() }
 					await _fetchRecommendedRepositories()
 					await _fetchRyukReposList()
 				}
@@ -120,7 +93,6 @@ struct SourcesAddView: View {
 		Form {
 			sourceURLSection
 			importExportSection
-			premiumRyukSignSection
 			ryukReposSection
 			displaySection
 			featuredSection
@@ -179,100 +151,6 @@ struct SourcesAddView: View {
 	}
 
 	@ViewBuilder
-	var premiumRyukSignSection: some View {
-		Section {
-			if _premium.isActive {
-				NavigationLink {
-					PremiumSettingsView()
-				} label: {
-					HStack {
-						Image(systemName: "crown.fill")
-							.foregroundColor(.yellow)
-						VStack(alignment: .leading, spacing: 2) {
-							Text("Premium RyukSign")
-								.font(.headline)
-								.foregroundColor(.primary)
-							Text(_premium.termText ?? .localized("Premium activated"))
-								.font(.caption)
-								.foregroundColor(_premium.isEndingSoon ? .orange : .green)
-						}
-						Spacer()
-						Image(systemName: _premium.isEndingSoon ? "clock.badge.exclamationmark.fill" : "checkmark.seal.fill")
-							.foregroundColor(_premium.isEndingSoon ? .orange : .green)
-					}
-				}
-				.swipeActions(edge: .trailing) {
-					Button("Reset", role: .destructive) {
-						_showResetConfirmation = true
-					}
-				}
-			} else {
-				Button(action: {
-					if RyukSignAPI.hasStoredPremiumButNotLocal {
-						_showRestorePrompt = true
-					} else {
-						_redeemPremium()
-					}
-				}) {
-					HStack {
-						Image(systemName: "crown.fill")
-							.foregroundColor(.yellow)
-						VStack(alignment: .leading, spacing: 2) {
-							Text("Premium RyukSign")
-								.font(.headline)
-								.foregroundColor(.primary)
-							Text("Redeem API key for premium repos")
-								.font(.caption)
-								.foregroundColor(.secondary)
-						}
-						Spacer()
-						if _premium.isWorking {
-							ProgressView()
-								.scaleEffect(0.8)
-						} else {
-							Image(systemName: "key.fill")
-								.foregroundColor(.secondary)
-								.font(.caption)
-						}
-					}
-					.contentShape(Rectangle())
-				}
-				.buttonStyle(PlainButtonStyle())
-				.disabled(_premium.isWorking)
-
-				Button(action: {
-					UIApplication.shared.open(RyukSignAPI.shopURL)
-				}) {
-					HStack {
-						Image(systemName: "cart.fill")
-							.foregroundColor(.blue)
-						VStack(alignment: .leading, spacing: 2) {
-							Text("Get a Key")
-								.font(.headline)
-								.foregroundColor(.primary)
-							Text("$7 a year · one key per device")
-								.font(.caption)
-								.foregroundColor(.secondary)
-						}
-						Spacer()
-						Image(systemName: "arrow.up.right")
-							.foregroundColor(.secondary)
-							.font(.caption)
-					}
-					.contentShape(Rectangle())
-				}
-				.buttonStyle(PlainButtonStyle())
-			}
-		} footer: {
-			if _premium.isActive {
-				Text("Tap to manage premium options, or swipe left to reset.")
-			} else {
-				Text("One key per device. Changing phones? Reset your key on the dashboard.")
-			}
-		}
-	}
-
-	@ViewBuilder
 	var ryukReposSection: some View {
 		Section {
 			Button(action: {
@@ -327,12 +205,9 @@ struct SourcesAddView: View {
 				.contentShape(Rectangle())
 			}
 			.buttonStyle(PlainButtonStyle())
-			.disabled(_premium.isActive || _isAddingRyukRepos || (ryukReposCount == 0 && ryukReposFetchError == nil))
-			.opacity(_premium.isActive ? 0.4 : 1.0)
+			.disabled(_isAddingRyukRepos || (ryukReposCount == 0 && ryukReposFetchError == nil))
 		} footer: {
-			if _premium.isActive {
-				Text("Already included in your premium repositories.")
-			} else if let error = ryukReposFetchError {
+			if let error = ryukReposFetchError {
 				Text(error)
 					.foregroundColor(.red)
 			} else {

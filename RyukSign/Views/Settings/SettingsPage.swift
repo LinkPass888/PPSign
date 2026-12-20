@@ -19,7 +19,6 @@ enum SettingsPage: CaseIterable {
 	case tabBar
 	case notifications
 	case sources
-	case premium
 	case downloads
 	case selfUpdates
 	case appUpdates
@@ -43,7 +42,6 @@ enum SettingsPage: CaseIterable {
 		case .tabBar: .localized("Tab Bar")
 		case .notifications: .localized("Notifications")
 		case .sources: .localized("Sources")
-		case .premium: .localized("Premium RyukSign")
 		case .downloads: .localized("Downloads")
 		case .selfUpdates: .localized("RyukSign Updates")
 		case .appUpdates: .localized("App Updates")
@@ -69,7 +67,6 @@ enum SettingsPage: CaseIterable {
 		case .tabBar: "squares.below.rectangle"
 		case .notifications: "bell.badge"
 		case .sources: "globe.desk"
-		case .premium: "crown"
 		case .downloads: "arrow.down.circle"
 		case .selfUpdates: "arrow.triangle.2.circlepath"
 		case .appUpdates: "app.badge.checkmark"
@@ -96,7 +93,6 @@ enum SettingsPage: CaseIterable {
 		case .tabBar: ["Open On Launch"]
 		case .notifications: ["Success", "Info", "Errors", "Undo", "Style", "Position", "Countdown", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Store Cell Appearance", "Show All Repos by Default", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh"]
-		case .premium: []
 		case .downloads: ["Download Display Style", "Background Downloads Initial State", "Show in Sources Tab", "Overlay Theme", "Dynamic Overlay Size", "Keep Recent Downloads"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Ignored Updates"]
@@ -124,7 +120,6 @@ enum SettingsPage: CaseIterable {
 		case .tabBar: TabBarSettingsView()
 		case .notifications: ToastSettingsView()
 		case .sources: SourcesSettingsView()
-		case .premium: PremiumSettingsView()
 		case .downloads: DownloadsSettingsView()
 		case .selfUpdates: UpdatesSettingsView()
 		case .appUpdates: AppUpdatesSettingsView()

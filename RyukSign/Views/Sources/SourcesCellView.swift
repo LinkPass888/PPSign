@@ -26,11 +26,6 @@ struct SourcesCellView: View {
 		source.identifier ?? source.sourceURL?.absoluteString ?? ""
 	}
 
-	private var _isPremiumSource: Bool {
-		guard let url = source.sourceURL else { return false }
-		return RyukSignAPI.isPremiumSource(url)
-	}
-
 	// MARK: Body
 	var body: some View {
 		let isRegular = horizontalSizeClass != .compact
@@ -41,11 +36,6 @@ struct SourcesCellView: View {
 				subtitle: _subtitle,
 				iconUrl: source.iconURL
 			)
-			if _isPremiumSource {
-				Image(systemName: "crown.fill")
-					.foregroundColor(.yellow)
-					.font(.caption)
-			}
 			if _isExcluded {
 				Image(systemName: "eye.slash")
 					.foregroundColor(.secondary)
@@ -74,9 +64,7 @@ struct SourcesCellView: View {
 						.tint(.yellow)
 				}
 				.swipeActions {
-					if !_isPremiumSource {
-						_deleteAction()
-					}
+					_deleteAction()
 					_excludeAction()
 						.tint(.orange)
 					_copyAction()
@@ -85,10 +73,8 @@ struct SourcesCellView: View {
 					_favoriteAction()
 					_copyAction()
 					_excludeAction()
-					if !_isPremiumSource {
-						Divider()
-						_deleteAction()
-					}
+					Divider()
+					_deleteAction()
 					Divider()
 					Button(.localized("User-Agent"), systemImage: "network") {
 						_isEditingUserAgent = true

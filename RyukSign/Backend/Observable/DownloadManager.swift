@@ -526,8 +526,6 @@ class DownloadManager: NSObject, ObservableObject {
 		request.allowsConstrainedNetworkAccess = true
 		request.setValue("gzip, deflate, br", forHTTPHeaderField: "Accept-Encoding")
 
-		// Auth headers for premium sources.
-		RyukSignAPI.applyAuthHeaders(to: &request)
 		request.setValue(UserAgentSettings.value(forSource: origin?.source), forHTTPHeaderField: "User-Agent")
 
 		let task = session.downloadTask(with: request)
@@ -619,7 +617,6 @@ class DownloadManager: NSObject, ObservableObject {
 		} else {
 			let url = download.task?.originalRequest?.url ?? download.url
 			var request = URLRequest(url: url)
-			RyukSignAPI.applyAuthHeaders(to: &request)
 			request.setValue(UserAgentSettings.value(forSource: download.origin?.source), forHTTPHeaderField: "User-Agent")
 			let task = session!.downloadTask(with: request)
 			download.task = task

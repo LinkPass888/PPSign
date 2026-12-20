@@ -39,7 +39,6 @@ extension Storage {
 		guard !sources.isEmpty else { return }
 
 		let snapshots = sources.map(ManagedSnapshot.init)
-		let urls = sources.compactMap(\.sourceURL)
 		let message: String = sources.count == 1
 			? .localized("Deleted %@", arguments: sources[0].name ?? .localized("Unknown"))
 			: .localized("Deleted %lld repositories", arguments: sources.count)
@@ -52,10 +51,7 @@ extension Storage {
 				.filter { !sourceExists($0.values["identifier"] as? String ?? "") }
 				.forEach { $0.restore(in: context) }
 			saveContext()
-		}, commit: { [self] in
-			let remaining = getSources().compactMap(\.sourceURL)
-			urls.forEach { RyukSignAPI.unregisterPremiumSourceIfNeeded($0, remainingSourceURLs: remaining) }
-		})
+		}, commit: {})
 	}
 }
 

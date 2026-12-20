@@ -40,7 +40,6 @@ struct SourcesView: View {
 	}
 
 	@ObservedObject var appNavigationManager = AppNavigationManager.shared
-	@ObservedObject private var _premiumFilter = PremiumFilterPreferences.shared
 
 	private var _filteredSources: [AltSource] {
 		_sources.filter { _searchText.isEmpty || ($0.name?.localizedCaseInsensitiveContains(_searchText) ?? false) }
@@ -69,11 +68,6 @@ struct SourcesView: View {
 		.onChange(of: _isEditMode) { isEditing in
 			if !isEditing {
 				_selectedSources.removeAll()
-			}
-		}
-		.onChange(of: _premiumFilter.stamp) { _ in
-			Task {
-				await viewModel.fetchSources(_sources, refresh: true)
 			}
 		}
 		.onChange(of: scenePhase) { newPhase in
@@ -248,23 +242,15 @@ struct SourcesView: View {
 
 	@ViewBuilder
 	private func selectionButton(for source: AltSource) -> some View {
-		let isPremium = source.sourceURL.map { RyukSignAPI.isPremiumSource($0) } ?? false
 		Button {
 			toggleSelection(for: source)
 		} label: {
 			let isSelected = _selectedSources.contains(source)
-			if isPremium {
-				Image(systemName: "lock.fill")
-					.font(.title3)
-					.foregroundColor(.secondary.opacity(0.5))
-			} else {
-				Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-					.font(.title3)
-					.foregroundColor(isSelected ? .accentColor : .secondary)
-			}
+			Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+				.font(.title3)
+				.foregroundColor(isSelected ? .accentColor : .secondary)
 		}
 		.buttonStyle(.plain)
-		.disabled(isPremium)
 	}
 
 	@ViewBuilder
@@ -375,15 +361,10 @@ struct SourcesView: View {
 
 	// MARK: - Selection Methods
 	private var _deletableSources: [AltSource] {
-		_filteredSources.filter { source in
-			guard let url = source.sourceURL else { return true }
-			return !RyukSignAPI.isPremiumSource(url)
-		}
+		_filteredSources
 	}
 
 	private func toggleSelection(for source: AltSource) {
-		// Don't allow selecting premium sources
-		if let url = source.sourceURL, RyukSignAPI.isPremiumSource(url) { return }
 		if _selectedSources.contains(source) {
 			_selectedSources.remove(source)
 		} else {
@@ -405,12 +386,8 @@ struct SourcesView: View {
 	}
 
 	private func deleteSelectedSources() {
-		// Premium sources can only be removed via Reset Premium.
-		let sources = _selectedSources.filter { source in
-			source.sourceURL.map { !RyukSignAPI.isPremiumSource($0) } ?? true
-		}
 		withAnimation {
-			Storage.shared.trashSources(Array(sources))
+			Storage.shared.trashSources(Array(_selectedSources))
 			_selectedSources.removeAll()
 			_isEditMode = false
 		}
