@@ -119,6 +119,7 @@ extension SettingsView {
             _link(.signingOptions)
             _link(.tweaks)
             _link(.installation)
+            _link(.advanced)
         }
 
         NBSection(.localized("Sources & Updates")) {

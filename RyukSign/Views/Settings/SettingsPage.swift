@@ -26,6 +26,7 @@ enum SettingsPage: CaseIterable {
 	case signingOptions
 	case tweaks
 	case installation
+	case advanced
 	case filesCompression
 	case webManager
 	case storage
@@ -49,6 +50,7 @@ enum SettingsPage: CaseIterable {
 		case .signingOptions: .localized("Signing Options")
 		case .tweaks: .localized("Tweaks")
 		case .installation: .localized("Installation")
+		case .advanced: .localized("Advanced")
 		case .filesCompression: .localized("Files & Compression")
 		case .webManager: .localized("Web Manager")
 		case .storage: .localized("Storage")
@@ -74,6 +76,7 @@ enum SettingsPage: CaseIterable {
 		case .signingOptions: "signature"
 		case .tweaks: "wrench.and.screwdriver"
 		case .installation: "arrow.down.app"
+		case .advanced: "slider.horizontal.3"
 		case .filesCompression: "archivebox"
 		case .webManager: "externaldrive.badge.wifi"
 		case .storage: "internaldrive"
@@ -100,6 +103,7 @@ enum SettingsPage: CaseIterable {
 		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Provisioning", "Force Localize", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
 		case .tweaks: []
 		case .installation: ["Installation Type"]
+		case .advanced: ["Pairing", "Loopback", "Device IP", "Start LocalDevVPN when needed"]
 		case .filesCompression: ["Compression Level", "Compression Engine", "Show Sheet when Exporting", "Remember Last Export Location", "Import Folders"]
 		case .webManager: ["Enable Server", "Port", "Require Password", "Keep Alive"]
 		case .storage: ["Free Up Space", "Automatic Cleanup"]
@@ -127,6 +131,7 @@ enum SettingsPage: CaseIterable {
 		case .signingOptions: ConfigurationView()
 		case .tweaks: TweakLibraryList().navigationTitle(.localized("Tweaks"))
 		case .installation: InstallationView()
+		case .advanced: AdvancedSettingsView()
 		case .filesCompression: FilesCompressionView()
 		case .webManager: WebManagerView()
 		case .storage: StorageView()

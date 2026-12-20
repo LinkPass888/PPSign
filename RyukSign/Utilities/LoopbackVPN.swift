@@ -7,6 +7,25 @@
 
 import UIKit
 
+/// The loopback address of this device, as in SideInstaller's Advanced
+/// settings. Editable in Settings → Advanced; pairing, heartbeat, and
+/// loopback detection all read it from here.
+enum DeviceIPSettings {
+	static let key = "PPSign.deviceIP"
+	static let defaultAddress = "10.7.0.1"
+
+	static var current: String {
+		let saved = UserDefaults.standard.string(forKey: key)?
+			.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		return isValidIPv4(saved) ? saved : defaultAddress
+	}
+
+	static func isValidIPv4(_ value: String) -> Bool {
+		var addr = in_addr()
+		return inet_pton(AF_INET, value, &addr) == 1
+	}
+}
+
 enum LoopbackVPN {
 	static let autoConnectKey = "Feather.autoConnectLoopbackVPN"
 	static let appStoreURL = "https://apps.apple.com/us/app/localdevvpn/id6755608044"
@@ -31,6 +50,19 @@ enum LoopbackVPN {
 	@MainActor
 	static func connect() {
 		UIApplication.open("localdevvpn://enable?scheme=ryuksign")
+	}
+
+	/// Whether a tunnel interface carries the loopback route, without the
+	/// socket probe `isConnected` adds on pre-RSD systems.
+	static var isTunnelUp: Bool { _isTunnelUp }
+
+	/// Which app most likely carries the loopback, for status display.
+	/// LocalDevVPN is detectable by its URL scheme; anything else carrying
+	/// the tunnel is assumed to be WireGuard.
+	@MainActor
+	static var carrierName: String? {
+		guard _isTunnelUp else { return nil }
+		return isAppInstalled ? "LocalDevVPN" : "WireGuard"
 	}
 
 	static var isConnected: Bool {

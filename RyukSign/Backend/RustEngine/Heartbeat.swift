@@ -28,7 +28,8 @@ public class HeartbeatManager {
 	public var heartbeatThread: Thread?
 	
 	public var sessionId: UInt32? = nil
-	public let ipAddress: String = "10.7.0.1"
+	/// Loopback device address, editable in Settings → Advanced.
+	public var ipAddress: String { DeviceIPSettings.current }
 	public let port: UInt16 = UInt16(LOCKDOWN_PORT)
 	public let port_rsd: UInt16 = UInt16(49152)
 	
