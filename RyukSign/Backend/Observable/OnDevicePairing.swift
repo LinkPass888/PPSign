@@ -124,7 +124,7 @@ final class OnDevicePairing: ObservableObject {
 		guard state.isActive else { return }
 		if let _service {
 			DNSServiceRefDeallocate(_service)
-			_service = nil
+			self._service = nil
 		}
 		var record = Data()
 		for (key, value) in txt.sorted(by: { $0.key < $1.key }) {
