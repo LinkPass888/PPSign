@@ -156,7 +156,7 @@ struct AppleIDSettingsView: View {
 		} footer: {
 			Text(.localized("Anisette provides the device attestation Apple sign-in requires. Automatic tries the selected server first, then the others."))
 		}
-	
+	}
 }
 
 // MARK: - Login sheet
