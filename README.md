@@ -4,7 +4,7 @@
 [![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/LinkPass888/PPSign/total)](https://github.com/LinkPass888/PPSign/releases)
 [![GitHub License](https://img.shields.io/github/license/LinkPass888/PPSign?color=%23C96FAD)](https://github.com/LinkPass888/PPSign/blob/main/LICENSE)
 
-PPSign signs and installs iOS apps on device using your own certificate. It is derived from [Feather](https://github.com/claration/Feather) by [claration](https://github.com/claration) and [RyukSign](https://github.com/faroukbmiled/RyukSign) by [faroukbmiled](https://github.com/faroukbmiled), with a Tweak Manager, a file transfer server, a better download manager and curated repositories added on top. Upstream attribution is kept, see [Acknowledgements](#acknowledgements).
+PPSign signs and installs iOS apps on device using your own certificate or your Apple ID. It is derived from [Feather](https://github.com/claration/Feather) by [claration](https://github.com/claration) and [RyukSign](https://github.com/faroukbmiled/RyukSign) by [faroukbmiled](https://github.com/faroukbmiled), with a Tweak Manager, a file transfer server, a better download manager and curated repositories added on top. Upstream attribution is kept, see [Acknowledgements](#acknowledgements).
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset=".github/images/Image-light.png"><img alt="PPSign" src=".github/images/Image-light.png"></picture></p>
 
@@ -26,6 +26,7 @@ Added on top of Feather:
 - **Updates:** see which Library apps have a newer version in your sources, pick or pin the source, or ignore an app
 - **Sources:** offline copies that open instantly, favorites, sorting and combined news
 - Curated repositories and a configurable tab bar
+- **Apple ID signing:** sign in with your Apple ID (2FA and team selection included) and sign apps with a free developer account, refreshed every 7 days; GitHub repositories work as sources too
 
 ## How it works
 
@@ -41,12 +42,13 @@ Get the latest `.ipa` from [Releases](https://github.com/LinkPass888/PPSign/rele
 
 ## Building
 
-Requires Xcode 27. See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details.
+Requires Xcode 27 and Rust (`rustup target add aarch64-apple-ios`). See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for details.
 
 ```bash
 git clone --recursive https://github.com/LinkPass888/PPSign.git
 cd PPSign
 make deps
+make rust
 open RyukSign.xcworkspace
 ```
 
@@ -60,7 +62,9 @@ Read the [contribution guide](.github/CONTRIBUTING.md).
 
 - [claration](https://github.com/claration), author of [Feather](https://github.com/claration/Feather)
 - [faroukbmiled](https://github.com/faroukbmiled), author of [RyukSign](https://github.com/faroukbmiled/RyukSign)
+- [SideInstaller by FrizzleM](https://github.com/FrizzleM/SideInstaller), whose Rust core (`RustCore/`, see its README and license) powers Apple ID sign-in, provisioning, signing, pairing and installation
 - [idevice](https://github.com/jkcoxson/idevice), used to talk to `installd`
+- [isideload](https://github.com/nab138/isideload), Apple ID authentication and developer-portal signing
 - [backloop.dev](https://backloop.dev/), localhost with a public SSL certificate
 - [Vapor](https://github.com/vapor/vapor), HTTP server
 - [Zsign](https://github.com/zhlynn/zsign), on-device signing
@@ -72,7 +76,7 @@ Read the [contribution guide](.github/CONTRIBUTING.md).
 
 ## License
 
-[GPL-3.0](./LICENSE), the same license as Feather. The full source for every release is this repository. Contributions are licensed under GPL-3.0.
+[GPL-3.0](./LICENSE), the same license as Feather. The full source for every release is this repository. Contributions are licensed under GPL-3.0. `RustCore/` is incorporated from SideInstaller by FrizzleM under its own license (`RustCore/LICENSE-SideInstaller.md`): source distribution with attribution, no commercial use.
 
 ## Disclaimer
 
