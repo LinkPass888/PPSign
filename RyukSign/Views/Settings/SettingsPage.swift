@@ -43,7 +43,7 @@ enum SettingsPage: CaseIterable {
 		case .notifications: .localized("Notifications")
 		case .sources: .localized("Sources")
 		case .downloads: .localized("Downloads")
-		case .selfUpdates: .localized("RyukSign Updates")
+		case .selfUpdates: .localized("PPSign Updates")
 		case .appUpdates: .localized("App Updates")
 		case .certificates: .localized("Certificates")
 		case .signingOptions: .localized("Signing Options")

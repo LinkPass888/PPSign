@@ -4,10 +4,10 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>ryuk.app.Feather.background.download</string>
-		<string>ryuk.app.Feather.background.download.continued</string>
-		<string>ryuk.app.Feather.background.maintenance</string>
-		<string>ryuk.app.Feather.background.refresh</string>
+		<string>com.linkpass.ppsign.background.download</string>
+		<string>com.linkpass.ppsign.background.download.continued</string>
+		<string>com.linkpass.ppsign.background.maintenance</string>
+		<string>com.linkpass.ppsign.background.refresh</string>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>

@@ -1,4 +1,4 @@
-NAME := RyukSign
+NAME := PPSign
 PLATFORM := iphoneos
 SCHEMES := RyukSign
 TMP := $(TMPDIR)/$(NAME)
@@ -54,7 +54,7 @@ $(SCHEMES): deps
 	ln -sf "$(STAGE)/Payload" Payload
 	
 	mkdir -p packages
-	zip -r9 "packages/$@.ipa" Payload
+	zip -r9 "packages/PPSign.ipa" Payload
 
 maccatalyst: deps
 	xcodebuild \

@@ -33,7 +33,7 @@ struct SourcesAddView: View {
 
 	@State var recommendedSourcesData: [(url: URL, data: ASRepository)] = []
 	let recommendedSources: [URL] = [
-		"https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/app-repo.json",
+		"https://raw.githubusercontent.com/LinkPass888/PPSign/refs/heads/main/app-repo.json",
 		"https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json",
 		"https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json",
 		"https://github.com/chachillie/Flycast-iOS/raw/main/flycast-ios.json",
@@ -68,7 +68,7 @@ struct SourcesAddView: View {
 			formContent
 				.toolbar { toolbarContent }
 				.animation(.default, value: _filteredRecommendedSourcesData.map { $0.data.id ?? "" })
-				.alert("Failed to Load Ryuk Repos", isPresented: $_showRyukErrorAlert) {
+				.alert("Failed to Load PPSign Repos", isPresented: $_showRyukErrorAlert) {
 					Button("OK", role: .cancel) { }
 					Button("Retry") {
 						Task {
@@ -171,11 +171,11 @@ struct SourcesAddView: View {
 					Image(systemName: "bolt.fill")
 						.foregroundColor(.orange)
 					VStack(alignment: .leading, spacing: 2) {
-						Text("Ryuk Repos")
+						Text("PPSign Repos")
 							.font(.headline)
 							.foregroundColor(.primary)
 						if ryukReposCount > 0 {
-							Text("Add \(ryukReposCount) Ryuk crafted repositories")
+							Text("Add \(ryukReposCount) curated repositories")
 								.font(.caption)
 								.foregroundColor(.secondary)
 						} else if ryukReposFetchError != nil {
@@ -211,7 +211,7 @@ struct SourcesAddView: View {
 				Text(error)
 					.foregroundColor(.red)
 			} else {
-				Text("Add a collection of popular repositories crafted by Ryuk.")
+				Text("Add a collection of popular repositories.")
 			}
 		}
 	}

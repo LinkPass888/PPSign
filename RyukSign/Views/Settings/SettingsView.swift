@@ -29,7 +29,7 @@ struct SettingsView: View {
         _certificates.selected(_storedSelectedCert)
     }
 
-    private let _githubUrl = "https://github.com/faroukbmiled/RyukSign"
+    private let _githubUrl = "https://github.com/LinkPass888/PPSign"
 
     @State private var _search = ""
     @State private var _route: SettingsRoute? = SettingsRoute(page: .about)

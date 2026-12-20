@@ -24,12 +24,12 @@ jobs:
       - name: Use Xcode 27.1
         run: sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
 
-      - name: Compile RyukSign
+      - name: Compile PPSign
         run: make
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: RyukSign-ipa
+          name: PPSign-ipa
           path: packages/*.ipa
           if-no-files-found: error

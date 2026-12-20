@@ -638,7 +638,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSign;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
@@ -662,8 +662,8 @@
 					"$(PROJECT_DIR)/RyukSign/Resources/idevice",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.2;
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "@all devices dist";
@@ -709,7 +709,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSign;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
@@ -733,8 +733,8 @@
 					"$(PROJECT_DIR)/RyukSign/Resources/idevice",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.2;
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "@all devices dist";
@@ -844,7 +844,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSign;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
@@ -868,8 +868,8 @@
 					"$(PROJECT_DIR)/RyukSign/Resources/idevice",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.2;
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "@all devices dist";
@@ -903,7 +903,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = thewonderofyou.RyukSignTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -995,7 +995,7 @@
 				GCC_PREPROCESSOR_DEFINITIONS = "APPSTORE=1";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSign/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSign;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "RyukSign uses the local network to pair this device and to share files with Web Manager.";
@@ -1019,8 +1019,8 @@
 					"$(PROJECT_DIR)/RyukSign/Resources/idevice",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 15.2;
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "@all devices dist";
@@ -1053,7 +1053,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = thewonderofyou.RyukSignTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -1080,7 +1080,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignWidgetExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignWidgetExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSignWidgetExtension;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1088,8 +1088,8 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com.FeatherWidgetExtension;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "ryuksign widget";
@@ -1121,7 +1121,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignWidgetExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignWidgetExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSignWidgetExtension;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1129,8 +1129,8 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com.FeatherWidgetExtension;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "ryuksign widget";
@@ -1162,7 +1162,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignWidgetExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignWidgetExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSignWidgetExtension;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1170,8 +1170,8 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com.FeatherWidgetExtension;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "ryuksign widget";
@@ -1204,7 +1204,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = RyukSignWidgetExtension/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = RyukSignWidgetExtension;
+				INFOPLIST_KEY_CFBundleDisplayName = PPSignWidgetExtension;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1212,8 +1212,8 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 4.5.0;
-				PRODUCT_BUNDLE_IDENTIFIER = ryuk2.anoxclan.com.FeatherWidgetExtension;
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "ryuksign widget";
@@ -1245,7 +1245,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = thewonderofyou.RyukSignTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -1270,7 +1270,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = thewonderofyou.RyukSignTests;
+				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;

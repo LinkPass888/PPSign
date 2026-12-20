@@ -1,34 +1,30 @@
 {
-  "name": "RyukSign Repository",
+  "name": "PPSign Repository",
   "subtitle": "On-device iOS app signer and installer.",
-  "description": "RyukSign is an on-device app signer and installer for iOS, derived from Feather. It extends Feather with a Tweak Manager, a built-in File Transfer / Web Manager server, an enhanced download manager, an app update checker, and curated repository support.",
-  "iconURL": "https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/repo-icon.png",
-  "headerURL": "https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/repo-icon.png",
-  "website": "https://github.com/faroukbmiled/RyukSign",
+  "description": "PPSign is an on-device iOS app signer and installer, derived from Feather and RyukSign. It adds a Tweak Manager, a built-in File Transfer / Web Manager server, an enhanced download manager, an app update checker, and curated repository support.",
+  "iconURL": "https://raw.githubusercontent.com/LinkPass888/PPSign/refs/heads/main/repo-icon.png",
+  "headerURL": "https://raw.githubusercontent.com/LinkPass888/PPSign/refs/heads/main/repo-icon.png",
+  "website": "https://github.com/LinkPass888/PPSign",
   "tintColor": "C96FAD",
-  "sourceURL": "https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/app-repo.json",
+  "sourceURL": "https://raw.githubusercontent.com/LinkPass888/PPSign/refs/heads/main/app-repo.json",
   "apps": [
     {
-      "name": "RyukSign",
-      "bundleIdentifier": "ryuk2.anoxclan.com",
-      "developerName": "faroukbmiled",
+      "name": "PPSign",
+      "bundleIdentifier": "com.linkpass.ppsign",
+      "developerName": "LinkPass888",
       "subtitle": "On-device iOS app signer and installer.",
-      "localizedDescription": "RyukSign is an on-device app signer and installer for iOS, derived from Feather (by claration). Sign and install apps with a .p12 / .mobileprovision pair, manage tweaks (.dylib/.deb/.framework/.bundle/.appex), transfer files over HTTP/WebDAV, and track app updates — entirely on-device.",
-      "iconURL": "https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/repo-icon.png",
+      "localizedDescription": "PPSign is an on-device iOS app signer and installer, derived from Feather and RyukSign. It adds a Tweak Manager, a built-in File Transfer / Web Manager server, an enhanced download manager, an app update checker, and curated repository support.",
+      "iconURL": "https://raw.githubusercontent.com/LinkPass888/PPSign/refs/heads/main/repo-icon.png",
       "tintColor": "C96FAD",
       "category": "utilities",
-      "version": "4.4.0",
-      "versionDate": "2026-12-10T08:58:18Z",
+      "version": "1.0.0",
       "versionDescription": "See the GitHub release notes.",
-      "downloadURL": "https://github.com/faroukbmiled/RyukSign/releases/download/v4.4.0/RyukSign.ipa",
-      "size": 22580668,
+      "downloadURL": "https://github.com/LinkPass888/PPSign/releases/download/v1.0.0/PPSign.ipa",
       "screenshotURLs": [],
       "versions": [
         {
-          "version": "4.4.0",
-          "date": "2026-12-10T08:58:18Z",
-          "size": 22580668,
-          "downloadURL": "https://github.com/faroukbmiled/RyukSign/releases/download/v4.4.0/RyukSign.ipa"
+          "version": "1.0.0",
+          "downloadURL": "https://github.com/LinkPass888/PPSign/releases/download/v1.0.0/PPSign.ipa"
         }
       ],
       "appPermissions": {

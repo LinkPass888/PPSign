@@ -11,7 +11,7 @@ import Security
 enum RyukSignAPI {
 	// MARK: - Repos
 
-	static let reposListURL = URL(string: "https://raw.githubusercontent.com/faroukbmiled/RyukSign/refs/heads/main/repos.json")!
+	static let reposListURL = URL(string: "https://raw.githubusercontent.com/LinkPass888/PPSign/refs/heads/main/repos.json")!
 
 	// MARK: - Excluded Sources
 

@@ -14,7 +14,7 @@
 	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.ryuk2.anoxclan.com</string>
+		<string>group.com.linkpass.ppsign</string>
 	</array>
 	<key>get-task-allow</key>
 	<false/>

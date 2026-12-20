@@ -51,7 +51,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@Published var installProgress: Double = 0
 	@Published var presentUpdatePrompt = false
 
-	private let _repo = "faroukbmiled/RyukSign"
+	private let _repo = "LinkPass888/PPSign"
 	private let _perPage = 30
 
 	private enum Keys {
