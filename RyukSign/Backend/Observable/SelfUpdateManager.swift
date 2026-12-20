@@ -57,7 +57,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		static let autoCheck = "Feather.selfUpdateAutoCheck"
 		static let ignored = "Feather.selfUpdateIgnored"
 		static let lastCheck = "Feather.selfUpdateLastCheck"
-		static let method = "Feather.selfUpdateMethod"
+		static let method = "Feather.installationMethod"
 	}
 
 	private var _downloadContinuation: CheckedContinuation<URL, Error>?

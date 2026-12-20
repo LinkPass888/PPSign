@@ -12,12 +12,10 @@ import UIKit
 struct UpdatesSettingsView: View {
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@AppStorage("Feather.selfUpdateAutoCheck") private var _autoCheck: Bool = true
-	@AppStorage(Storage.selfUpdateCertificateKey) private var _certUUID: String = ""
-	@AppStorage("Feather.selfUpdateMethod") private var _method: Int = 0
+	@AppStorage("Feather.installationMethod") private var _method: Int = 0
 
 	@State private var _selected: SelfUpdateRelease?
 
-	private let _certificates = Storage.shared.getAllCertificates()
 
 	var body: some View {
 		NBList(.localized("PPSign Updates")) {
@@ -87,18 +85,6 @@ struct UpdatesSettingsView: View {
 			NBSection(.localized("Options")) {
 				Toggle(.localized("Automatic Update Checks"), isOn: $_autoCheck)
 					.settingsAnchor(.localized("Automatic Update Checks"))
-				Picker(.localized("Install Method"), selection: $_method) {
-					Text(.localized("Server")).tag(0)
-					Text(.localized("IDevice")).tag(1)
-				}
-				.settingsAnchor(.localized("Install Method"))
-				Picker(.localized("Signing Certificate"), selection: $_certUUID) {
-					Text(.localized("Selected Certificate")).tag("")
-					ForEach(_certificates, id: \.self) { cert in
-						Text(_certName(cert)).tag(cert.uuid ?? "")
-					}
-				}
-				.settingsAnchor(.localized("Signing Certificate"))
 			} footer: {
 				VStack(alignment: .leading, spacing: 6) {
 					Text(_method == 0
@@ -110,18 +96,13 @@ struct UpdatesSettingsView: View {
 
 			if _method == 1 {
 				Section {
-					Button {
-						LoopbackVPN.connect()
+					NavigationLink {
+						AdvancedSettingsView()
 					} label: {
-						Label(.localized("Connect to LocalDevVPN"), systemImage: "link")
-					}
-					Button {
-						UIApplication.open(LoopbackVPN.appStoreURL)
-					} label: {
-						Label(.localized("Download LocalDevVPN"), systemImage: "arrow.down.app")
+						Label(.localized("Advanced"), systemImage: "slider.horizontal.3")
 					}
 					if !_manager.hasPairing {
-						Label(.localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server."), systemImage: "exclamationmark.triangle.fill")
+						Label(.localized("IDevice updates need a pairing file. Set it up in Advanced settings, or switch the installation method to Server."), systemImage: "exclamationmark.triangle.fill")
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					}
@@ -153,7 +134,4 @@ struct UpdatesSettingsView: View {
 		}
 	}
 
-	private func _certName(_ cert: CertificatePair) -> String {
-		cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? .localized("Unknown")
-	}
 }

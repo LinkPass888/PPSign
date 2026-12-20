@@ -26,6 +26,7 @@ struct AdvancedSettingsView: View {
 			_pairingSection
 			_loopbackSection
 			_deviceIPSection
+			_serverSection
 		}
 		.onAppear(perform: _refreshStatus)
 		.sheet(isPresented: $_showWireGuardGuide) {
@@ -140,6 +141,25 @@ struct AdvancedSettingsView: View {
 			Text(verbatim: _deviceIPIsValid
 				? .localized("The loopback address of this device. Pairing, heartbeat, and installation connect to it. Leave it at %@ unless your tunnel uses another address.", arguments: DeviceIPSettings.defaultAddress)
 				: .localized("That is not a valid IPv4 address; %@ is used instead.", arguments: DeviceIPSettings.defaultAddress))
+		}
+	}
+
+	// MARK: Server installation
+
+	@ViewBuilder
+	private var _serverSection: some View {
+		ServerView()
+
+		NBSection(.localized("Help")) {
+			Button(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
+				UIApplication.open("https://github.com/claration/Impactor#pairing-file")
+			}
+			if #available(iOS 17.4, *) {
+			} else {
+				Button(.localized("Restart Heartbeat"), systemImage: "arrow.counterclockwise") {
+					HeartbeatManager.shared.start(true)
+				}
+			}
 		}
 	}
 
