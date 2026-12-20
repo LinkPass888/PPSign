@@ -42,7 +42,7 @@ struct GitHubTokenView: View {
 				Text(.localized("Used only for GitHub repository sources and update checks. It raises the GitHub API limit from 60 to 5,000 requests per hour and allows private repositories your token can access. Stored in the Keychain on this device."))
 			}
 
-			NBSection {
+			Section {
 				Link(destination: GitHubTokenStore.createTokenURL) {
 					Label(.localized("Create a Token on GitHub"), systemImage: "arrow.up.forward.square")
 				}
