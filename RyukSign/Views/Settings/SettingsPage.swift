@@ -22,6 +22,7 @@ enum SettingsPage: CaseIterable {
 	case selfUpdates
 	case appUpdates
 	case certificates
+	case appleID
 	case signingOptions
 	case tweaks
 	case installation
@@ -44,6 +45,7 @@ enum SettingsPage: CaseIterable {
 		case .selfUpdates: .localized("PPSign Updates")
 		case .appUpdates: .localized("App Updates")
 		case .certificates: .localized("Certificates")
+		case .appleID: .localized("Apple ID")
 		case .signingOptions: .localized("Signing Options")
 		case .tweaks: .localized("Tweaks")
 		case .installation: .localized("Installation")
@@ -68,6 +70,7 @@ enum SettingsPage: CaseIterable {
 		case .selfUpdates: "arrow.triangle.2.circlepath"
 		case .appUpdates: "app.badge.checkmark"
 		case .certificates: "checkmark.seal"
+		case .appleID: "person.crop.circle"
 		case .signingOptions: "signature"
 		case .tweaks: "wrench.and.screwdriver"
 		case .installation: "arrow.down.app"
@@ -93,6 +96,7 @@ enum SettingsPage: CaseIterable {
 		case .selfUpdates: ["All Versions", "Automatic Update Checks", "Install Method", "Signing Certificate"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Ignored Updates"]
 		case .certificates: ["Expiry Reminders"]
+		case .appleID: []
 		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Provisioning", "Force Localize", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
 		case .tweaks: []
 		case .installation: ["Installation Type"]
@@ -119,6 +123,7 @@ enum SettingsPage: CaseIterable {
 		case .selfUpdates: UpdatesSettingsView()
 		case .appUpdates: AppUpdatesSettingsView()
 		case .certificates: CertificatesView()
+		case .appleID: AppleIDSettingsView()
 		case .signingOptions: ConfigurationView()
 		case .tweaks: TweakLibraryList().navigationTitle(.localized("Tweaks"))
 		case .installation: InstallationView()

@@ -94,15 +94,7 @@ struct SettingsView: View {
 extension SettingsView {
     @ViewBuilder
     private func _sections() -> some View {
-        _feedback()
-
-        NBSection(.localized("General")) {
-            _link(.appearance)
-            _link(.tabBar)
-            _link(.notifications)
-        }
-
-        NBSection(.localized("Certificates")) {
+        NBSection(.localized("Signing Identity")) {
             if let cert = selectedCertificate {
                 CertificatesCellView(cert: cert)
             } else {
@@ -111,8 +103,17 @@ extension SettingsView {
                     .foregroundColor(.secondary)
             }
             _link(.certificates)
+            _link(.appleID)
         } footer: {
-            Text(.localized("Add and manage certificates used for signing applications."))
+            Text(.localized("Sign with a certificate, or with your Apple ID."))
+        }
+
+        _feedback()
+
+        NBSection(.localized("General")) {
+            _link(.appearance)
+            _link(.tabBar)
+            _link(.notifications)
         }
 
         NBSection(.localized("Signing")) {
@@ -189,11 +190,11 @@ extension SettingsView {
                 Label {
                     Text(verbatim: .localized("About %@", arguments: Bundle.main.name))
                 } icon: {
-					FRAppIconView(size: 23)
+					FRAppIconView(size: 29)
                 }
             }
             
-            Button(.localized("Submit Feedback"), systemImage: "safari") {
+            Button(.localized("Submit Feedback"), systemImage: "exclamationmark.bubble") {
 				let bugAction: UIAlertAction = .init(title: .localized("Bug Report"), style: .default) { _ in
 					UIApplication.open(_makeGitHubIssueURL(url: _githubUrl))
 				}
@@ -208,7 +209,7 @@ extension SettingsView {
 					actions: [bugAction, chooseAction]
 				)
             }
-            Button(.localized("GitHub Repository"), systemImage: "safari") {
+            Button(.localized("GitHub Repository"), systemImage: "chevron.left.forwardslash.chevron.right") {
                 UIApplication.open(_githubUrl)
             }
         }
