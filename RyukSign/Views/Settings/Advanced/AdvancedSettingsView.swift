@@ -137,7 +137,7 @@ struct AdvancedSettingsView: View {
 				}
 			}
 		} footer: {
-			Text(_deviceIPIsValid
+			Text(verbatim: _deviceIPIsValid
 				? .localized("The loopback address of this device. Pairing, heartbeat, and installation connect to it. Leave it at %@ unless your tunnel uses another address.", arguments: DeviceIPSettings.defaultAddress)
 				: .localized("That is not a valid IPv4 address; %@ is used instead.", arguments: DeviceIPSettings.defaultAddress))
 		}

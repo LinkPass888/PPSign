@@ -229,7 +229,7 @@ final class RustEngine: ObservableObject {
 	private var session: OpaquePointer?
 	private var bridge: SignInPromptBridge?
 
-	static var storageDirectory: URL {
+	nonisolated static var storageDirectory: URL {
 		let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
 		let dir = base.appendingPathComponent("RustEngine", isDirectory: true)
 		try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

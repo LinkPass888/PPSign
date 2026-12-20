@@ -262,7 +262,7 @@ extension SigningView {
 			Button {
 				_isAppleIDSignInPresenting = true
 			} label: {
-				Label(.localized("Sign in as %@", arguments: account.email), systemImage: "person.crop.circle.badge.exclamationmark")
+				Label(String.localized("Sign in as %@", arguments: account.email), systemImage: "person.crop.circle.badge.exclamationmark")
 			}
 		} else {
 			Button {

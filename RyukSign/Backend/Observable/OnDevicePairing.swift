@@ -1,8 +1,10 @@
 //
 //  OnDevicePairing.swift
-//  RyukSign
+//  PPSign
 //
-//  Created by Ryuk
+//  On-device RPPairing host, driven by the Rust engine's si_pairing_* FFI
+//  (SideInstaller by FrizzleM). Bonjour advertising stays in Swift: the
+//  ready callback hands over the service id, port, and TXT records.
 //
 
 import UIKit
@@ -33,14 +35,18 @@ final class OnDevicePairing: ObservableObject {
 	@Published private(set) var state: State = .idle
 
 	private var _session = UUID()
-	private var _connection: Int32 = -1
 	private var _service: DNSServiceRef?
+	private var _cancelHandle: OpaquePointer?
 	private var _keepAlive: BackgroundTaskManager?
 	private var _timeout: Task<Void, Never>?
 
 	nonisolated private static let _serviceType = "_remotepairing-pairable-host._tcp"
+	// Kept from RyukSign: the device keys its pairing record by the host
+	// identity derived from this name, so renaming would orphan pairings.
 	nonisolated private static let _hostName = "RyukSign"
+	nonisolated private static let _hostModel = "Mac17,7"
 	nonisolated private static let _notificationID = "RyukSign.pairing"
+	nonisolated private static let _altIRKKey = "PPSign.rpPairingHostAltIRK"
 
 	// MARK: Control
 
@@ -61,12 +67,17 @@ final class OnDevicePairing: ObservableObject {
 		_timeout = Task { [weak self] in
 			try? await Task.sleep(for: .seconds(600))
 			guard !Task.isCancelled else { return }
+			self?.cancel()
 			self?._finish(.failure(PairingError(.localized("Pairing timed out"))), session: session)
 		}
 
-		// Pairing blocks on sockets until Settings finishes, keep it off the cooperative pool.
+		let cancelHandle = si_pairing_cancel_new()
+		_cancelHandle = cancelHandle
+
+		// si_pairing_run_host blocks until paired, failed, or cancelled.
 		DispatchQueue.global(qos: .userInitiated).async {
-			let result = Self._pair(session: session)
+			let result = Self._pair(session: session, cancelHandle: cancelHandle)
+			si_pairing_cancel_free(cancelHandle)
 			Task { @MainActor in self._finish(result, session: session) }
 		}
 	}
@@ -74,12 +85,14 @@ final class OnDevicePairing: ObservableObject {
 	func cancel() {
 		guard state.isActive else { return }
 		_session = UUID()
+		if let _cancelHandle { si_pairing_cancel(_cancelHandle) }
 		_teardown()
 		state = .idle
 	}
 
 	func reset() {
 		try? FileManager.default.removeItem(atPath: HeartbeatManager.pairingFile())
+		UserDefaults.standard.removeObject(forKey: Self._altIRKKey)
 		state = .idle
 	}
 
@@ -107,11 +120,27 @@ final class OnDevicePairing: ObservableObject {
 		_post(title: .localized("Pairing PIN"), body: pin, timeSensitive: true)
 	}
 
-	private func _endAttempt() {
-		_closeConnection()
-		guard case .pin = state else { return }
-		state = .waiting
-		UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self._notificationID])
+	fileprivate func _advertise(serviceID: String, port: UInt16, txt: [String: Data]) {
+		guard state.isActive else { return }
+		if let _service {
+			DNSServiceRefDeallocate(_service)
+			_service = nil
+		}
+		var record = Data()
+		for (key, value) in txt.sorted(by: { $0.key < $1.key }) {
+			let entry = Data(key.utf8) + Data("=".utf8) + value
+			guard entry.count <= 255 else { continue }
+			record.append(UInt8(entry.count))
+			record.append(entry)
+		}
+		var ref: DNSServiceRef?
+		let error = record.withUnsafeBytes { bytes in
+			DNSServiceRegister(
+				&ref, 0, 0, serviceID, Self._serviceType, nil, nil,
+				port.bigEndian, UInt16(record.count), bytes.baseAddress, nil, nil
+			)
+		}
+		if error == kDNSServiceErr_NoError { _service = ref }
 	}
 
 	private func _notify(_ body: String) {
@@ -130,205 +159,136 @@ final class OnDevicePairing: ObservableObject {
 		)
 	}
 
-	private func _closeConnection() {
-		guard _connection >= 0 else { return }
-		shutdown(_connection, SHUT_RDWR)
-		close(_connection)
-		_connection = -1
-	}
-
 	private func _teardown() {
-		if let service = _service {
-			DNSServiceRefDeallocate(service)
-			_service = nil
+		if let _service {
+			DNSServiceRefDeallocate(_service)
+			self._service = nil
 		}
-		_closeConnection()
+		_cancelHandle = nil
 		_keepAlive?.stop()
 		_keepAlive = nil
 		_timeout?.cancel()
 		_timeout = nil
 		UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [Self._notificationID])
 	}
-
-	private func _advertise(serviceID: String, port: UInt16, txt: Data) {
-		var ref: DNSServiceRef?
-		let error = txt.withUnsafeBytes { bytes in
-			DNSServiceRegister(
-				&ref, 0, 0, serviceID, Self._serviceType, nil, nil,
-				port.bigEndian, UInt16(txt.count), bytes.baseAddress, nil, nil
-			)
-		}
-		if error == kDNSServiceErr_NoError { _service = ref }
-	}
 }
 
-// MARK: - Pairing
+// MARK: - Pairing run
 @available(iOS 27.0, *)
 extension OnDevicePairing {
 	struct PairingError: Error {
 		let message: String
-
 		init(_ message: String) { self.message = message }
-
-		init(_ error: UnsafeMutablePointer<IdeviceFfiError>, fallback: String) {
-			OnDevicePairing._log(error, fallback)
-			self.message = fallback
-		}
-	}
-
-	nonisolated private static func _log(_ error: UnsafeMutablePointer<IdeviceFfiError>, _ context: String) {
-		let detail = error.pointee.message.map { String(cString: $0) } ?? ""
-		FileLogger.error("\(context): \(detail)", category: "pairing")
-		idevice_error_free(error)
-	}
-
-	@discardableResult
-	nonisolated private static func _ifCurrent(_ session: UUID, _ body: @MainActor () -> Void = {}) -> Bool {
-		DispatchQueue.main.sync {
-			MainActor.assumeIsolated {
-				guard shared._session == session else { return false }
-				body()
-				return true
-			}
-		}
 	}
 
 	// nil means the session was cancelled.
-	nonisolated private static func _pair(session: UUID) -> Result<Void, PairingError>? {
-		let setupFailed = PairingError(.localized("Couldn't start pairing"))
-		var host: OpaquePointer?
-		var serviceID: UnsafeMutablePointer<CChar>?
-		var txt: UnsafeMutablePointer<UInt8>?
-		var txtLength: UInt = 0
+	nonisolated private static func _pair(
+		session: UUID,
+		cancelHandle: OpaquePointer?
+	) -> Result<Void, PairingError>? {
+		let outPath = HeartbeatManager.pairingFile()
+		let altIRK = UserDefaults.standard.string(forKey: _altIRKKey) ?? ""
+		let ctx = UnsafeMutableRawPointer(Unmanaged.passUnretained(shared).toOpaque())
 
-		if let error = pairable_host_prepare(_hostName, nil, false, &host, &serviceID, &txt, &txtLength, nil) {
-			return .failure(PairingError(error, fallback: setupFailed.message))
-		}
-		defer {
-			pairable_host_free(host)
-			idevice_string_free(serviceID)
-			idevice_data_free(txt, txtLength)
-		}
-		guard
-			let host, let serviceID, let txt,
-			let record = _txtRecord(Data(bytes: txt, count: Int(txtLength)))
-		else {
-			return .failure(setupFailed)
-		}
-
-		let listener = _makeListener()
-		guard listener >= 0 else { return .failure(setupFailed) }
-		defer { close(listener) }
-
-		let name = String(cString: serviceID)
-		guard _ifCurrent(session, { shared._advertise(serviceID: name, port: _port(of: listener), txt: record) }) else {
-			return nil
-		}
-
-		let pinCallback: PairableHostPinCb = { pin, _ in
-			guard let pin else { return }
-			let value = String(cString: pin)
-			Task { @MainActor in OnDevicePairing.shared._showPin(value) }
-		}
-
-		// Settings can drop a connection or retry, so keep listening until one attempt succeeds.
-		while let connection = _nextConnection(listener, session: session) {
-			defer { close(connection) }
-
-			// Any iPhone on the network can see the service, only accept this device.
-			guard _isLoopback(connection), _ifCurrent(session, { shared._connection = dup(connection) }) else {
-				continue
-			}
-
-			var file: OpaquePointer?
-			let error = pairable_host_accept_fd(host, connection, pinCallback, nil, nil, &file)
-			_ifCurrent(session) { shared._endAttempt() }
-			if let error {
-				_log(error, "pairing attempt failed")
-				continue
-			}
-			guard let file else { continue }
-			defer { rp_pairing_file_free(file) }
-
-			if let error = rp_pairing_file_write(file, HeartbeatManager.pairingFile()) {
-				return .failure(PairingError(error, fallback: .localized("Couldn't save the pairing file")))
-			}
-			return .success(())
-		}
-		return nil
-	}
-
-	nonisolated private static func _nextConnection(_ listener: Int32, session: UUID) -> Int32? {
-		var pending = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
-		while _ifCurrent(session) {
-			guard poll(&pending, 1, 250) > 0 else { continue }
-			let connection = accept(listener, nil, nil)
-			if connection >= 0 { return connection }
-		}
-		return nil
-	}
-
-	nonisolated private static func _makeListener() -> Int32 {
-		let fd = socket(AF_INET, SOCK_STREAM, 0)
-		guard fd >= 0 else { return -1 }
-
-		var address = sockaddr_in()
-		address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-		address.sin_family = sa_family_t(AF_INET)
-		address.sin_addr.s_addr = INADDR_ANY
-
-		let bound = withUnsafePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-				bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+		var result = SIPairResult()
+		let rc = "0.0.0.0".withCString { bind in
+			_hostName.withCString { name in
+				_hostModel.withCString { model in
+					outPath.withCString { out in
+						altIRK.withCString { irk in
+							"".withCString { identifier in
+								si_pairing_run_host(
+									bind, 0, name, model, out, irk, identifier,
+									_pairReadyCallback, _pairPinCallback, ctx,
+									cancelHandle, &result
+								)
+							}
+						}
+					}
+				}
 			}
 		}
-		guard bound == 0, listen(fd, 4) == 0 else {
-			close(fd)
-			return -1
+		defer { si_pairing_result_free(&result) }
+
+		if rc == 3 { return nil } // cancelled
+		guard rc == 0 else {
+			let detail = result.error.map { String(cString: $0) } ?? ""
+			FileLogger.error("pairing failed (rc=\(rc)): \(detail)", category: "pairing")
+			return .failure(PairingError(
+				detail.isEmpty ? .localized("Couldn't start pairing") : detail
+			))
 		}
-		return fd
+
+		// Any iPhone on the network can see the service; only keep a pairing
+		// that came from this device (loopback or one of its own addresses).
+		// The FFI has no accept filter, so this is checked after the fact and
+		// a foreign pairing file is discarded.
+		let address = result.device_address.map { String(cString: $0) } ?? ""
+		guard _isOwnAddress(address) else {
+			FileLogger.error("pairing from foreign address \(address) discarded", category: "pairing")
+			try? FileManager.default.removeItem(atPath: outPath)
+			return .failure(PairingError(.localized("Pairing came from another device and was discarded.")))
+		}
+
+		if let issued = result.host_alt_irk_hex.map({ String(cString: $0) }), !issued.isEmpty {
+			UserDefaults.standard.set(issued, forKey: _altIRKKey)
+		}
+		let size = (try? FileManager.default.attributesOfItem(atPath: outPath)[.size] as? Int) ?? 0
+		guard size > 0 else {
+			return .failure(PairingError(.localized("Couldn't save the pairing file")))
+		}
+		return .success(())
 	}
 
-	nonisolated private static func _port(of fd: Int32) -> UInt16 {
-		var address = sockaddr_in()
-		var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-		_ = withUnsafeMutablePointer(to: &address) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
-		}
-		return UInt16(bigEndian: address.sin_port)
-	}
-
-	nonisolated private static func _isLoopback(_ fd: Int32) -> Bool {
-		var peer = sockaddr_in()
-		var local = sockaddr_in()
-		var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-		let peerResult = withUnsafeMutablePointer(to: &peer) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(fd, $0, &length) }
-		}
-		length = socklen_t(MemoryLayout<sockaddr_in>.size)
-		let localResult = withUnsafeMutablePointer(to: &local) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
-		}
-		return peerResult == 0 && localResult == 0 && peer.sin_addr.s_addr == local.sin_addr.s_addr
-	}
-
-	nonisolated private static func _txtRecord(_ plist: Data) -> Data? {
-		guard let entries = try? PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any] else {
-			return nil
-		}
-		var record = Data()
-		for (key, value) in entries.sorted(by: { $0.key < $1.key }) {
-			let bytes: Data
-			switch value {
-			case let data as Data: bytes = data
-			case let string as String: bytes = Data(string.utf8)
-			default: bytes = Data("\(value)".utf8)
+	nonisolated private static func _isOwnAddress(_ address: String) -> Bool {
+		if address.isEmpty || address == "127.0.0.1" || address == "::1" { return true }
+		var interfaces: UnsafeMutablePointer<ifaddrs>?
+		guard getifaddrs(&interfaces) == 0, let first = interfaces else { return false }
+		defer { freeifaddrs(interfaces) }
+		var own: Set<String> = []
+		var cursor: UnsafeMutablePointer<ifaddrs>? = first
+		while let current = cursor {
+			defer { cursor = current.pointee.ifa_next }
+			guard let addr = current.pointee.ifa_addr,
+				  addr.pointee.sa_family == sa_family_t(AF_INET) else { continue }
+			var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+			if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+				own.insert(String(cString: host))
 			}
-			let entry = Data(key.utf8) + Data("=".utf8) + bytes
-			guard entry.count <= 255 else { return nil }
-			record.append(UInt8(entry.count))
-			record.append(entry)
 		}
-		return record
+		return own.contains(address)
+	}
+}
+
+// MARK: - C callbacks
+
+@available(iOS 27.0, *)
+private let _pairReadyCallback: SIPairReadyCb = { ctx, serviceID, port, keys, vals, count in
+	guard let ctx, let serviceID else { return }
+	let pairing = Unmanaged<OnDevicePairing>.fromOpaque(ctx).takeUnretainedValue()
+	let id = String(cString: serviceID)
+	var txt: [String: Data] = [:]
+	if let keys, let vals {
+		for i in 0..<Int(count) {
+			guard let key = keys[i], let value = vals[i] else { continue }
+			txt[String(cString: key)] = Data(String(cString: value).utf8)
+		}
+	}
+	DispatchQueue.main.async {
+		MainActor.assumeIsolated {
+			pairing._advertise(serviceID: id, port: port, txt: txt)
+		}
+	}
+}
+
+@available(iOS 27.0, *)
+private let _pairPinCallback: SIPairPinCb = { pin, ctx in
+	guard let pin, let ctx else { return }
+	let pairing = Unmanaged<OnDevicePairing>.fromOpaque(ctx).takeUnretainedValue()
+	let value = String(cString: pin)
+	DispatchQueue.main.async {
+		MainActor.assumeIsolated {
+			pairing._showPin(value)
+		}
 	}
 }
