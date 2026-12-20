@@ -33,6 +33,7 @@ struct LibraryView: View {
     @State private var _selectedScope: Scope = .all
     @AppStorage("RyukSign.librarySort") private var _sortRaw = ""
     @State private var _sizes: [String: Int64] = [:]
+    @State private var _installedStates: [String: InstalledAppState] = [:]
 
     @State private var scrollProxy: ScrollViewProxy?
     
@@ -226,6 +227,7 @@ struct LibraryView: View {
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 scrollProxy = proxy
+                _refreshInstalledStates()
             }
             .onChange(of: tabSelection.highlightedAppUUID) { newUUID in
                 if let uuid = newUUID {
@@ -245,6 +247,15 @@ struct LibraryView: View {
     // MARK: Apps List Content
     @ViewBuilder
     private var appsListContent: some View {
+        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active {
+            if _showsUpdates, !_updateChecker.updates.isEmpty {
+                updatesSection
+            }
+            if !_sideloadedApps.isEmpty {
+                sideloadedSection
+            }
+        }
+
         if !filteredSignedApps.isEmpty, shouldShowSignedSection {
             signedAppsSection
         }
@@ -271,6 +282,112 @@ struct LibraryView: View {
         if !_updateChecker.autoUpdate(update) {
             _updateRoute = UpdateRoute(key: update.id, sourceIDs: nil)
         }
+    }
+
+    // MARK: Updates Section
+
+    private var _sideloadedApps: [Signed] {
+        _signedApps.filter { app in
+            guard let id = app.identifier else { return false }
+            return _installedStates[id] != nil
+        }
+    }
+
+    private func _refreshInstalledStates() {
+        var states: [String: InstalledAppState] = [:]
+        for app in _signedApps {
+            guard let id = app.identifier, states[id] == nil else { continue }
+            if let state = InstalledAppState.current(for: id) {
+                states[id] = state
+            }
+        }
+        _installedStates = states
+    }
+
+    @ViewBuilder
+    private var updatesSection: some View {
+        NBSection(
+            .localized("Updates Available"),
+            secondary: _updateChecker.updates.count.description
+        ) {
+            ForEach(_updateChecker.updates) { update in
+                HStack(spacing: NBSpacing.row) {
+                    if let app = _updateChecker.libraryApp(for: update) {
+                        FRAppIconView(app: app, size: 57)
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        NBTitleWithSubtitleView(
+                            title: update.name,
+                            subtitle: "\(update.installedVersion) → \(update.best.version) · \(update.best.sourceName)",
+                            linelimit: 0
+                        )
+                    }
+
+                    Spacer()
+
+                    Button {
+                        NBHaptic.tap()
+                        _startUpdate(update)
+                    } label: {
+                        Text(.localized("Update"))
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 6)
+                            .background(Color.accentColor.opacity(0.15), in: Capsule())
+                    }
+                    .buttonStyle(.borderless)
+                }
+                .padding(.vertical, 4)
+            }
+        }
+    }
+
+    // MARK: Sideloaded Section
+
+    @ViewBuilder
+    private var sideloadedSection: some View {
+        NBSection(
+            .localized("Sideloaded"),
+            secondary: _sideloadedApps.count.description
+        ) {
+            ForEach(_sideloadedApps, id: \.uuid) { app in
+                HStack(spacing: NBSpacing.row) {
+                    FRAppIconView(app: app, size: 57)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        NBTitleWithSubtitleView(
+                            title: app.name ?? .localized("Unknown"),
+                            subtitle: _sideloadedSubtitle(for: app),
+                            linelimit: 0
+                        )
+                    }
+
+                    Spacer()
+
+                    if let info = Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo() {
+                        Label(info.formatted, systemImage: info.icon)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(info.color)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    _selectedInfoAppPresenting = AnyApp(base: app)
+                }
+            }
+        }
+    }
+
+    private func _sideloadedSubtitle(for app: Signed) -> String {
+        let installed = app.identifier.flatMap { _installedStates[$0]?.version }
+        let version = installed ?? app.version ?? .localized("Unknown")
+        if let id = app.identifier {
+            return "\(version) • \(id)"
+        }
+        return version
     }
 
     // MARK: Signed Apps Section
