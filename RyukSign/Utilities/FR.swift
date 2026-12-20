@@ -217,6 +217,32 @@ enum FR {
 			return
 		}
 
+		if let github = GitHubRepositoryRef(input: urlString) {
+			Task {
+				do {
+					let (data, _) = try await GitHubSource.fetchRepository(github)
+					await MainActor.run {
+						let id = data.id ?? github.webURL.absoluteString
+						guard !Storage.shared.sourceExists(id) else {
+							let error = NSError(domain: "Feather", code: 1, userInfo: [NSLocalizedDescriptionKey: String.localized("Repository already added.")])
+							if showAlerts { Toast.error(.localized("Repository already added."), duration: .sticky) }
+							competion(.failure(error))
+							return
+						}
+						Storage.shared.addSource(github.webURL, repository: data, id: id) { _ in
+							competion(.success(data.name ?? github.slug))
+						}
+					}
+				} catch {
+					await MainActor.run {
+						if showAlerts { Toast.error(error.localizedDescription, duration: .sticky) }
+						competion(.failure(error))
+					}
+				}
+			}
+			return
+		}
+
 		let userAgent = UserAgentSettings.validated(userAgent)
 		let headers = userAgent.map { ["User-Agent": $0] } ?? UserAgentSettings.headers(forSource: nil)
 

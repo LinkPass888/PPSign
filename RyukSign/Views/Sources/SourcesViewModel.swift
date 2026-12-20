@@ -183,6 +183,16 @@ final class SourcesViewModel: ObservableObject {
 					let cacheURL = cacheEnabled ? url : nil
 
 					group.addTask {
+						if let github = GitHubRepositoryRef(url: url) {
+							do {
+								let (repo, data) = try await GitHubSource.fetchRepository(github)
+								if let cacheURL { SourceCache.store(data, for: cacheURL) }
+								return (globalIndex, repo)
+							} catch {
+								Logger.misc.error("GitHub source fetch FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+								return (globalIndex, nil)
+							}
+						}
 						let repo: ASRepository? = await withCheckedContinuation { continuation in
 							service.fetch(from: url, headers: headers, onData: { data in
 								if let cacheURL { SourceCache.store(data, for: cacheURL) }

@@ -55,6 +55,10 @@ struct SourcesSettingsView: View {
 					UserAgentView()
 				}
 				.settingsAnchor(.localized("User-Agent"))
+				NavigationLink(.localized("GitHub Token")) {
+					GitHubTokenView()
+				}
+				.settingsAnchor(.localized("GitHub Token"))
 			}
 
 			NBSection(.localized("Cache")) {

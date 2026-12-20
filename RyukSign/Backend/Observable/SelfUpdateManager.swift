@@ -169,7 +169,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			URLQueryItem(name: "page", value: String(page))
 		]
 		var request = URLRequest(url: comps.url!)
-		request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+		GitHubTokenStore.authorize(&request)
 
 		let (data, response) = try await URLSession.shared.data(for: request)
 		guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {

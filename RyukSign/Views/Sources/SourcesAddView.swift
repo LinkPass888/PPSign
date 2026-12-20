@@ -115,7 +115,7 @@ struct SourcesAddView: View {
 				LabeledContent(String.localized("User-Agent"), value: _userAgent == nil ? String.localized("Default") : .localized("Custom"))
 			}
 		} footer: {
-			Text((try? AttributedString(markdown: .localized("The only supported repositories are AltStore repositories.") + " [\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")) ?? AttributedString())
+			Text((try? AttributedString(markdown: .localized("AltStore repositories and GitHub repository links are supported. Paste a GitHub link to browse its IPA releases.") + " [\(String.localized("Learn more about how to setup a repository..."))](https://faq.altstore.io/developers/make-a-source)")) ?? AttributedString())
 		}
 	}
 
