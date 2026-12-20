@@ -10,6 +10,7 @@
 import ActivityKit
 import UIKit
 
+@available(iOS 16.2, *)
 @MainActor
 final class PairingLiveActivity {
 	static let shared = PairingLiveActivity()
