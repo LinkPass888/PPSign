@@ -7,7 +7,6 @@
 
 import SwiftUI
 import NimbleViews
-import IDeviceSwift
 
 // MARK: - View: Card
 struct InstallCardView: View {

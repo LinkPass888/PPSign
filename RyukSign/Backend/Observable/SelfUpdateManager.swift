@@ -8,7 +8,6 @@
 import Foundation
 import CoreData
 import UIKit
-import IDeviceSwift
 import OSLog
 
 enum SelfUpdateMethod: Int {

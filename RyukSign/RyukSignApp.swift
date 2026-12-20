@@ -7,7 +7,6 @@
 
 import SwiftUI
 import Nuke
-import IDeviceSwift
 import BackgroundTasks
 import OSLog
 

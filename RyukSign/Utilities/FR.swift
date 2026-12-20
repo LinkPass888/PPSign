@@ -10,7 +10,6 @@ import UIKit.UIImage
 import ZsignC
 import NimbleJSON
 import AltSourceKit
-import IDeviceSwift
 import OSLog
 
 enum FR {

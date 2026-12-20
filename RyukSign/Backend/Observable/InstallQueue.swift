@@ -8,7 +8,6 @@
 import Foundation
 import SwiftUI
 import NimbleExtensions
-import IDeviceSwift
 
 /// Every install and export runs through here. One sheet at a time keeps the OTA server from
 /// starting twice and lets a job survive a dismissed sheet.

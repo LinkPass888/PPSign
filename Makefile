@@ -6,7 +6,7 @@ STAGE := $(TMP)/stage
 APP := $(TMP)/Build/Products/Release-$(PLATFORM)
 CERT_JSON_URL := https://ryuksign-install.ryuksign.workers.dev/pack.json
 
-.PHONY: all deps clean maccatalyst $(SCHEMES)
+.PHONY: all deps clean maccatalyst rust $(SCHEMES)
 
 all: $(SCHEMES)
 
@@ -14,6 +14,9 @@ clean:
 	rm -rf $(TMP)
 	rm -rf packages
 	rm -rf Payload
+
+rust:
+	./scripts/build-rust.sh
 
 deps:
 	rm -rf deps || true
@@ -27,7 +30,7 @@ deps:
 	    echo "warning: $(CERT_JSON_URL) unavailable, building without a bundled certificate"; \
 	fi
 
-$(SCHEMES): deps
+$(SCHEMES): deps rust
 	xcodebuild \
 	    -project RyukSign.xcodeproj \
 	    -scheme "$@" \
@@ -57,6 +60,7 @@ $(SCHEMES): deps
 	zip -r9 "packages/PPSign.ipa" Payload
 
 maccatalyst: deps
+	CATALYST=1 ./scripts/build-rust.sh
 	xcodebuild \
 	    -project RyukSign.xcodeproj \
 	    -scheme $(NAME) \

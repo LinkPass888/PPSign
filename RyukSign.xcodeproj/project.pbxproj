@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA0000022E00000000000002 /* SideInstallerFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA0000012E00000000000001 /* SideInstallerFFI.xcframework */; };
 		3305BBAC2DB8944200660D45 /* Vapor in Frameworks */ = {isa = PBXBuildFile; productRef = 3305BBAB2DB8944200660D45 /* Vapor */; };
 		330F68FC2DBF7C8600D8C35D /* NimbleExtensions in Frameworks */ = {isa = PBXBuildFile; productRef = 330F68FB2DBF7C8600D8C35D /* NimbleExtensions */; };
 		330F68FE2DBF7C8600D8C35D /* NimbleViews in Frameworks */ = {isa = PBXBuildFile; productRef = 330F68FD2DBF7C8600D8C35D /* NimbleViews */; };
@@ -15,7 +16,6 @@
 		3346F5C22DC329A200C7D508 /* Zsign in Frameworks */ = {isa = PBXBuildFile; productRef = 3346F5C12DC329A200C7D508 /* Zsign */; };
 		3346F83B2DC6C6D100C7D508 /* NukeUI in Frameworks */ = {isa = PBXBuildFile; productRef = 3346F83A2DC6C6D100C7D508 /* NukeUI */; };
 		3346F8492DC6D64800C7D508 /* NimbleJSON in Frameworks */ = {isa = PBXBuildFile; productRef = 3346F8482DC6D64800C7D508 /* NimbleJSON */; };
-		3349E7672DEFB46F00E317ED /* IDeviceSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 3349E7662DEFB46F00E317ED /* IDeviceSwift */; };
 		33693A082DC8BF5B00730215 /* AltSourceKit in Frameworks */ = {isa = PBXBuildFile; productRef = 33693A072DC8BF5B00730215 /* AltSourceKit */; };
 		336D43982DB7454A00206400 /* MobileCoreServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 336D43972DB7454A00206400 /* MobileCoreServices.framework */; };
 		3371F7322DA9ECDD00281AC6 /* Zip in Frameworks */ = {isa = PBXBuildFile; productRef = 3371F7312DA9ECDD00281AC6 /* Zip */; };
@@ -23,8 +23,6 @@
 		3A2F0EE62E96DA5A009DE4CE /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A2F0EBE2E96DA0B009DE4CE /* WidgetKit.framework */; };
 		3A2F0EE72E96DA5A009DE4CE /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A2F0EC02E96DA0B009DE4CE /* SwiftUI.framework */; };
 		3A2F0EF62E96DA5D009DE4CE /* RyukSignWidgetExtensionExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3A2F0EE52E96DA5A009DE4CE /* RyukSignWidgetExtensionExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		3A2F0F0D2E976B67009DE4CE /* IDevice in Frameworks */ = {isa = PBXBuildFile; productRef = 3A2F0F0C2E976B67009DE4CE /* IDevice */; };
-		3A2F0F0F2E976B67009DE4CE /* IDeviceSwift in Frameworks */ = {isa = PBXBuildFile; productRef = 3A2F0F0E2E976B67009DE4CE /* IDeviceSwift */; };
 		FADE000100000000000F0001 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = FADE000100000000000F0002 /* ZIPFoundation */; };
 		FADE0002000000000000C003 /* X509 in Frameworks */ = {isa = PBXBuildFile; productRef = FADE0002000000000000C002 /* X509 */; };
 /* End PBXBuildFile section */
@@ -61,6 +59,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		AA0000012E00000000000001 /* SideInstallerFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = SideInstallerFFI.xcframework; path = RustCore/SideInstallerFFI.xcframework; sourceTree = "<group>"; };
 		336D43972DB7454A00206400 /* MobileCoreServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MobileCoreServices.framework; path = Platforms/AppleTVOS.platform/Developer/SDKs/AppleTVOS18.2.sdk/System/Library/Frameworks/MobileCoreServices.framework; sourceTree = DEVELOPER_DIR; };
 		3379C1B92DA869A1004372DA /* RyukSign.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RyukSign.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3A2F0EBE2E96DA0B009DE4CE /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
@@ -145,10 +144,8 @@
 				3346F5C22DC329A200C7D508 /* Zsign in Frameworks */,
 				3346F8492DC6D64800C7D508 /* NimbleJSON in Frameworks */,
 				330F69012DC03DF500D8C35D /* NimbleExtensions in Frameworks */,
-				3349E7672DEFB46F00E317ED /* IDeviceSwift in Frameworks */,
 				33CF13392DB5ACFB0021D4C5 /* SWCompression in Frameworks */,
 				33693A082DC8BF5B00730215 /* AltSourceKit in Frameworks */,
-				3A2F0F0D2E976B67009DE4CE /* IDevice in Frameworks */,
 				3371F7322DA9ECDD00281AC6 /* Zip in Frameworks */,
 				FADE000100000000000F0001 /* ZIPFoundation in Frameworks */,
 				330F69032DC03DF500D8C35D /* NimbleViews in Frameworks */,
@@ -156,7 +153,7 @@
 				3346F83B2DC6C6D100C7D508 /* NukeUI in Frameworks */,
 				FADE0002000000000000C003 /* X509 in Frameworks */,
 				336D43982DB7454A00206400 /* MobileCoreServices.framework in Frameworks */,
-				3A2F0F0F2E976B67009DE4CE /* IDeviceSwift in Frameworks */,
+				AA0000022E00000000000002 /* SideInstallerFFI.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,6 +180,7 @@
 			isa = PBXGroup;
 			children = (
 				336D43972DB7454A00206400 /* MobileCoreServices.framework */,
+				AA0000012E00000000000001 /* SideInstallerFFI.xcframework */,
 				3A2F0EBE2E96DA0B009DE4CE /* WidgetKit.framework */,
 				3A2F0EC02E96DA0B009DE4CE /* SwiftUI.framework */,
 			);
@@ -250,9 +248,6 @@
 				FADE0002000000000000C002 /* X509 */,
 				3346F8482DC6D64800C7D508 /* NimbleJSON */,
 				33693A072DC8BF5B00730215 /* AltSourceKit */,
-				3349E7662DEFB46F00E317ED /* IDeviceSwift */,
-				3A2F0F0C2E976B67009DE4CE /* IDevice */,
-				3A2F0F0E2E976B67009DE4CE /* IDeviceSwift */,
 			);
 			productName = RyukSign;
 			productReference = 3379C1B92DA869A1004372DA /* RyukSign.app */;
@@ -357,7 +352,6 @@
 				FADE0002000000000000C001 /* XCRemoteSwiftPackageReference "swift-certificates" */,
 				33693A062DC8BF5B00730215 /* XCLocalSwiftPackageReference "AltSourceKit" */,
 				339776052DC9D05C00642FFB /* XCRemoteSwiftPackageReference "LicensePlist" */,
-				3A2F0F0B2E976B67009DE4CE /* XCLocalSwiftPackageReference "IDeviceKitten" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3379C1BA2DA869A1004372DA /* Products */;
@@ -1345,10 +1339,6 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Zsign;
 		};
-		3A2F0F0B2E976B67009DE4CE /* XCLocalSwiftPackageReference "IDeviceKitten" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = IDeviceKitten;
-		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -1445,10 +1435,6 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = NimbleJSON;
 		};
-		3349E7662DEFB46F00E317ED /* IDeviceSwift */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = IDeviceSwift;
-		};
 		33693A072DC8BF5B00730215 /* AltSourceKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AltSourceKit;
@@ -1467,14 +1453,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 33CF13372DB5ACFB0021D4C5 /* XCRemoteSwiftPackageReference "SWCompression" */;
 			productName = SWCompression;
-		};
-		3A2F0F0C2E976B67009DE4CE /* IDevice */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = IDevice;
-		};
-		3A2F0F0E2E976B67009DE4CE /* IDeviceSwift */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = IDeviceSwift;
 		};
 		FADE000100000000000F0002 /* ZIPFoundation */ = {
 			isa = XCSwiftPackageProductDependency;

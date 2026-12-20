@@ -6,7 +6,6 @@
 //
 
 import UIKit
-import IDeviceSwift
 
 enum LoopbackVPN {
 	static let autoConnectKey = "Feather.autoConnectLoopbackVPN"

@@ -7,7 +7,6 @@
 
 import Foundation
 import Combine
-import IDeviceSwift
 
 extension InstallerStatusViewModel {
 	var isFailed: Bool {

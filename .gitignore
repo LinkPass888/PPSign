@@ -93,3 +93,7 @@ cert.txt
 _RyukSign/
 
 manifest-worker
+
+# Rust engine build products
+RustCore/target/
+RustCore/SideInstallerFFI.xcframework/

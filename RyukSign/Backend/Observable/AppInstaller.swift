@@ -8,7 +8,6 @@
 import Combine
 import Foundation
 import SwiftUI
-import IDeviceSwift
 
 @MainActor
 final class AppInstaller: ObservableObject {

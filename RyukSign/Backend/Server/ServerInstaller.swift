@@ -12,7 +12,6 @@ import Vapor
 import NIOSSL
 import NIOTLS
 import SwiftUI
-import IDeviceSwift
 
 // MARK: - Class
 class ServerInstaller: Identifiable, ObservableObject {

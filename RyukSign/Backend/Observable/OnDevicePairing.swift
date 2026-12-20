@@ -8,8 +8,7 @@
 import UIKit
 import UserNotifications
 import dnssd
-import IDevice
-import IDeviceSwift
+import SideInstallerFFI
 
 @available(iOS 27.0, *)
 @MainActor

@@ -1,0 +1,178 @@
+[package]
+name = "sideinstaller_ffi"
+version = "0.1.0"
+edition = "2021"
+description = "C FFI shim over idevice/isideload for SideInstaller (pairing, connection, install, signing)"
+
+[lib]
+name = "sideinstaller_ffi"
+crate-type = ["staticlib"]
+
+[dependencies]
+# Pinned to the same revision StikPair/StikDebug build against, so both the
+# RPPairing host (StikPair) and the loopback RSD tunnel (StikDebug's
+# tunnel_create_rppairing) we replicate match known-good implementations.
+#
+# Feature set is front-loaded to the full pipeline so the heavy dep tree
+# compiles once:
+#   remote_pairing       RPPairing host + pair-verify + TLS-PSK tunnel
+#   tunnel_tcp_stack     in-process software TCP stack (the Adapter)
+#   rsd / tcp / xpc      RemoteServiceDiscovery handshake over the tunnel
+#   core_device_proxy    USB CoreDevice fallback tunnel
+#   installation_proxy   list/install apps
+#   installcoordination_proxy  newer-iOS install fallback
+#   afc / house_arrest   file transfer (/PublicStaging upload, container access)
+#   misagent             provisioning-profile install
+#   heartbeat            keep the lockdown session alive
+#   mobile_image_mounter DDI mount if a step needs it
+#   pair                 classic lockdown pairing (kept for completeness)
+idevice = { git = "https://github.com/jkcoxson/idevice.git", rev = "7bd551c16c6dd2e058740d85a2d9399a51a776e9", default-features = false, features = [
+  "aws-lc",
+  "remote_pairing",
+  "tunnel_tcp_stack",
+  "rsd",
+  "tcp",
+  "xpc",
+  "core_device_proxy",
+  "installation_proxy",
+  "installcoordination_proxy",
+  "afc",
+  "house_arrest",
+  "misagent",
+  "heartbeat",
+  "mobile_image_mounter",
+  "pair",
+  "usbmuxd",
+] }
+
+# idevice's OWN C-FFI crate (rlib target), pinned to the same rev. Cargo
+# unifies the single `idevice` instance, so depending on both is safe (no
+# duplicate symbols). We reuse its production-tested connection/install FFI
+# (tunnel_create_rppairing, installation_proxy_*, afc_*, rp_pairing_file_*,
+# rsd_*, lockdown_*, adapter_*) — the same surface StikDebug ships — instead of
+# re-implementing the threading-sensitive RSD tunnel by hand. Its `#[no_mangle]`
+# symbols are re-exported into our staticlib (see `extern crate` in lib.rs).
+# We do NOT enable its mdns-based remote_pairing host; our forked pairing.rs
+# advertises via Swift NetService to avoid the multicast entitlement.
+# idevice-ffi is vendored under vendor/idevice-ffi; its README lists the local
+# changes (rlib-only crate-type, so the iOS *device* link works; a multi-host
+# tunnel dial with a classified failure kind). Its `idevice` dep points at the
+# same git rev as our direct dep above, so cargo unifies the single idevice
+# instance — no duplicate symbols. `full` features match the config StikDebug
+# ships, avoiding per-module feature-gate breakage.
+idevice-ffi = { path = "vendor/idevice-ffi", default-features = false, features = [
+  "full",
+  "aws-lc",
+] }
+
+# Apple ID auth + dev cert/App ID/profile + on-device IPA signing. We only call
+# the sign-only path (`Sideloader::sign_app`, which takes no device provider);
+# the install itself goes through idevice-ffi over RSD (step 4). So `install` is
+# off: it would pull a second idevice from crates.io for code we never call (the
+# vendored copy gates its idevice uses behind it — vendor/isideload/README.md,
+# change 15). `fs-storage` avoids keyring.
+isideload = { git = "https://github.com/nab138/isideload.git", package = "isideload", default-features = false, features = [
+  "fs-storage",
+] }
+
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "fs", "sync", "time"] }
+
+# The errno values that mean "out of descriptors or buffers" when knocking on
+# the iPhone's ports for its pairing listener (`pairing_port.rs`). Already in
+# the tree via tokio.
+libc = "0.2"
+
+# SideInstaller's WireGuard server (`wireguard.rs`), the loopback when the
+# WireGuard app carries it: X25519, ChaCha20-Poly1305, BLAKE2s and HMAC-BLAKE2s,
+# as the WireGuard protocol has them. x25519-dalek, chacha20poly1305, hmac and
+# getrandom are already in the tree via idevice's pairing at these versions;
+# blake2 is RustCrypto's, on the digest 0.10 that hmac 0.12 is built on.
+x25519-dalek = { version = "2.0.1", features = ["static_secrets"] }
+chacha20poly1305 = "0.10.1"
+blake2 = "0.10.6"
+hmac = "0.12.1"
+getrandom = "0.2"
+
+# Serialize the certificate list across the FFI boundary as JSON (decoded by
+# Swift). Both are already in the tree via isideload, so this adds no new deps.
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Reading isideload's stored anisette state (an XML plist) so the identity can
+# be handed to SideStore, and base64 for the fields SideStore expects encoded.
+# Both are already in the tree via isideload, so this adds no new deps.
+plist = "1.8"
+base64 = "0.22.1"
+
+# Named in the 2FA bridge's signature: isideload's login callback returns a
+# `rootcause::Report`. Already in the tree via isideload (same 0.12 line).
+rootcause = "0.12"
+
+# Hash the Apple ID into the same `<sha256(email)>/` directory isideload keeps
+# the signing key in, for the saved developer session. Both already in the tree
+# via isideload at these versions.
+sha2 = "0.11"
+hex = "0.4"
+
+# Reading the PKCS#12 archive SideStore exports its certificate in (`p12.rs`):
+# isideload's p12 reader for encrypted archives, and the `pkcs12` types under it
+# for SideSign's unencrypted ones; `rsa` for the key isideload stores. All
+# already in the tree via isideload at these versions.
+p12-keystore = { version = "0.3.0-rc4", package = "isideload-p12-keystore" }
+pkcs12 = "0.2.0-pre.0"
+der = { version = "0.8", features = ["oid"] }
+x509-cert = "0.3"
+rsa = "0.9.10"
+
+# Signing with an imported certificate and provisioning profile
+# (`identity.rs`): isideload's signer, called directly since nothing is asked
+# of Apple. The same crate isideload signs with, patched below.
+apple-codesign-quick = "0.1.0"
+
+# Logging spine: forward idevice's `tracing` events (and any `log` records via
+# the tracing-log compat layer, enabled by default) through the FFI callback.
+tracing = "0.1"
+tracing-subscriber = "0.3"
+
+# Unpacking tweak .debs for the Customize sheet (`deb.rs`): an ar archive whose
+# data.tar comes gzip-, xz-, lzma-, bzip2- or zstd-compressed, depending on
+# what built it. All pure Rust; flate2 was already in the tree via zip.
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+lzma-rs = "0.3"
+ruzstd = "0.9"
+bzip2 = "0.6"  # its default backend, libbz2-rs-sys, is pure Rust too
+
+# idevice's OPACK decoder rejects the back-reference tags (0xA0-0xC4) that a
+# device emits when a pair record repeats a string — an iPad reporting `name`
+# equal to `model` sends 0xAB, and pairing died on "unsupported OPACK tag: 0xab"
+# right after the PIN was accepted. Upstream is still unfixed at the pinned rev,
+# so the crate is vendored with that fix and a few logging changes (see
+# vendor/idevice/README.md).
+# Patching the git source rather than repointing the dependency means
+# idevice-ffi's own `idevice` dep resolves here too, keeping cargo's single
+# unified instance and the matching-rev intent above.
+[patch."https://github.com/jkcoxson/idevice.git"]
+idevice = { path = "vendor/idevice" }
+
+# isideload writes `embedded.mobileprovision` into the main .app only, never into
+# PlugIns/*.appex — even though it registers an App ID for each extension and
+# signs them all with the main app's entitlements. SideStore's prepareDatabase
+# throws "The app extension is missing a valid provisioning profile" on every
+# launch as a result (surfacing, confusingly, as a Core Data "Can't add the same
+# store twice" loop), so its widget extension bricks the app. Vendored to fix
+# that, among other local changes; it also signs with apple-codesign-quick
+# instead of isideload-apple-codesign — see vendor/isideload/README.md.
+[patch."https://github.com/nab138/isideload.git"]
+isideload = { path = "vendor/isideload" }
+
+# isideload's signer. Its 0.1.0 release signs nested bundles only in Frameworks/
+# and PlugIns/, so an ExtensionKit extension in Extensions/ (issue #110) was
+# sealed as plain files with its executable left unsigned. Vendored to sign
+# those too — see vendor/apple-codesign-quick/README.md.
+[patch.crates-io]
+apple-codesign-quick = { path = "vendor/apple-codesign-quick" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"

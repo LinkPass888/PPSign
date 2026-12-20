@@ -24,6 +24,19 @@ jobs:
       - name: Use Xcode 27.1
         run: sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
 
+      - name: Install Rust iOS target
+        run: rustup target add aarch64-apple-ios
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            RustCore/target
+          key: cargo-${{ hashFiles('RustCore/Cargo.lock') }}
+          restore-keys: cargo-
+
       - name: Compile PPSign
         run: make
 

@@ -10,7 +10,6 @@ import CoreData
 import NimbleViews
 import UIKit
 import Darwin
-import IDeviceSwift
 
 // MARK: - View
 struct SettingsView: View {
