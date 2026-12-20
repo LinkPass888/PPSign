@@ -226,8 +226,10 @@ final class RustEngine: ObservableObject {
 	@Published private(set) var signedInAccount: AppleAccount?
 	@Published private(set) var signInSummary: String?
 
-	private var session: OpaquePointer?
-	private var bridge: SignInPromptBridge?
+	var session: OpaquePointer?
+	var bridge: SignInPromptBridge?
+	var _certSession: OpaquePointer?
+	var _certSessionAccountID: String?
 
 	nonisolated static var storageDirectory: URL {
 		let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!

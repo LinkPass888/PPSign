@@ -284,6 +284,9 @@ final class AppInstaller: ObservableObject {
 		}
 		if case .success(.installed) = result {
 			InstallHistory.shared.record(app, .installed)
+			// SideStore/LiveContainer/AltStore pairing + certificate hand-off.
+			let installedApp = app
+			Task { await SpecialAppHandoff.run(app: installedApp) }
 		}
 
 		let completion = _completion
