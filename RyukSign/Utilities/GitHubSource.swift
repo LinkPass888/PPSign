@@ -113,6 +113,24 @@ enum GitHubTokenStore {
 		return status == errSecSuccess || status == errSecItemNotFound
 	}
 
+	/// Checks the saved token against the GitHub API and reports the
+	/// account and remaining core rate limit.
+	static func verify() async -> Result<(login: String, remaining: Int), GitHubSourceError> {
+		var request = URLRequest(url: URL(string: "https://api.github.com/user")!)
+		authorize(&request)
+		guard let (data, response) = try? await URLSession.shared.data(for: request),
+			  let http = response as? HTTPURLResponse else {
+			return .failure(.requestFailed(0))
+		}
+		guard http.statusCode == 200,
+			  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			  let login = object["login"] as? String else {
+			return .failure(.requestFailed(http.statusCode))
+		}
+		let remaining = Int(http.value(forHTTPHeaderField: "X-RateLimit-Remaining") ?? "") ?? 0
+		return .success((login, remaining))
+	}
+
 	/// Applies the saved token, if any, to a GitHub API request.
 	static func authorize(_ request: inout URLRequest) {
 		request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
