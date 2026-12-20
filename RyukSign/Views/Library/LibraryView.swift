@@ -34,6 +34,9 @@ struct LibraryView: View {
     @AppStorage("RyukSign.librarySort") private var _sortRaw = ""
     @State private var _sizes: [String: Int64] = [:]
     @State private var _installedStates: [String: InstalledAppState] = [:]
+    @State private var _deviceApps: [RustEngine.SideloadedApp] = []
+    @State private var _isPaired = false
+    @State private var _deviceAppsLoaded = false
 
     @State private var scrollProxy: ScrollViewProxy?
     
@@ -251,7 +254,7 @@ struct LibraryView: View {
             if _showsUpdates, !_updateChecker.updates.isEmpty {
                 updatesSection
             }
-            if !_sideloadedApps.isEmpty {
+            if _showsSideloadedSection {
                 sideloadedSection
             }
         }
@@ -286,11 +289,50 @@ struct LibraryView: View {
 
     // MARK: Updates Section
 
-    private var _sideloadedApps: [Signed] {
-        _signedApps.filter { app in
+    /// Paired: the device's own sideloaded list. Not paired: local install
+    /// records. Either way one row per bundle ID, newest version wins.
+    private var _showsSideloadedSection: Bool {
+        _showsDeviceApps ? !_dedupedDeviceApps.isEmpty : !_localSideloadedApps.isEmpty
+    }
+
+    private var _localSideloadedApps: [Signed] {
+        let installed = _signedApps.filter { app in
             guard let id = app.identifier else { return false }
             return _installedStates[id] != nil
         }
+        return Self._deduped(installed) { $0.identifier ?? "" } version: {
+            $0.identifier.flatMap { _installedStates[$0]?.version } ?? $0.version
+        } date: { $0.date }
+    }
+
+    private var _dedupedDeviceApps: [RustEngine.SideloadedApp] {
+        Self._deduped(_deviceApps) { $0.bundleID } version: { $0.version } date: { $0.profileExpiry }
+    }
+
+    /// One entry per bundle ID: highest version, then latest date.
+    private static func _deduped<T>(
+        _ items: [T],
+        id: (T) -> String,
+        version: (T) -> String?,
+        date: (T) -> Date?
+    ) -> [T] {
+        var best: [String: T] = [:]
+        var order: [String] = []
+        for item in items {
+            let key = id(item)
+            guard !key.isEmpty else { continue }
+            guard let current = best[key] else {
+                best[key] = item
+                order.append(key)
+                continue
+            }
+            let cmp = SelfUpdateManager.compare(version(item) ?? "", version(current) ?? "")
+            if cmp == .orderedDescending
+                || (cmp == .orderedSame && (date(item) ?? .distantPast) > (date(current) ?? .distantPast)) {
+                best[key] = item
+            }
+        }
+        return order.compactMap { best[$0] }
     }
 
     private func _refreshInstalledStates() {
@@ -302,6 +344,35 @@ struct LibraryView: View {
             }
         }
         _installedStates = states
+        _isPaired = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+        if _isPaired {
+            Task { await _loadDeviceApps() }
+        } else {
+            _deviceApps = []
+            _deviceAppsLoaded = false
+        }
+    }
+
+    private func _loadDeviceApps() async {
+        // Enumeration needs the loopback tunnel; without it the section
+        // falls back to local records instead of showing nothing.
+        guard LoopbackVPN.isTunnelUp else {
+            _deviceApps = []
+            _deviceAppsLoaded = false
+            return
+        }
+        do {
+            _deviceApps = try await RustEngine.shared.sideloadedApps()
+            _deviceAppsLoaded = true
+        } catch {
+            _deviceApps = []
+            _deviceAppsLoaded = false
+        }
+    }
+
+    /// Paired and enumeration succeeded: device rows. Otherwise local rows.
+    private var _showsDeviceApps: Bool {
+        _isPaired && _deviceAppsLoaded
     }
 
     @ViewBuilder
@@ -347,37 +418,94 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var sideloadedSection: some View {
-        NBSection(
-            .localized("Sideloaded"),
-            secondary: _sideloadedApps.count.description
-        ) {
-            ForEach(_sideloadedApps, id: \.uuid) { app in
-                HStack(spacing: NBSpacing.row) {
-                    FRAppIconView(app: app, size: 57)
+        if _showsDeviceApps {
+            NBSection(
+                .localized("Sideloaded"),
+                secondary: _dedupedDeviceApps.count.description
+            ) {
+                ForEach(_dedupedDeviceApps) { app in
+                    HStack(spacing: NBSpacing.row) {
+                        _deviceAppIcon(for: app)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        NBTitleWithSubtitleView(
-                            title: app.name ?? .localized("Unknown"),
-                            subtitle: _sideloadedSubtitle(for: app),
-                            linelimit: 0
-                        )
+                        VStack(alignment: .leading, spacing: 4) {
+                            NBTitleWithSubtitleView(
+                                title: app.name ?? app.bundleID,
+                                subtitle: "\(app.version ?? .localized("Unknown")) • \(app.bundleID)",
+                                linelimit: 0
+                            )
+                        }
+
+                        Spacer()
+
+                        if let expiry = app.profileExpiry {
+                            let info = expiry.expirationInfo()
+                            Label(info.formatted, systemImage: info.icon)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(info.color)
+                                .lineLimit(1)
+                        }
                     }
-
-                    Spacer()
-
-                    if let info = Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo() {
-                        Label(info.formatted, systemImage: info.icon)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(info.color)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    _selectedInfoAppPresenting = AnyApp(base: app)
+                    .padding(.vertical, 4)
                 }
             }
+        } else {
+            NBSection(
+                .localized("Sideloaded"),
+                secondary: _localSideloadedApps.count.description
+            ) {
+                ForEach(_localSideloadedApps, id: \.uuid) { app in
+                    HStack(spacing: NBSpacing.row) {
+                        FRAppIconView(app: app, size: 57)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            NBTitleWithSubtitleView(
+                                title: app.name ?? .localized("Unknown"),
+                                subtitle: _sideloadedSubtitle(for: app),
+                                linelimit: 0
+                            )
+                        }
+
+                        Spacer()
+
+                        if let info = Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo() {
+                            Label(info.formatted, systemImage: info.icon)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(info.color)
+                                .lineLimit(1)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        _selectedInfoAppPresenting = AnyApp(base: app)
+                    }
+                    .swipeActions(edge: .trailing) {
+                        Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+                            // Local record only; the installed app stays.
+                            Storage.shared.trashApps([app])
+                            _refreshInstalledStates()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Device rows have no icon in installation_proxy data; reuse the local
+    /// library icon when the same bundle ID is signed here.
+    @ViewBuilder
+    private func _deviceAppIcon(for app: RustEngine.SideloadedApp) -> some View {
+        if let local = _signedApps.first(where: { $0.identifier == app.bundleID }) {
+            FRAppIconView(app: local, size: 57)
+        } else {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(Color(.quaternarySystemFill))
+                .frame(width: 57, height: 57)
+                .overlay {
+                    Image(systemName: "app.dashed")
+                        .font(.title2)
+                        .foregroundStyle(.secondary)
+                }
         }
     }
 
