@@ -25,6 +25,7 @@ struct AboutView: View {
 		.init(name: "claration", desc: "Feather — original project", github: "claration"),
 		.init(name: "Asami", desc: "Developer", github: "Nyasami"),
 		.init(name: "Lakhan Lothiyi", desc: "AltStore Repositories", github: "llsc12"),
+		.init(name: "FrizzleM", desc: "SideInstaller — Apple ID signing engine", github: "FrizzleM"),
 	]
 
 	private let _sourceURL = "https://github.com/LinkPass888/PPSign"
@@ -69,6 +70,9 @@ struct AboutView: View {
 				}
 				Button(.localized("Based on Feather"), systemImage: "arrow.triangle.branch") {
 					UIApplication.open(_upstreamURL)
+				}
+				Button(.localized("SideInstaller by FrizzleM"), systemImage: "person.crop.circle.badge.checkmark") {
+					UIApplication.open("https://github.com/FrizzleM/SideInstaller")
 				}
 			} footer: {
 				Text(.localized("RyukSign is free software under the GPL-3.0 license, derived from Feather by claration. The complete corresponding source is available at the Source Code link above."))

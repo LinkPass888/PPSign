@@ -15,6 +15,8 @@ struct SigningView: View {
 	@Environment(\.dismiss) var dismiss
 	@State private var _temporaryOptions: Options = OptionsManager.shared.options
 	@State private var _temporaryCertificate: String
+	@State private var _identityChoice: SigningIdentityChoice
+	@State private var _isAppleIDSignInPresenting = false
 	@State private var _isAddingCertificate = false
 	@State private var _isSigning = false
 	@State private var _isLogPresenting = false
@@ -52,7 +54,11 @@ struct SigningView: View {
 	
 	init(app: AppInfoPresentable) {
 		self.app = app
-		__temporaryCertificate = State(initialValue: UserDefaults.standard.string(forKey: Storage.selectedCertificateKey) ?? "")
+		let storedCertificate = UserDefaults.standard.string(forKey: Storage.selectedCertificateKey) ?? ""
+		__temporaryCertificate = State(initialValue: storedCertificate)
+		// Same bundle ID defaults to the identity it was last signed with.
+		let remembered = SigningIdentityStore.choice(for: app.originalIdentifier ?? app.identifier)
+		__identityChoice = State(initialValue: remembered ?? .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate))
 	}
 		
 	// MARK: Body
@@ -188,7 +194,24 @@ extension SigningView {
 	@ViewBuilder
 	private func _cert() -> some View {
 		NBSection(.localized("Signing")) {
-			if let cert = _selectedCert() {
+			Picker(.localized("Sign With"), selection: Binding(
+				get: { _identityChoice.isAppleID },
+				set: { useAppleID in
+					if useAppleID {
+						_identityChoice = .appleID(email: AppleAccountStore.selected?.email ?? "")
+					} else {
+						_identityChoice = .certificate(uuid: _temporaryCertificate.isEmpty ? nil : _temporaryCertificate)
+					}
+				}
+			)) {
+				Text(.localized("Certificate")).tag(false)
+				Text(.localized("Apple ID")).tag(true)
+			}
+			.pickerStyle(.segmented)
+
+			if _identityChoice.isAppleID {
+				_appleIDRow
+			} else if let cert = _selectedCert() {
 				NavigationLink {
 					CertificatesView(selectedCert: $_temporaryCertificate)
 				} label: {
@@ -210,6 +233,44 @@ extension SigningView {
 			CertificatesAddView()
 				.presentationDetents([.medium])
 		}
+		.sheet(isPresented: $_isAppleIDSignInPresenting) {
+			NavigationStack {
+				AppleIDSettingsView()
+					.toolbar {
+						ToolbarItem(placement: .cancellationAction) {
+							Button(.localized("Done")) { _isAppleIDSignInPresenting = false }
+						}
+					}
+			}
+		}
+	}
+
+	@ViewBuilder
+	private var _appleIDRow: some View {
+		if let account = RustEngine.shared.signedInAccount {
+			HStack {
+				Label(account.email, systemImage: "person.crop.circle.fill.badge.checkmark")
+					.foregroundStyle(.green)
+				Spacer()
+				if let teamName = account.teamName {
+					Text(teamName)
+						.font(.footnote)
+						.foregroundStyle(.secondary)
+				}
+			}
+		} else if let account = AppleAccountStore.selected {
+			Button {
+				_isAppleIDSignInPresenting = true
+			} label: {
+				Label(.localized("Sign in as %@", arguments: account.email), systemImage: "person.crop.circle.badge.exclamationmark")
+			}
+		} else {
+			Button {
+				_isAppleIDSignInPresenting = true
+			} label: {
+				Label(.localized("Add Apple ID"), systemImage: "plus.circle")
+			}
+		}
 	}
 	
 }
@@ -217,6 +278,11 @@ extension SigningView {
 // MARK: - Extension: View (import)
 extension SigningView {
 	private func _start() {
+		if _identityChoice.isAppleID {
+			_startAppleID()
+			return
+		}
+
 		guard
 			_selectedCert() != nil || _temporaryOptions.signingOption != .default
 		else {
@@ -251,6 +317,10 @@ extension SigningView {
 				}
 			case .success(let signed):
 				_isSigning = false
+				SigningIdentityStore.record(
+					.certificate(uuid: _temporaryCertificate.isEmpty ? nil : _temporaryCertificate),
+					for: app.originalIdentifier ?? app.identifier
+				)
 				Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 
 				let finish = {
@@ -274,6 +344,47 @@ extension SigningView {
 				} else {
 					finish()
 				}
+			}
+		}
+	}
+
+	private func _startAppleID() {
+		guard RustEngine.shared.hasSession, let account = RustEngine.shared.signedInAccount else {
+			_isAppleIDSignInPresenting = true
+			return
+		}
+
+		NBHaptic.tap()
+		_isSigning = true
+		if _autoShowLogs { _isLogPresenting = true }
+
+		Task {
+			do {
+				let signed = try await AppleIDSigner.sign(app)
+				_isSigning = false
+				SigningIdentityStore.record(
+					.appleID(email: account.email),
+					for: app.originalIdentifier ?? app.identifier
+				)
+				Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
+
+				let finish = {
+					if _temporaryOptions.post_deleteAppAfterSigned, !app.isSigned {
+						Storage.shared.deleteApp(for: app)
+					}
+					if _temporaryOptions.post_installAppAfterSigned {
+						InstallQueue.shared.enqueue(signed)
+					}
+					dismiss()
+				}
+				if _isLogPresenting {
+					_postSignAction = finish
+				} else {
+					finish()
+				}
+			} catch {
+				_isSigning = false
+				Toast.error(error.localizedDescription, duration: .sticky)
 			}
 		}
 	}
