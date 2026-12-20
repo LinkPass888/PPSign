@@ -129,7 +129,28 @@ extension SourceAppsTableRepresentableView.Coordinator {
 
                 var actions: [UIMenuElement] = []
 
-                if let bundleId = entry.app.id {
+                let githubURL: URL? = {
+                    if let website = entry.source.website, let repo = GitHubRepositoryRef(url: website) {
+                        return repo.webURL
+                    }
+                    if let download = entry.app.currentDownloadUrl,
+                       download.host?.lowercased() == "github.com",
+                       let repo = GitHubRepositoryRef(url: download) {
+                        return repo.webURL
+                    }
+                    return nil
+                }()
+
+                if let githubURL {
+                    actions.append(UIAction(
+                        title: .localized("View on GitHub"),
+                        image: UIImage(systemName: "chevron.left.forwardslash.chevron.right")
+                    ) { _ in
+                        UIApplication.shared.open(githubURL)
+                    })
+                }
+
+                if let bundleId = entry.app.id, githubURL == nil {
                     let appStoreAction = UIAction(
                         title: .localized("View on App Store"),
                         image: UIImage(systemName: "bag")

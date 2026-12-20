@@ -27,6 +27,68 @@ struct SourceAppsDetailView: View {
 	
 	var source: ASRepository
 	var app: ASRepository.App
+
+	/// Repository page for GitHub-sourced apps, or derived from a
+	/// GitHub-hosted download link in a regular source.
+	var githubURL: URL? {
+		if let website = source.website, let repo = GitHubRepositoryRef(url: website) {
+			return repo.webURL
+		}
+		if let download = app.currentDownloadUrl,
+		   download.host?.lowercased() == "github.com",
+		   let repo = GitHubRepositoryRef(url: download) {
+			return repo.webURL
+		}
+		return nil
+	}
+
+	/// When a GitHub repository is known it replaces the App Store
+	/// button; GitHub sources also carry a placeholder bundle ID that
+	/// an App Store lookup would never find.
+	var showsAppStore: Bool {
+		app.id != nil && githubURL == nil
+	}
+
+	private func _openAppStore() {
+		guard let bundleId = app.id else { return }
+		AppStoreHelper.openAppStore(for: bundleId) { result in
+			if case .failure(let error) = result {
+				DispatchQueue.main.async {
+					let alert = UIAlertController(
+						title: .localized("App Store Error"),
+						message: error.localizedDescription,
+						preferredStyle: .alert
+					)
+					alert.addAction(UIAlertAction(title: .localized("OK"), style: .default))
+					if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+					   let viewController = windowScene.windows.first?.rootViewController {
+						viewController.present(alert, animated: true)
+					}
+				}
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func _capsuleButton(title: String, systemImage: String, action: @escaping () -> Void) -> some View {
+		Button(action: action) {
+			ViewThatFits(in: .horizontal) {
+				HStack(spacing: 4) {
+					Image(systemName: systemImage)
+					Text(title)
+						.lineLimit(1)
+				}
+				Image(systemName: systemImage)
+			}
+			.font(.headline.bold())
+			.foregroundStyle(Color.accentColor)
+			.padding(.horizontal, 16)
+			.padding(.vertical, 6)
+			.background(Color(uiColor: .quaternarySystemFill))
+			.clipShape(Capsule())
+		}
+		.buttonStyle(.borderless)
+	}
 	
     var body: some View {
 		ScrollView {
@@ -63,42 +125,16 @@ struct SourceAppsDetailView: View {
 							DownloadButtonView(app: app, source: source)
 								.layoutPriority(1)
 
-							if let bundleId = app.id {
-								Button {
-									AppStoreHelper.openAppStore(for: bundleId) { result in
-										if case .failure(let error) = result {
-											DispatchQueue.main.async {
-												let alert = UIAlertController(
-													title: .localized("App Store Error"),
-													message: error.localizedDescription,
-													preferredStyle: .alert
-												)
-												alert.addAction(UIAlertAction(title: .localized("OK"), style: .default))
-
-												if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-												   let viewController = windowScene.windows.first?.rootViewController {
-													viewController.present(alert, animated: true)
-												}
-											}
-										}
-									}
-								} label: {
-									ViewThatFits(in: .horizontal) {
-										HStack(spacing: 4) {
-											Image(systemName: "bag")
-											Text(.localized("App Store"))
-												.lineLimit(1)
-										}
-										Image(systemName: "bag")
-									}
-									.font(.headline.bold())
-									.foregroundStyle(Color.accentColor)
-									.padding(.horizontal, 16)
-									.padding(.vertical, 6)
-									.background(Color(uiColor: .quaternarySystemFill))
-									.clipShape(Capsule())
+							if showsAppStore {
+								_capsuleButton(title: .localized("App Store"), systemImage: "bag") {
+									_openAppStore()
 								}
-								.buttonStyle(.borderless)
+							}
+
+							if let githubURL {
+								_capsuleButton(title: "GitHub", systemImage: "chevron.left.forwardslash.chevron.right") {
+									UIApplication.shared.open(githubURL)
+								}
 							}
 						}
 					}
@@ -201,30 +237,32 @@ struct SourceAppsDetailView: View {
 							_infoRow(title: .localized("Identifier"), value: bundleId)
 						}
 
-						if let bundleId = app.id {
+						if showsAppStore {
 							Button {
-								AppStoreHelper.openAppStore(for: bundleId) { result in
-									if case .failure(let error) = result {
-										DispatchQueue.main.async {
-											let alert = UIAlertController(
-												title: .localized("App Store Error"),
-												message: error.localizedDescription,
-												preferredStyle: .alert
-											)
-											alert.addAction(UIAlertAction(title: .localized("OK"), style: .default))
-
-											if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-											   let viewController = windowScene.windows.first?.rootViewController {
-												viewController.present(alert, animated: true)
-											}
-										}
-									}
-								}
+								_openAppStore()
 							} label: {
 								HStack {
 									Image(systemName: "bag")
 										.foregroundColor(.accentColor)
 									Text(.localized("View on App Store"))
+										.foregroundColor(.primary)
+									Spacer()
+									Image(systemName: "arrow.up.right")
+										.foregroundColor(.secondary)
+										.font(.caption)
+								}
+							}
+							.buttonStyle(.plain)
+						}
+
+						if let githubURL {
+							Button {
+								UIApplication.shared.open(githubURL)
+							} label: {
+								HStack {
+									Image(systemName: "chevron.left.forwardslash.chevron.right")
+										.foregroundColor(.accentColor)
+									Text(.localized("View on GitHub"))
 										.foregroundColor(.primary)
 									Spacer()
 									Image(systemName: "arrow.up.right")
