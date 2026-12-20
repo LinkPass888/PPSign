@@ -20,6 +20,7 @@ struct LibraryView: View {
     @State private var _isHistoryPresenting = false
     
     @State private var _selectedInfoAppPresenting: AnyApp?
+    @State private var _sideloadedDetail: SideloadedDetailRoute?
     @State private var _selectedSigningAppPresenting: AnyApp?
     @State private var _isDownloadingPresenting = false
     @State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
@@ -191,6 +192,26 @@ struct LibraryView: View {
                 .sheet(item: $_selectedInfoAppPresenting) { app in
                     LibraryInfoView(app: app.base)
                 }
+                .sheet(item: $_sideloadedDetail) { route in
+                    NavigationStack {
+                        SideloadedDetailView(
+                            deviceApp: route.deviceApp,
+                            localApp: route.localApp,
+                            onReSign: { app in
+                                _selectedSigningAppPresenting = AnyApp(base: app)
+                            },
+                            onDeleteRecord: { app in
+                                Storage.shared.trashApps([app])
+                                _refreshInstalledStates()
+                            }
+                        )
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(.localized("Done")) { _sideloadedDetail = nil }
+                            }
+                        }
+                    }
+                }
                 .fullScreenCover(item: $_batchRequest, onDismiss: InstallCleanup.flush) { request in
                     BatchSignView(apps: request.apps, mode: request.mode)
                 }
@@ -250,21 +271,22 @@ struct LibraryView: View {
     // MARK: Apps List Content
     @ViewBuilder
     private var appsListContent: some View {
-        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active {
-            if _showsUpdates, !_updateChecker.updates.isEmpty {
-                updatesSection
-            }
-            if _showsSideloadedSection {
-                sideloadedSection
-            }
+        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active,
+           _showsUpdates, !_updateChecker.updates.isEmpty {
+            updatesSection
+        }
+
+        if !filteredImportedApps.isEmpty, shouldShowImportedSection {
+            importedAppsSection
         }
 
         if !filteredSignedApps.isEmpty, shouldShowSignedSection {
             signedAppsSection
         }
 
-        if !filteredImportedApps.isEmpty, shouldShowImportedSection {
-            importedAppsSection
+        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active,
+           _showsSideloadedSection {
+            sideloadedSection
         }
     }
     
@@ -296,6 +318,7 @@ struct LibraryView: View {
     }
 
     private var _localSideloadedApps: [Signed] {
+        // Certificate-signed above Apple ID-signed (no certificate record).
         let installed = _signedApps.filter { app in
             guard let id = app.identifier else { return false }
             return _installedStates[id] != nil
@@ -303,10 +326,22 @@ struct LibraryView: View {
         return Self._deduped(installed) { $0.identifier ?? "" } version: {
             $0.identifier.flatMap { _installedStates[$0]?.version } ?? $0.version
         } date: { $0.date }
+        .sorted { ($0.certificate == nil ? 1 : 0) < ($1.certificate == nil ? 1 : 0) }
     }
 
     private var _dedupedDeviceApps: [RustEngine.SideloadedApp] {
         Self._deduped(_deviceApps) { $0.bundleID } version: { $0.version } date: { $0.profileExpiry }
+            .sorted { (_isAppleIDSigned($0) ? 1 : 0) < (_isAppleIDSigned($1) ? 1 : 0) }
+    }
+
+    /// Apple ID signing appends the team ID to the bundle ID; certificate
+    /// signing keeps it. Known account teams and remembered identity
+    /// choices classify the rest.
+    private func _isAppleIDSigned(_ app: RustEngine.SideloadedApp) -> Bool {
+        let teams = AppleAccountStore.accounts.compactMap(\.teamID)
+        if teams.contains(where: { app.bundleID.hasSuffix("." + $0) }) { return true }
+        if let team = app.teamID, teams.contains(team) { return true }
+        return SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
     }
 
     /// One entry per bundle ID: highest version, then latest date.
@@ -446,6 +481,13 @@ struct LibraryView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        _sideloadedDetail = SideloadedDetailRoute(
+                            deviceApp: app,
+                            localApp: _signedApps.first { $0.identifier == app.bundleID }
+                        )
+                    }
                 }
             }
         } else {
@@ -477,7 +519,7 @@ struct LibraryView: View {
                     .padding(.vertical, 4)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        _selectedInfoAppPresenting = AnyApp(base: app)
+                        _sideloadedDetail = SideloadedDetailRoute(deviceApp: nil, localApp: app)
                     }
                     .swipeActions(edge: .trailing) {
                         Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
@@ -851,4 +893,11 @@ extension LibraryView {
             }
         }
     }
+}
+
+
+struct SideloadedDetailRoute: Identifiable {
+    var deviceApp: RustEngine.SideloadedApp?
+    var localApp: Signed?
+    var id: String { deviceApp?.bundleID ?? localApp?.uuid ?? "" }
 }

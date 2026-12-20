@@ -489,6 +489,8 @@ final class RustEngine: ObservableObject {
 		let version: String?
 		let signerIdentity: String?
 		let profileExpiry: Date?
+		var teamID: String? = nil
+		var profileName: String? = nil
 		var id: String { bundleID }
 	}
 
@@ -567,6 +569,8 @@ final class RustEngine: ObservableObject {
 		struct Profile {
 			let appID: String // team-prefixed, may end in .*
 			let expiry: Date
+			let name: String?
+			let teamID: String?
 		}
 		let parsed: [Profile] = profiles.compactMap { data in
 			guard let plist = _profilePlist(data),
@@ -574,7 +578,13 @@ final class RustEngine: ObservableObject {
 				  let appID = entitlements["application-identifier"] as? String,
 				  let expiry = plist["ExpirationDate"] as? Date
 			else { return nil }
-			return Profile(appID: appID, expiry: expiry)
+			return Profile(
+				appID: appID,
+				expiry: expiry,
+				name: plist["Name"] as? String,
+				teamID: (plist["TeamIdentifier"] as? [String])?.first
+					?? appID.split(separator: ".").first.map(String.init)
+			)
 		}
 
 		return apps.compactMap { app in
@@ -588,7 +598,7 @@ final class RustEngine: ObservableObject {
 			if signer?.hasPrefix("Apple") == true { return nil }
 
 			let appID = entitlements?["application-identifier"] as? String
-			let expiry = parsed
+			let matched = parsed
 				.filter { profile in
 					if let appID { return profile.appID == appID }
 					if profile.appID.hasSuffix(".*") {
@@ -598,15 +608,16 @@ final class RustEngine: ObservableObject {
 					}
 					return profile.appID.hasSuffix("." + bundleID)
 				}
-				.map(\.expiry)
-				.max()
+				.max { $0.expiry < $1.expiry }
 
 			return SideloadedApp(
 				bundleID: bundleID,
 				name: app["CFBundleDisplayName"] as? String ?? app["CFBundleName"] as? String,
 				version: app["CFBundleShortVersionString"] as? String,
 				signerIdentity: signer,
-				profileExpiry: expiry
+				profileExpiry: matched?.expiry,
+				teamID: matched?.teamID,
+				profileName: matched?.name
 			)
 		}
 		.sorted { ($0.name ?? $0.bundleID) < ($1.name ?? $1.bundleID) }
