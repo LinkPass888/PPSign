@@ -27,6 +27,7 @@ enum SettingsPage: CaseIterable {
 	case tweaks
 	case installation
 	case advanced
+	case tools
 	case filesCompression
 	case webManager
 	case storage
@@ -51,6 +52,7 @@ enum SettingsPage: CaseIterable {
 		case .tweaks: .localized("Tweaks")
 		case .installation: .localized("Installation")
 		case .advanced: .localized("Advanced")
+		case .tools: .localized("Tools")
 		case .filesCompression: .localized("Files & Compression")
 		case .webManager: .localized("Web Manager")
 		case .storage: .localized("Storage")
@@ -74,9 +76,10 @@ enum SettingsPage: CaseIterable {
 		case .certificates: "checkmark.seal"
 		case .appleID: "person.crop.circle"
 		case .signingOptions: "signature"
-		case .tweaks: "wrench.and.screwdriver"
+		case .tweaks: "syringe"
 		case .installation: "arrow.down.app"
 		case .advanced: "slider.horizontal.3"
+		case .tools: "wrench.and.screwdriver"
 		case .filesCompression: "archivebox"
 		case .webManager: "externaldrive.badge.wifi"
 		case .storage: "internaldrive"
@@ -104,6 +107,7 @@ enum SettingsPage: CaseIterable {
 		case .tweaks: []
 		case .installation: ["Installation Type"]
 		case .advanced: ["Pairing", "Loopback", "Device IP", "Start LocalDevVPN when needed", "Server Type", "Detect Failed Installs"]
+		case .tools: ["JIT", "Development Certificates", "App ID Permissions"]
 		case .filesCompression: ["Compression Level", "Compression Engine", "Show Sheet when Exporting", "Remember Last Export Location", "Import Folders"]
 		case .webManager: ["Enable Server", "Port", "Require Password", "Keep Alive"]
 		case .storage: ["Free Up Space", "Automatic Cleanup"]
@@ -132,6 +136,7 @@ enum SettingsPage: CaseIterable {
 		case .tweaks: TweakLibraryList().navigationTitle(.localized("Tweaks"))
 		case .installation: InstallationView()
 		case .advanced: AdvancedSettingsView()
+		case .tools: ToolsView()
 		case .filesCompression: FilesCompressionView()
 		case .webManager: WebManagerView()
 		case .storage: StorageView()

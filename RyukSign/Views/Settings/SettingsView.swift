@@ -133,6 +133,7 @@ extension SettingsView {
             _link(.tweaks)
             _link(.installation)
             _link(.advanced)
+            _link(.tools)
         }
 
         NBSection(.localized("Sources & Updates")) {
