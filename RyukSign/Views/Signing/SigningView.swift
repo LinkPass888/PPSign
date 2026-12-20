@@ -204,8 +204,8 @@ extension SigningView {
 					}
 				}
 			)) {
-				Text(.localized("Certificate")).tag(false)
 				Text(.localized("Apple ID")).tag(true)
+				Text(.localized("Certificate")).tag(false)
 			}
 			.pickerStyle(.segmented)
 
@@ -248,14 +248,18 @@ extension SigningView {
 	@ViewBuilder
 	private var _appleIDRow: some View {
 		if let account = RustEngine.shared.signedInAccount {
-			HStack {
-				Label(account.email, systemImage: "person.crop.circle.fill.badge.checkmark")
-					.foregroundStyle(.green)
-				Spacer()
-				if let teamName = account.teamName {
-					Text(teamName)
-						.font(.footnote)
-						.foregroundStyle(.secondary)
+			NavigationLink {
+				AppleIDSettingsView()
+			} label: {
+				HStack {
+					Label(account.email, systemImage: "person.crop.circle.fill.badge.checkmark")
+						.foregroundStyle(.green)
+					Spacer()
+					if let teamName = account.teamName {
+						Text(teamName)
+							.font(.footnote)
+							.foregroundStyle(.secondary)
+					}
 				}
 			}
 		} else if let account = AppleAccountStore.selected {
