@@ -56,6 +56,7 @@ final class OnDevicePairing: ObservableObject {
 		let session = UUID()
 		_session = session
 		state = .waiting
+		PairingLiveActivity.shared.start()
 
 		UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
 		_keepAlive = BackgroundTaskManager(
@@ -85,6 +86,7 @@ final class OnDevicePairing: ObservableObject {
 	func cancel() {
 		guard state.isActive else { return }
 		_session = UUID()
+		PairingLiveActivity.shared.finish(paired: false)
 		if let _cancelHandle { si_pairing_cancel(_cancelHandle) }
 		_teardown()
 		state = .idle
@@ -106,10 +108,12 @@ final class OnDevicePairing: ObservableObject {
 		switch result {
 		case .success:
 			state = .paired
+			PairingLiveActivity.shared.finish(paired: true)
 			_notify(.localized("Paired. The pairing file is saved."))
 			HeartbeatManager.shared.start(true)
 		case .failure(let error):
 			state = .failed(error.message)
+			PairingLiveActivity.shared.finish(paired: false)
 			_notify(error.message)
 		}
 	}
@@ -117,6 +121,7 @@ final class OnDevicePairing: ObservableObject {
 	fileprivate func _showPin(_ pin: String) {
 		guard state.isActive else { return }
 		state = .pin(pin)
+		PairingLiveActivity.shared.show(code: pin)
 		_post(title: .localized("Pairing PIN"), body: pin, timeSensitive: true)
 	}
 

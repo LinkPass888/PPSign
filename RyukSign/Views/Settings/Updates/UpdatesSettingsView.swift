@@ -96,13 +96,8 @@ struct UpdatesSettingsView: View {
 
 			if _method == 1 {
 				Section {
-					NavigationLink {
-						AdvancedSettingsView()
-					} label: {
-						Label(.localized("Advanced"), systemImage: "slider.horizontal.3")
-					}
 					if !_manager.hasPairing {
-						Label(.localized("IDevice updates need a pairing file. Set it up in Advanced settings, or switch the installation method to Server."), systemImage: "exclamationmark.triangle.fill")
+						Label(.localized("IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."), systemImage: "exclamationmark.triangle.fill")
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					}

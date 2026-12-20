@@ -35,6 +35,8 @@ struct AppIdInfo {
     /// The reverse-DNS bundle identifier.
     identifier: String,
     name: String,
+    /// Feature keys Apple reports as enabled (true) on this App ID.
+    enabled_features: Vec<String>,
 }
 
 /// What Apple said about one capability.
@@ -76,6 +78,12 @@ pub unsafe fn appid_list(
                     app_id_id: a.app_id_id.clone(),
                     identifier: a.identifier.clone(),
                     name: a.name.clone(),
+                    enabled_features: a
+                        .features
+                        .iter()
+                        .filter(|(_, v)| v.as_boolean() == Some(true))
+                        .map(|(k, _)| k.clone())
+                        .collect(),
                 })
                 .collect();
             serde_json::to_string(&infos).map_err(|e| format!("serialize app IDs: {e}"))

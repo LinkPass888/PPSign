@@ -116,6 +116,8 @@ struct Options: Codable, Equatable {
 	var removeAppGroups: Bool
 	/// Scan binaries for escape code before signing
 	var escapeScan: Bool
+	/// Remove the bundled Watch app (Watch/ folder) before signing
+	var removeWatchApp: Bool = false
 	/// Resolved managed-tweak injections for this sign; per-sign working copy only. Optional so old saved options decode.
 	var tweakInjections: [TweakInjectionSpec]? = nil
 	/// Raw Info.plist overrides for this sign, kept as an XML plist blob so any value type survives.
@@ -177,6 +179,7 @@ struct Options: Codable, Equatable {
 		blockSandboxEscape: false,
 		removeAppGroups: false,
 		escapeScan: false,
+		removeWatchApp: false,
 
 		// MARK: Experiments
 		
@@ -311,6 +314,7 @@ extension Options {
 		blockSandboxEscape = try c.decodeIfPresent(Bool.self, forKey: .blockSandboxEscape) ?? d.blockSandboxEscape
 		removeAppGroups = try c.decodeIfPresent(Bool.self, forKey: .removeAppGroups) ?? d.removeAppGroups
 		escapeScan = try c.decodeIfPresent(Bool.self, forKey: .escapeScan) ?? d.escapeScan
+		removeWatchApp = try c.decodeIfPresent(Bool.self, forKey: .removeWatchApp) ?? d.removeWatchApp
 		// try? so a stale per-sign blob drops instead of resetting the whole struct.
 		tweakInjections = try? c.decode([TweakInjectionSpec].self, forKey: .tweakInjections)
 		infoPlistOverrides = try? c.decode(Data.self, forKey: .infoPlistOverrides)

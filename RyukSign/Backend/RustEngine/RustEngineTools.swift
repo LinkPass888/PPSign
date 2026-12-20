@@ -25,6 +25,7 @@ extension RustEngine {
 		let appIDID: String
 		let identifier: String
 		let name: String
+		var enabledFeatures: [String] = []
 		var id: String { appIDID }
 	}
 
@@ -137,7 +138,8 @@ extension RustEngine {
 			AppIDEntry(
 				appIDID: entry["app_id_id"] as? String ?? "",
 				identifier: entry["identifier"] as? String ?? "",
-				name: entry["name"] as? String ?? ""
+				name: entry["name"] as? String ?? "",
+				enabledFeatures: entry["enabled_features"] as? [String] ?? []
 			)
 		}
 	}

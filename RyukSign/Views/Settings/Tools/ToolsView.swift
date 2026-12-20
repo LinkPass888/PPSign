@@ -2,39 +2,13 @@
 //  ToolsView.swift
 //  PPSign
 //
-//  SideInstaller-style Tools: JIT, development certificates, and
-//  App ID capabilities, backed by the Rust engine.
+//  JIT, development certificates, and App ID capabilities,
+//  backed by the Rust engine.
 //
 
 import SwiftUI
 import NimbleViews
 import SideInstallerFFI
-
-struct ToolsView: View {
-	var body: some View {
-		NBList(.localized("Tools")) {
-			Section {
-				NavigationLink {
-					JITView()
-				} label: {
-					Label(.localized("JIT"), systemImage: "bolt.horizontal.circle")
-				}
-				NavigationLink {
-					DevCertificatesView()
-				} label: {
-					Label(.localized("Development Certificates"), systemImage: "checkmark.seal")
-				}
-				NavigationLink {
-					AppIDsView()
-				} label: {
-					Label(.localized("App ID Permissions"), systemImage: "app.badge.checkmark")
-				}
-			} footer: {
-				Text(.localized("Certificates and App ID permissions use the selected Apple ID. JIT needs pairing, the loopback tunnel, and Developer Mode."))
-			}
-		}
-	}
-}
 
 // MARK: - JIT
 
@@ -341,19 +315,21 @@ struct AppIDsView: View {
 	@State private var _error: String?
 	@State private var _selected: RustEngine.AppIDEntry?
 
-	static let capabilities: [(id: String, name: String)] = [
-		("INCREASED_MEMORY_LIMIT", "Increased Memory Limit"),
-		("EXTENDED_VIRTUAL_ADDRESSING", "Extended Virtual Addressing"),
-		("INCREASED_DEBUGGING_MEMORY_LIMIT", "Increased Debugging Memory Limit"),
-		("APP_GROUPS", "App Groups"),
-		("GAME_CENTER", "Game Center"),
-		("IN_APP_PURCHASE", "In-App Purchase"),
-		("INTER_APP_AUDIO", "Inter-App Audio"),
-		("HEALTHKIT", "HealthKit"),
-		("HOMEKIT", "HomeKit"),
-		("PERSONAL_VPN", "Personal VPN"),
-		("WIRELESS_ACCESSORY_CONFIGURATION", "Wireless Accessory Configuration"),
-		("DATA_PROTECTION", "Data Protection"),
+	/// `feature` is the key Apple reports in the App ID's feature list when
+	/// the capability is on; nil when Apple doesn't report it there.
+	static let capabilities: [(id: String, name: String, feature: String?)] = [
+		("INCREASED_MEMORY_LIMIT", "Increased Memory Limit", nil),
+		("EXTENDED_VIRTUAL_ADDRESSING", "Extended Virtual Addressing", nil),
+		("INCREASED_DEBUGGING_MEMORY_LIMIT", "Increased Debugging Memory Limit", nil),
+		("APP_GROUPS", "App Groups", "APG3427HIY"),
+		("GAME_CENTER", "Game Center", "gameCenter"),
+		("IN_APP_PURCHASE", "In-App Purchase", "inAppPurchase"),
+		("INTER_APP_AUDIO", "Inter-App Audio", "interAppAudio"),
+		("HEALTHKIT", "HealthKit", "healthKit"),
+		("HOMEKIT", "HomeKit", "homeKit"),
+		("PERSONAL_VPN", "Personal VPN", "vpn"),
+		("WIRELESS_ACCESSORY_CONFIGURATION", "Wireless Accessory Configuration", "wirelessAccessory"),
+		("DATA_PROTECTION", "Data Protection", "dataProtection"),
 	]
 
 	var body: some View {
@@ -443,6 +419,15 @@ struct CapabilityPickerView: View {
 							HStack {
 								Text(capability.name)
 									.foregroundStyle(.primary)
+								if let feature = capability.feature,
+								   entry.enabledFeatures.contains(feature) {
+									Text(.localized("Enabled"))
+										.font(.caption.weight(.bold))
+										.padding(.horizontal, 6)
+										.padding(.vertical, 2)
+										.background(Color.green.opacity(0.2), in: Capsule())
+										.foregroundStyle(.green)
+								}
 								Spacer()
 								if _chosen.contains(capability.id) {
 									Image(systemName: "checkmark")
@@ -453,6 +438,22 @@ struct CapabilityPickerView: View {
 					}
 				} footer: {
 					Text(entry.identifier)
+				}
+				if !entry.enabledFeatures.isEmpty {
+					Section {
+						ForEach(entry.enabledFeatures.sorted(), id: \.self) { feature in
+							HStack {
+								Image(systemName: "checkmark.circle.fill")
+									.foregroundStyle(.green)
+								Text(feature)
+									.font(.footnote.monospaced())
+							}
+						}
+					} header: {
+						Text(.localized("Enabled on this App ID"))
+					} footer: {
+						Text(.localized("As reported by Apple. Memory limits are not reported here; enabling them again is harmless."))
+					}
 				}
 				if let _result {
 					Section { Text(_result).font(.footnote) }

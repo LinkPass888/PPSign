@@ -113,7 +113,12 @@ final class SigningHandler: NSObject {
 		}
 
 		try await _removePresetFiles(for: movedAppPath)
-		try await _removeWatchIfNeeded(for: movedAppPath)
+		if _options.removeWatchApp {
+			SigningLog.shared.info(.localized("Removing Watch app"))
+			try? _fileManager.removeItem(at: movedAppPath.appendingPathComponent("Watch"))
+		} else {
+			try await _removeWatchIfNeeded(for: movedAppPath)
+		}
 
 		if _options.experiment_supportLiquidGlass {
 			SigningLog.shared.info(.localized("Patching for Liquid Glass"))

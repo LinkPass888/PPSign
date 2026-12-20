@@ -65,6 +65,7 @@ struct ServerView: View {
 						Text(_serverMethods[index]).tag(index)
 					}
 				}
+				.settingsAnchor(.localized("Server Type"))
 				Toggle(.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
 					.disabled(_serverMethod != 1)
 			}
@@ -75,6 +76,7 @@ struct ServerView: View {
 
 			Section {
 				Toggle(.localized("Detect Failed Installs"), systemImage: "exclamationmark.shield", isOn: $_detectsRejection)
+					.settingsAnchor(.localized("Detect Failed Installs"))
 			} footer: {
 				Text(.localized("Shows an error when iOS rejects an app, like an update signed with a different certificate. Turn it off if installs that worked show as failed."))
 			}

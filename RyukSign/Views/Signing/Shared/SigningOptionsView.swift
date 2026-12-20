@@ -65,6 +65,13 @@ struct SigningOptionsView: View {
 			)
 
 			_toggle(
+				.localized("Remove Watch Placeholder"),
+				systemImage: "applewatch.slash",
+				isOn: $options.removeWatchApp,
+				temporaryValue: temporaryOptions?.removeWatchApp
+			)
+
+			_toggle(
 				.localized("Scan Before Signing"),
 				systemImage: "magnifyingglass",
 				isOn: $options.escapeScan,

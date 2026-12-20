@@ -26,7 +26,6 @@ struct AdvancedSettingsView: View {
 			_pairingSection
 			_loopbackSection
 			_deviceIPSection
-			_serverSection
 		}
 		.onAppear(perform: _refreshStatus)
 		.sheet(isPresented: $_showWireGuardGuide) {
@@ -49,6 +48,11 @@ struct AdvancedSettingsView: View {
 	private var _pairingSection: some View {
 		if #available(iOS 27.0, *) {
 			OnDevicePairingSection(hasPairingFile: $_hasPairingFile)
+			NBSection(.localized("Pairing File")) {
+				_importPairingButton
+			} footer: {
+				Text(.localized("Or import a pairing file made on a computer."))
+			}
 		} else {
 			NBSection(.localized("Pairing")) {
 				_statusRow(
@@ -56,13 +60,7 @@ struct AdvancedSettingsView: View {
 					value: _hasPairingFile ? .localized("Paired") : .localized("Not paired"),
 					isOn: _hasPairingFile
 				)
-				Button(.localized("Import Pairing File"), systemImage: "square.and.arrow.down") {
-					DocumentPicker.open([.xmlPropertyList, .plist, .mobiledevicepairing], folder: .pairing) { urls in
-						guard let url = urls.first else { return }
-						FR.movePairing(url)
-						_refreshStatus()
-					}
-				}
+				_importPairingButton
 				.settingsAnchor(.localized("Pairing"))
 			} footer: {
 				Text(.localized("Pairing lets PPSign talk to this device over the loopback tunnel, like a computer would."))
@@ -144,21 +142,13 @@ struct AdvancedSettingsView: View {
 		}
 	}
 
-	// MARK: Server installation
-
 	@ViewBuilder
-	private var _serverSection: some View {
-		ServerView()
-
-		NBSection(.localized("Help")) {
-			Button(.localized("Pairing File Guide"), systemImage: "questionmark.circle") {
-				UIApplication.open("https://github.com/claration/Impactor#pairing-file")
-			}
-			if #available(iOS 17.4, *) {
-			} else {
-				Button(.localized("Restart Heartbeat"), systemImage: "arrow.counterclockwise") {
-					HeartbeatManager.shared.start(true)
-				}
+	private var _importPairingButton: some View {
+		Button(.localized("Import Pairing File"), systemImage: "square.and.arrow.down") {
+			DocumentPicker.open([.xmlPropertyList, .plist, .mobiledevicepairing], folder: .pairing) { urls in
+				guard let url = urls.first else { return }
+				FR.movePairing(url)
+				_refreshStatus()
 			}
 		}
 	}

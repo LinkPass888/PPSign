@@ -22,6 +22,22 @@ struct AppleIDSettingsView: View {
 	var body: some View {
 		NBList(.localized("Apple ID")) {
 			_accountsSection
+			NBSection(.localized("Developer")) {
+				NavigationLink {
+					DevCertificatesView()
+				} label: {
+					Label(.localized("Development Certificates"), systemImage: "checkmark.seal")
+				}
+				.settingsAnchor(.localized("Development Certificates"))
+				NavigationLink {
+					AppIDsView()
+				} label: {
+					Label(.localized("App ID Permissions"), systemImage: "app.badge.checkmark")
+				}
+				.settingsAnchor(.localized("App ID Permissions"))
+			} footer: {
+				Text(.localized("Certificates and App ID permissions use the selected Apple ID."))
+			}
 			_anisetteSection
 		}
 		.dismissableKeyboard()
