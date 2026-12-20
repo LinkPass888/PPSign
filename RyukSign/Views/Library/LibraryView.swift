@@ -87,7 +87,7 @@ struct LibraryView: View {
     }
     
     private var hasNoContent: Bool {
-        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
+        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty && !_showsSideloadedSection
     }
 
     // MARK: Body
@@ -326,12 +326,12 @@ struct LibraryView: View {
         return Self._deduped(installed) { $0.identifier ?? "" } version: {
             $0.identifier.flatMap { _installedStates[$0]?.version } ?? $0.version
         } date: { $0.date }
-        .sorted { ($0.certificate == nil ? 1 : 0) < ($1.certificate == nil ? 1 : 0) }
+        .sorted { ($0.certificate == nil ? 0 : 1) < ($1.certificate == nil ? 0 : 1) }
     }
 
     private var _dedupedDeviceApps: [RustEngine.SideloadedApp] {
         Self._deduped(_deviceApps) { $0.bundleID } version: { $0.version } date: { $0.profileExpiry }
-            .sorted { (_isAppleIDSigned($0) ? 1 : 0) < (_isAppleIDSigned($1) ? 1 : 0) }
+            .sorted { (_isAppleIDSigned($0) ? 0 : 1) < (_isAppleIDSigned($1) ? 0 : 1) }
     }
 
     /// Apple ID signing appends the team ID to the bundle ID; certificate
@@ -474,10 +474,15 @@ struct LibraryView: View {
 
                         if let expiry = app.profileExpiry {
                             let info = expiry.expirationInfo()
-                            Label(info.formatted, systemImage: info.icon)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(info.color)
-                                .lineLimit(1)
+                            Button {
+                                _renewDeviceApp(app)
+                            } label: {
+                                Label(info.formatted, systemImage: info.icon)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(info.color)
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(.borderless)
                         }
                     }
                     .padding(.vertical, 4)
@@ -509,11 +514,20 @@ struct LibraryView: View {
 
                         Spacer()
 
-                        if let info = Storage.shared.getCertificate(from: app)?.expiration?.expirationInfo() {
-                            Label(info.formatted, systemImage: info.icon)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(info.color)
-                                .lineLimit(1)
+                        if let info = _expiryInfo(for: app) {
+                            Button {
+                                if app.certificate == nil {
+                                    _renewLocalApp(app)
+                                } else {
+                                    _selectedSigningAppPresenting = AnyApp(base: app)
+                                }
+                            } label: {
+                                Label(info.formatted, systemImage: info.icon)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(info.color)
+                                    .lineLimit(1)
+                            }
+                            .buttonStyle(.borderless)
                         }
                     }
                     .padding(.vertical, 4)
@@ -537,7 +551,12 @@ struct LibraryView: View {
     /// library icon when the same bundle ID is signed here.
     @ViewBuilder
     private func _deviceAppIcon(for app: RustEngine.SideloadedApp) -> some View {
-        if let local = _signedApps.first(where: { $0.identifier == app.bundleID }) {
+        if let icon = InstalledAppState.icon(for: app.bundleID) {
+            Image(uiImage: icon)
+                .resizable()
+                .frame(width: 57, height: 57)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+        } else if let local = _signedApps.first(where: { $0.identifier == app.bundleID }) {
             FRAppIconView(app: local, size: 57)
         } else {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -548,6 +567,59 @@ struct LibraryView: View {
                         .font(.title2)
                         .foregroundStyle(.secondary)
                 }
+        }
+    }
+
+    private func _expiryInfo(for app: Signed) -> Date.ExpirationInfo? {
+        if let expiry = Storage.shared.getCertificate(from: app)?.expiration {
+            return expiry.expirationInfo()
+        }
+        if app.certificate == nil, let id = app.identifier {
+            let team = AppleAccountStore.selected?.teamID
+            let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
+            if let expiry = ProfileExpiryStore.expiry(for: resigned) {
+                return expiry.expirationInfo()
+            }
+            // Never refreshed here: 7 days from signing.
+            if let date = app.date {
+                return date.addingTimeInterval(7 * 24 * 3600).expirationInfo()
+            }
+        }
+        return nil
+    }
+
+    private func _renewDeviceApp(_ app: RustEngine.SideloadedApp) {
+        // SideStore-style: fresh profile, no re-signing, no local copy.
+        Task {
+            do {
+                let done = try await RustEngine.shared.refreshProfiles(bundleIDs: [app.bundleID])
+                if done.isEmpty {
+                    Toast.error(.localized("Apple has no App ID for this app under your account."), duration: .sticky)
+                } else {
+                    Toast.success(.localized("Refreshed"))
+                    _refreshInstalledStates()
+                }
+            } catch {
+                Toast.error(error.localizedDescription, duration: .sticky)
+            }
+        }
+    }
+
+    private func _renewLocalApp(_ app: Signed) {
+        guard let id = app.identifier else { return }
+        let team = AppleAccountStore.selected?.teamID
+        let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
+        Task {
+            do {
+                let done = try await RustEngine.shared.refreshProfiles(bundleIDs: [resigned])
+                if done.isEmpty {
+                    Toast.error(.localized("Apple has no App ID for this app under your account."), duration: .sticky)
+                } else {
+                    Toast.success(.localized("Refreshed"))
+                }
+            } catch {
+                Toast.error(error.localizedDescription, duration: .sticky)
+            }
         }
     }
 

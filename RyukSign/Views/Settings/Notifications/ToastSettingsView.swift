@@ -127,7 +127,7 @@ private extension ToastKind {
 		case .success: .localized("Signed successfully")
 		case .info: .localized("Copied to clipboard")
 		case .error: .localized("Download failed")
-		case .undo: .localized("Deleted %@", arguments: "RyukSign")
+		case .undo: .localized("Deleted %@", arguments: "PPSign")
 		}
 	}
 }

@@ -8,7 +8,11 @@
 import Foundation
 import SideInstallerFFI
 
-struct IDeviceSwiftError: Error {
+struct IDeviceSwiftError: Error, LocalizedError {
+	var errorDescription: String? {
+		_message.isEmpty ? .localized("Device connection failed (code %lld). Pair this device in Advanced and turn on the loopback tunnel.", arguments: Int(_code)) : _message
+	}
+
 	private let _message: String
 	private let _code: Int32
 	

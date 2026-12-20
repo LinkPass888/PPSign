@@ -736,6 +736,69 @@ fn app_id_quota(bundle_id: &str, team_id: &str, listing: &ListAppIdsResponse) ->
 /// registers nothing.
 ///
 /// # Safety
+/// Fresh provisioning profiles for `bundle_ids_json` (a JSON array of
+/// resigned bundle IDs), written as `<bundle_id>.mobileprovision` files in
+/// `out_dir`; `*out_json` is a JSON array of the bundle IDs refreshed. The
+/// SideStore refresh: no signing, the caller installs the profiles on the
+/// device. Blocks.
+///
+/// # Safety
+/// `session` must be a valid pointer from `apple_signin`; out pointers valid.
+pub unsafe fn refresh_profiles(
+    session: *mut SignSession,
+    bundle_ids_json: *const c_char,
+    out_dir: *const c_char,
+    out_json: *mut *mut c_char,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    if session.is_null() {
+        *out_error = cstr("null session");
+        return 2;
+    }
+    let session = &mut *session;
+    let bundle_ids: Vec<String> = match serde_json::from_str(&opt(bundle_ids_json, "[]")) {
+        Ok(ids) => ids,
+        Err(e) => {
+            *out_error = cstr(format!("bad bundle ID list: {e}"));
+            return 2;
+        }
+    };
+    let out_dir = PathBuf::from(opt(out_dir, ""));
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        session.rt.block_on(async {
+            let profiles = session
+                .sideloader
+                .refresh_profiles(&bundle_ids)
+                .await
+                .map_err(|e| format!("refresh profiles failed: {}", report_text(&e)))?;
+            std::fs::create_dir_all(&out_dir)
+                .map_err(|e| format!("couldn't create the profile folder: {e}"))?;
+            let mut done = Vec::new();
+            for (bundle_id, data) in &profiles {
+                let path = out_dir.join(format!("{bundle_id}.mobileprovision"));
+                std::fs::write(&path, data)
+                    .map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
+                done.push(bundle_id.clone());
+            }
+            serde_json::to_string(&done).map_err(|e| format!("serialize refreshed list: {e}"))
+        })
+    }));
+    match result {
+        Ok(Ok(json)) => {
+            *out_json = cstr(json);
+            0
+        }
+        Ok(Err(e)) => {
+            *out_error = cstr(e);
+            1
+        }
+        Err(_) => {
+            *out_error = cstr("panic during profile refresh");
+            2
+        }
+    }
+}
+
 /// `session` must be a valid pointer from `apple_signin`; out pointers valid.
 pub unsafe fn appid_quota(
     session: *mut SignSession,

@@ -50,6 +50,7 @@ struct AdvancedSettingsView: View {
 			OnDevicePairingSection(hasPairingFile: $_hasPairingFile)
 			NBSection(.localized("Pairing File")) {
 				_importPairingButton
+				_exportPairingButton
 			} footer: {
 				Text(.localized("Or import a pairing file made on a computer."))
 			}
@@ -61,6 +62,7 @@ struct AdvancedSettingsView: View {
 					isOn: _hasPairingFile
 				)
 				_importPairingButton
+				_exportPairingButton
 				.settingsAnchor(.localized("Pairing"))
 			} footer: {
 				Text(.localized("Pairing lets PPSign talk to this device over the loopback tunnel, like a computer would."))
@@ -149,6 +151,15 @@ struct AdvancedSettingsView: View {
 				guard let url = urls.first else { return }
 				FR.movePairing(url)
 				_refreshStatus()
+			}
+		}
+	}
+
+	@ViewBuilder
+	private var _exportPairingButton: some View {
+		if _hasPairingFile {
+			ShareLink(item: URL(fileURLWithPath: HeartbeatManager.pairingFile())) {
+				Label(.localized("Export Pairing File"), systemImage: "square.and.arrow.up")
 			}
 		}
 	}

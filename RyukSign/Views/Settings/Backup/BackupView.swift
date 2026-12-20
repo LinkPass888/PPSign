@@ -165,7 +165,7 @@ struct BackupView: View {
 
 		let needsRestart = !summary.restored.intersection([.settings, .certificates]).isEmpty
 		let message = needsRestart
-			? summary.lines.joined(separator: "\n") + "\n\n" + .localized("RyukSign will restart to apply the backup.")
+			? summary.lines.joined(separator: "\n") + "\n\n" + .localized("PPSign will restart to apply the backup.")
 			: summary.lines.joined(separator: "\n")
 
 		UIAlertController.showAlert(

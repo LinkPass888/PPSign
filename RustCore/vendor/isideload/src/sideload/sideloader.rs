@@ -360,6 +360,32 @@ impl Sideloader {
         Ok(special_app)
     }
 
+    /// Fresh provisioning profiles for already-registered App IDs, the
+    /// SideStore refresh: no signing, the caller installs the profiles on
+    /// the device (misagent) and the 7-day expiry resets. Bundle IDs are
+    /// the resigned ones (team suffix included). Unknown IDs are skipped;
+    /// returns (bundle_id, encoded_profile) pairs.
+    pub async fn refresh_profiles(
+        &mut self,
+        bundle_ids: &[String],
+    ) -> Result<Vec<(String, Vec<u8>)>, Report> {
+        let team = self.get_team().await?;
+        let app_ids = self.dev_session.list_app_ids(&team, None).await?.app_ids;
+        let mut out = Vec::new();
+        for bundle_id in bundle_ids {
+            let Some(app_id) = app_ids.iter().find(|a| &a.identifier == bundle_id) else {
+                warn!("No App ID registered for {bundle_id}; skipping refresh");
+                continue;
+            };
+            let profile = self
+                .dev_session
+                .download_team_provisioning_profile(&team, app_id, None)
+                .await?;
+            out.push((bundle_id.clone(), profile.encoded_profile.as_ref().to_vec()));
+        }
+        Ok(out)
+    }
+
     /// Get the developer team according to the configured team selection behavior
     pub async fn get_team(&mut self) -> Result<DeveloperTeam, Report> {
         if let Some(team) = &self.team {

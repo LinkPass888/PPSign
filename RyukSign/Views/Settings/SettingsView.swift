@@ -92,24 +92,23 @@ struct SettingsView: View {
 extension SettingsView {
     @ViewBuilder
     private func _sections() -> some View {
-        NBSection(.localized("Signing Identity")) {
-            if let account = AppleAccountStore.selected {
-                HStack(spacing: 12) {
-                    Image(systemName: "envelope")
-                        .foregroundStyle(.secondary)
-                    Text(account.email)
-                    Spacer()
-                    if let teamName = account.teamName {
-                        Text(teamName)
-                            .foregroundStyle(.secondary)
+        _feedback()
+
+        NBSection(.localized("Signing")) {
+            NavigationLink(value: SettingsRoute(page: .appleID)) {
+                HStack {
+                    Label {
+                        NBTitleWithSubtitleView(
+                            title: .localized("Apple ID"),
+                            subtitle: AppleAccountStore.selected.map { account in
+                                account.teamName.map { name in "\(account.email) · \(name)" } ?? account.email
+                            } ?? .localized("No Apple ID")
+                        )
+                    } icon: {
+                        Image(systemName: SettingsPage.appleID.systemImage)
                     }
                 }
-            } else {
-                Text(.localized("No Apple ID"))
-                    .font(.footnote)
-                    .foregroundColor(.secondary)
             }
-            _link(.appleID)
             if let cert = selectedCertificate {
                 CertificatesCellView(cert: cert)
             } else {
@@ -121,8 +120,6 @@ extension SettingsView {
         } footer: {
             Text(.localized("Sign with a certificate, or with your Apple ID."))
         }
-
-        _feedback()
 
         NBSection(.localized("General")) {
             _link(.appearance)

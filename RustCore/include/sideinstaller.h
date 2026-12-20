@@ -394,6 +394,17 @@ int32_t si_appid_quota(SignSession *session,
                        char **out_json,
                        char **out_error);
 
+// Fresh provisioning profiles for the resigned bundle IDs in
+// `bundle_ids_json` (JSON array), written as <bundle_id>.mobileprovision in
+// `out_dir`; *out_json is a JSON array of the bundle IDs refreshed. The
+// SideStore refresh: no signing, install the profiles on the device
+// (misagent) to reset the 7-day expiry. BLOCKS.
+int32_t si_refresh_profiles(SignSession *session,
+                            const char *bundle_ids_json,
+                            const char *out_dir,
+                            char **out_json,
+                            char **out_error);
+
 // Free a sign session.
 void si_sign_session_free(SignSession *session);
 

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import UIKit
 
 struct InstalledAppState: Equatable, CustomStringConvertible {
 	let version: String?
@@ -39,6 +40,28 @@ struct InstalledAppState: Equatable, CustomStringConvertible {
 			bundlePath: (proxy.read("bundleURL") as? URL)?.path
 		)
 		return state.version == nil && state.bundlePath == nil ? nil : state
+	}
+}
+
+extension InstalledAppState {
+	/// The installed app's icon, from the same system registry.
+	static func icon(for bundleID: String) -> UIImage? {
+		guard
+			let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvblByb3h5")!, encoding: .utf8),
+			let selectorName = String(data: Data(base64Encoded: "YXBwbGljYXRpb25Qcm94eUZvcklkZW50aWZpZXI6")!, encoding: .utf8),
+			let proxyClass = NSClassFromString(className) as? NSObject.Type,
+			proxyClass.responds(to: NSSelectorFromString(selectorName)),
+			let proxy = proxyClass.perform(NSSelectorFromString(selectorName), with: bundleID)?.takeUnretainedValue() as? NSObject
+		else { return nil }
+		// iconDataForVariant:scale: — variant 2 is the home-screen icon.
+		let iconSelector = NSSelectorFromString("iconDataForVariant:scale:")
+		guard proxy.responds(to: iconSelector),
+		      let method = class_getInstanceMethod(type(of: proxy), iconSelector) else { return nil }
+		typealias IconFn = @convention(c) (NSObject, Selector, Int, CGFloat) -> Unmanaged<NSData>?
+		let fn = unsafeBitCast(method_getImplementation(method), to: IconFn.self)
+		guard let data = fn(proxy, iconSelector, 2, UIScreen.main.scale)?.takeUnretainedValue() as Data?,
+		      !data.isEmpty else { return nil }
+		return UIImage(data: data)
 	}
 }
 

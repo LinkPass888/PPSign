@@ -24,7 +24,7 @@ struct JITView: View {
 				if _isLoading {
 					HStack { ProgressView(); Text(.localized("Loading…")) }
 				} else if _apps.isEmpty {
-					Text(.localized("No sideloaded apps found. Pair the device and turn on the loopback tunnel first."))
+					Text(.localized("No apps signed with your Apple ID found. Pair the device and turn on the loopback tunnel first."))
 						.font(.footnote)
 						.foregroundStyle(.secondary)
 				}
@@ -68,7 +68,12 @@ struct JITView: View {
 		_error = nil
 		Task {
 			do {
-				_apps = try await RustEngine.shared.sideloadedApps()
+				let teams = AppleAccountStore.accounts.compactMap(\.teamID)
+				_apps = try await RustEngine.shared.sideloadedApps().filter { app in
+					if let team = app.teamID, teams.contains(team) { return true }
+					if teams.contains(where: { app.bundleID.hasSuffix("." + $0) }) { return true }
+					return SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
+				}
 			} catch {
 				_error = error.localizedDescription
 			}

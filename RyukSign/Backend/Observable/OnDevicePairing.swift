@@ -62,7 +62,7 @@ final class OnDevicePairing: ObservableObject {
 		_keepAlive = BackgroundTaskManager(
 			taskName: "Pairing",
 			expirationTitle: .localized("Pairing paused"),
-			expirationBody: .localized("Open RyukSign to finish pairing.")
+			expirationBody: .localized("Open PPSign to finish pairing.")
 		)
 		_keepAlive?.start()
 		_timeout = Task { [weak self] in

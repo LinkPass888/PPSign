@@ -549,7 +549,7 @@ final class RustEngine: ObservableObject {
 		return out
 	}
 
-	private nonisolated static func _provisioningProfiles(_ heartbeat: HeartbeatManager) throws -> [Data] {
+	nonisolated static func _provisioningProfiles(_ heartbeat: HeartbeatManager) throws -> [Data] {
 		var client: OpaquePointer?
 		try heartbeat.connectRSD { misagent_connect_rsd($0, $1, &client) }
 		guard let client else { throw RustEngineError(message: "misagent client was null") }
@@ -626,7 +626,7 @@ final class RustEngine: ObservableObject {
 	}
 
 	/// Extracts the plist from a CMS-signed .mobileprovision blob.
-	private nonisolated static func _profilePlist(_ data: Data) -> [String: Any]? {
+	nonisolated static func _profilePlist(_ data: Data) -> [String: Any]? {
 		guard let start = data.range(of: Data("<?xml".utf8)),
 			  let end = data.range(of: Data("</plist>".utf8))
 		else { return nil }

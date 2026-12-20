@@ -54,7 +54,7 @@ struct OnDevicePairingSection: View {
 			case .pin:
 				Text(.localized("Enter this PIN in Settings."))
 			case .waiting:
-				Text(.localized("Open Settings › Privacy & Security › Developer Mode and tap Pair with RyukSign."))
+				Text(.localized("Open Settings › Privacy & Security › Developer Mode and tap Pair with PPSign."))
 			default:
 				if !hasPairingFile {
 					Text(.localized("Needs Developer Mode. Pairs this device without a computer."))

@@ -179,7 +179,7 @@ extension HeartbeatManager {
 		}
 
 		guard let pairingFile = getPairingRsd() else {
-			throw IDeviceSwiftError(message: "Missing Pairing")
+			throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 		}
 		defer { rp_pairing_file_free(pairingFile) }
 

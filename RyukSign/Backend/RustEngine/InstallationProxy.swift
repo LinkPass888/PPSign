@@ -32,12 +32,12 @@ public class InstallationProxy: Identifiable, ObservableObject {
 		
 		try await Task.detached(priority: .utility) {
 			guard FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile()) else {
-				throw IDeviceSwiftError(message: "Missing Pairing")
+				throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 			}
 			
 			if await !self._heartbeat.isRsd {
 				guard await self._heartbeat.checkSocketConnection().isConnected else {
-					throw IDeviceSwiftError(message: "Missing Pairing")
+					throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 				}
 			}
 			

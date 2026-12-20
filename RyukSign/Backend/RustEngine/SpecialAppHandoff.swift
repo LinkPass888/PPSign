@@ -52,18 +52,39 @@ enum SpecialAppHandoff {
 			  let pairing = FileManager.default.contents(atPath: pairingPath) else { return }
 
 		var files: [(path: String, data: Data)] = []
+		var prefsEdits: [(path: String, edit: ([String: Any]) -> [String: Any])] = []
 		switch kind {
-		case .sideStore:
-			files.append(("Documents/ALTPairingFile.mobiledevicepairing", pairing))
-		case .liveContainerSideStore:
-			files.append(("Documents/SideStore/Documents/ALTPairingFile.mobiledevicepairing", pairing))
+		case .sideStore, .liveContainerSideStore:
+			let prefix = kind == .sideStore ? "Documents/" : "Documents/SideStore/Documents/"
+			files.append((prefix + "ALTPairingFile.mobiledevicepairing", pairing))
+			// Newer SideStore builds: one file per protocol, plus the
+			// settings its own import writes (SideInstaller parity).
+			if let records = Self._split(pairing), let active = records.activeProtocol {
+				if let lockdown = records.lockdown {
+					files.append((prefix + "PairingFile_Lockdown.plist", lockdown))
+				}
+				if let remote = records.remote {
+					files.append((prefix + "PairingFile_RemoteRP.plist", remote))
+				}
+				let prefsPath = kind == .sideStore
+					? "Library/Preferences/\(bundleID).plist"
+					: "Documents/SideStore/Library/Preferences/com.SideStore.SideStore.plist"
+				prefsEdits.append((prefsPath, { prefs in
+					var prefs = prefs
+					prefs["isPairingReset"] = false
+					prefs["activePairingProtocol"] = active
+					Self._applyAnisetteSettings(to: &prefs)
+					return prefs
+				}))
+			}
 		case .altStore:
 			if let record = _remotePairingRecord(pairing) {
 				files.append(("Documents/ALTPairingFile.plist", record))
 			}
 		}
 
-		if kind != .altStore, let sideconf = await RustEngine.shared.accountConfig() {
+		if kind != .altStore, Self._importsSideconfSilently(app: app),
+		   let sideconf = await RustEngine.shared.accountConfig() {
 			let path = kind == .sideStore
 				? "Documents/Account.sideconf"
 				: "Documents/SideStore/Documents/Account.sideconf"
@@ -73,7 +94,7 @@ enum SpecialAppHandoff {
 		guard !files.isEmpty else { return }
 		do {
 			try await Task.detached(priority: .userInitiated) {
-				try _write(files: files, bundleID: bundleID)
+				try _write(files: files, prefsEdits: prefsEdits, bundleID: bundleID)
 			}.value
 			Toast.success(.localized("Pairing file handed off"), systemImage: "checkmark.seal.fill")
 		} catch {
@@ -84,20 +105,93 @@ enum SpecialAppHandoff {
 		}
 	}
 
-	/// Extracts the RPPairing record alone as an XML plist (AltStore format).
+	/// The RPPairing record alone (AltStore format), cut to the remote
+	/// keys; nil without a complete record.
 	private static func _remotePairingRecord(_ pairing: Data) -> Data? {
+		_split(pairing)?.remote
+	}
+
+	/// Records split per protocol, as SideStore nightly 0.7.0-20260920+
+	/// reads them.
+	private struct _Records {
+		var lockdown: Data?
+		var remote: Data?
+		var activeProtocol: String? {
+			if lockdown != nil { return "lockdown" }
+			if remote != nil { return "rppairing" }
+			return nil
+		}
+	}
+
+	private static func _split(_ pairing: Data) -> _Records? {
 		guard let plist = try? PropertyListSerialization.propertyList(from: pairing, format: nil),
 			  let dict = plist as? [String: Any] else { return nil }
-		// Already a bare record.
-		if dict["private_key"] != nil {
-			return try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
+		let remoteKeys: Set<String> = ["private_key", "public_key", "identifier", "alt_irk"]
+		let requiredLockdown = [
+			"WiFiMACAddress", "SystemBUID", "RootPrivateKey", "HostPrivateKey", "HostID",
+			"RootCertificate", "UDID", "EscrowBag", "HostCertificate", "DeviceCertificate",
+		]
+		let lockdownDict = dict.filter { !remoteKeys.contains($0.key) }
+		let remoteDict = dict.filter { remoteKeys.contains($0.key) }
+		func xml(_ dict: [String: Any]) -> Data? {
+			try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
 		}
-		for key in ["RemotePairing", "remotePairing", "RPPairing"] {
-			if let record = dict[key] as? [String: Any] {
-				return try? PropertyListSerialization.data(fromPropertyList: record, format: .xml, options: 0)
-			}
+		return _Records(
+			lockdown: requiredLockdown.allSatisfy { lockdownDict[$0] != nil } ? xml(lockdownDict) : nil,
+			remote: ["private_key", "public_key", "identifier"].allSatisfy { remoteDict[$0] != nil }
+				? xml(remoteDict) : nil
+		)
+	}
+
+	/// SideStore anisette settings its users sign in with (SideInstaller
+	/// parity): on-device anisette and rotation off, a macOS-ADI server,
+	/// client info spelled "Mac OS X". A macOS-ADI or pool server already
+	/// picked, and usable client info, are kept.
+	private static func _applyAnisetteSettings(to prefs: inout [String: Any]) {
+		prefs["useOnDeviceAnisette"] = false
+		prefs["disableAnisetteRotation"] = true
+		let macADIHosts: Set<String> = [
+			"new.ani.sidestore.io", "mac-ani.jkcoxson.com", "ani.iloader.app",
+			"ani3.stikstore.app", "ani2.iloader.app", "ani.jkcoxson.com",
+			"ani2.stikstore.app",
+		]
+		let picked = (prefs["menuAnisetteURL"] as? String) ?? ""
+		let host = URL(string: picked)?.host?.lowercased() ?? ""
+		if !macADIHosts.contains(host), host != "anisette.lillq.me" {
+			prefs["menuAnisetteURL"] = "https://new.ani.sidestore.io"
 		}
-		return nil
+		if !_keepsClientInfo(prefs["customAnisetteClientInfo"] as? String ?? "") {
+			prefs["customAnisetteClientInfo"] =
+				"<MacBookPro18,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+			prefs["customAnisetteUserAgent"] = "AuthKit/1 (Macintosh; OS X 26.6) (com.apple.akd/1.0)"
+		}
+	}
+
+	private static func _keepsClientInfo(_ saved: String) -> Bool {
+		guard let marker = saved.range(of: "<Mac OS X;") else { return false }
+		let version = saved[marker.upperBound...].prefix { $0 != ";" && $0 != ">" }
+		let parts = version.split(separator: ".").map { Int($0.trimmingCharacters(in: .whitespaces)) }
+		guard let major = parts.first ?? nil else { return false }
+		let minor = parts.count > 1 ? (parts[1] ?? 0) : 0
+		return (major, minor) >= (10, 13)
+	}
+
+	/// Builds whose importer prompts for a file password carry the
+	/// `acctFileChecksum` key; those get no sideconf (SideInstaller parity).
+	private static func _importsSideconfSilently(app: AppInfoPresentable) -> Bool {
+		guard let dir = Storage.shared.getAppDirectory(for: app) else { return false }
+		let framework = dir.appendingPathComponent("Frameworks/SideStoreApp.framework")
+		for bundle in [framework, dir] {
+			guard let plist = NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist")),
+				  let id = plist["CFBundleIdentifier"] as? String,
+				  id.hasPrefix("com.SideStore.SideStore"),
+				  let name = plist["CFBundleExecutable"] as? String
+			else { continue }
+			let exec = bundle.appendingPathComponent(name)
+			guard let binary = try? Data(contentsOf: exec, options: .mappedIfSafe) else { return false }
+			return binary.range(of: Data("acctFileChecksum".utf8)) == nil
+		}
+		return false
 	}
 
 	private nonisolated static func _check(_ error: UnsafeMutablePointer<IdeviceFfiError>?) throws {
@@ -107,7 +201,11 @@ enum SpecialAppHandoff {
 		}
 	}
 
-	private nonisolated static func _write(files: [(path: String, data: Data)], bundleID: String) throws {
+	private nonisolated static func _write(
+		files: [(path: String, data: Data)],
+		prefsEdits: [(path: String, edit: ([String: Any]) -> [String: Any])],
+		bundleID: String
+	) throws {
 		var houseArrest: OpaquePointer?
 		try HeartbeatManager.shared.connectRSD { house_arrest_client_connect_rsd($0, $1, &houseArrest) }
 		guard let houseArrest else {
@@ -122,21 +220,52 @@ enum SpecialAppHandoff {
 		}
 		defer { afc_client_free(afc) }
 
-		for file in files {
-			// Create parent directories.
+		func writeFile(_ path: String, _ data: Data) throws {
 			var directory = ""
-			for component in file.path.split(separator: "/").dropLast() {
+			for component in path.split(separator: "/").dropLast() {
 				directory += "/" + component
 				_ = afc_make_directory(afc, directory)
 			}
 			var handle: OpaquePointer?
-			try _check(afc_file_open(afc, "/" + file.path, AfcWr, &handle))
-			guard let handle else { continue }
-			let writeError = file.data.withUnsafeBytes { buffer in
-				afc_file_write(handle, buffer.bindMemory(to: UInt8.self).baseAddress, file.data.count)
+			try _check(afc_file_open(afc, "/" + path, AfcWr, &handle))
+			guard let handle else { return }
+			let writeError = data.withUnsafeBytes { buffer in
+				afc_file_write(handle, buffer.bindMemory(to: UInt8.self).baseAddress, data.count)
 			}
 			_ = afc_file_close(handle)
 			try _check(writeError)
+		}
+
+		for file in files {
+			try writeFile(file.path, file.data)
+		}
+
+		// Preferences: read, edit, write beside, rename over — an in-place
+		// rewrite keeps the inode cfprefsd cached.
+		for prefs in prefsEdits {
+			var dict: [String: Any] = [:]
+			var handle: OpaquePointer?
+			if afc_file_open(afc, "/" + prefs.path, AfcRdOnly, &handle) == nil, let handle {
+				var data: UnsafeMutablePointer<UInt8>?
+				var length = 0
+				if afc_file_read_entire(handle, &data, &length) == nil, let data, length > 0 {
+					let existing = Data(bytes: data, count: length)
+					if let parsed = try? PropertyListSerialization.propertyList(
+						from: existing, format: nil
+					) as? [String: Any] {
+						dict = parsed
+					}
+				}
+				if let data { afc_file_read_data_free(data, length) }
+				_ = afc_file_close(handle)
+			}
+			let edited = prefs.edit(dict)
+			let data = try PropertyListSerialization.data(
+				fromPropertyList: edited, format: .binary, options: 0
+			)
+			let staging = prefs.path + ".ppsign"
+			try writeFile(staging, data)
+			try _check(afc_rename_path(afc, "/" + staging, "/" + prefs.path))
 		}
 	}
 }

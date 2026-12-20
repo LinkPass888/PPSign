@@ -474,6 +474,23 @@ pub unsafe extern "C" fn si_appid_quota(
     account::appid_quota(session, bundle_id, out_json, out_error)
 }
 
+/// Fresh provisioning profiles for the resigned bundle IDs in
+/// `bundle_ids_json`, written to `out_dir`; `*out_json` lists those refreshed.
+/// Blocks.
+///
+/// # Safety
+/// See `account::refresh_profiles`.
+#[no_mangle]
+pub unsafe extern "C" fn si_refresh_profiles(
+    session: *mut SignSession,
+    bundle_ids_json: *const c_char,
+    out_dir: *const c_char,
+    out_json: *mut *mut c_char,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    account::refresh_profiles(session, bundle_ids_json, out_dir, out_json, out_error)
+}
+
 /// Free a sign session.
 ///
 /// # Safety

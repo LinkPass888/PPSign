@@ -17,6 +17,7 @@ struct AppleIDSettingsView: View {
 	@State private var _anisetteURL = AnisetteSettings.url
 	@State private var _anisetteAuto = AnisetteSettings.auto
 	@State private var _customAnisette = ""
+	@State private var _anisetteIsCustom = false
 	@State private var _confirmingDelete: AppleAccount?
 
 	var body: some View {
@@ -142,37 +143,86 @@ struct AppleIDSettingsView: View {
 	@ViewBuilder
 	private var _anisetteSection: some View {
 		NBSection(.localized("Anisette Server")) {
-			Toggle(.localized("Automatic"), isOn: $_anisetteAuto)
-				.onChange(of: _anisetteAuto) { AnisetteSettings.auto = $0 }
-
-			Picker(.localized("Server"), selection: $_anisetteURL) {
+			Picker(.localized("Server"), selection: _anisetteSelection) {
+				Text(.localized("Auto")).tag(AnisetteChoice.auto)
+				Divider()
 				ForEach(_servers) { server in
-					Text(server.name).tag(server.address)
+					Text(server.name).tag(AnisetteChoice.server(server.address))
 				}
-				if !_servers.contains(where: { $0.address == _anisetteURL }) {
-					Text(_anisetteURL).tag(_anisetteURL)
-				}
+				Divider()
+				Text(.localized("Custom…")).tag(AnisetteChoice.custom)
 			}
-			.onChange(of: _anisetteURL) { AnisetteSettings.url = $0 }
-
-			HStack {
-				TextField(.localized("Custom server URL"), text: $_customAnisette)
+			if _anisetteAuto {
+				Text(String.localized("Starts with %@", arguments: _anisetteName))
+					.font(.caption)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.truncationMode(.middle)
+			} else if _anisetteIsCustom {
+				TextField(.localized("Server URL"), text: $_customAnisette)
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
 					.keyboardType(.URL)
-				Button(.localized("Use")) {
-					let value = _customAnisette.trimmingCharacters(in: .whitespaces)
-					guard value.hasPrefix("http") else { return }
-					_anisetteURL = value
-					AnisetteSettings.url = value
-					_customAnisette = ""
-				}
-				.disabled(!_customAnisette.trimmingCharacters(in: .whitespaces).hasPrefix("http"))
+					.onSubmit { _useCustomAnisette() }
+					.onChange(of: _customAnisette) { _useCustomAnisette() }
+			} else {
+				Text(_anisetteURL)
+					.font(.caption.monospaced())
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.truncationMode(.middle)
 			}
 		} footer: {
-			Text(.localized("Anisette provides the device attestation Apple sign-in requires. Automatic tries the selected server first, then the others."))
+			Text(_anisetteAuto
+				? .localized("Auto starts with the server that signed in last, then tries the others, the ones most likely to work first.")
+				: .localized("Only this server is tried. If it fails, so does sign-in: choose Auto to have PPSign try the others."))
 		}
 	}
+
+	private enum AnisetteChoice: Hashable {
+		case auto
+		case server(String)
+		case custom
+	}
+
+	private var _anisetteName: String {
+		_servers.first { $0.address == _anisetteURL }?.name ?? _anisetteURL
+	}
+
+	private var _anisetteSelection: Binding<AnisetteChoice> {
+		Binding(
+			get: {
+				if _anisetteAuto { return .auto }
+				return _anisetteIsCustom ? .custom : .server(_anisetteURL)
+			},
+			set: { choice in
+				switch choice {
+				case .auto:
+					_anisetteAuto = true
+					AnisetteSettings.auto = true
+				case .server(let address):
+					_anisetteAuto = false
+					AnisetteSettings.auto = false
+					_anisetteIsCustom = false
+					_anisetteURL = address
+					AnisetteSettings.url = address
+				case .custom:
+					_anisetteAuto = false
+					AnisetteSettings.auto = false
+					_anisetteIsCustom = true
+					_customAnisette = _anisetteURL
+				}
+			}
+		)
+	}
+
+	private func _useCustomAnisette() {
+		let value = _customAnisette.trimmingCharacters(in: .whitespaces)
+		guard value.hasPrefix("http") else { return }
+		_anisetteURL = value
+		AnisetteSettings.url = value
+	}
+
 }
 
 // MARK: - Login sheet
@@ -212,8 +262,11 @@ struct AppleIDLoginSheet: View {
 							if _engine.isSigningIn { ProgressView() }
 						}
 						.frame(maxWidth: .infinity)
+						.padding(.vertical, 4)
 					}
 					.buttonStyle(.borderedProminent)
+					.tint(.primary)
+					.foregroundStyle(Color(.systemBackground))
 					.disabled(_engine.isSigningIn
 						|| _email.trimmingCharacters(in: .whitespaces).isEmpty
 						|| _password.isEmpty)
