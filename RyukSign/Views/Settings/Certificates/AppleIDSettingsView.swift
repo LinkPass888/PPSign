@@ -159,12 +159,14 @@ struct AppleIDSettingsView: View {
 					.lineLimit(1)
 					.truncationMode(.middle)
 			} else if _anisetteIsCustom {
-				TextField(.localized("Server URL"), text: $_customAnisette)
+				TextField(.localized("Server URL"), text: Binding(
+					get: { _customAnisette },
+					set: { _customAnisette = $0; _useCustomAnisette() }
+				))
 					.textInputAutocapitalization(.never)
 					.autocorrectionDisabled()
 					.keyboardType(.URL)
 					.onSubmit { _useCustomAnisette() }
-					.onChange(of: _customAnisette) { _useCustomAnisette() }
 			} else {
 				Text(_anisetteURL)
 					.font(.caption.monospaced())
