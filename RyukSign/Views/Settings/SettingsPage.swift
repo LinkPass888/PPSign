@@ -15,7 +15,6 @@ struct SettingsRoute: Hashable {
 enum SettingsPage: CaseIterable {
 	case about
 	case appearance
-	case appIcon
 	case tabBar
 	case notifications
 	case sources
@@ -38,7 +37,6 @@ enum SettingsPage: CaseIterable {
 		switch self {
 		case .about: .localized("About %@", arguments: Bundle.main.name)
 		case .appearance: .localized("Appearance")
-		case .appIcon: .localized("App Icon")
 		case .tabBar: .localized("Tab Bar")
 		case .notifications: .localized("Notifications")
 		case .sources: .localized("Sources")
@@ -63,7 +61,6 @@ enum SettingsPage: CaseIterable {
 		switch self {
 		case .about: "info.circle"
 		case .appearance: "paintbrush"
-		case .appIcon: "app.badge"
 		case .tabBar: "squares.below.rectangle"
 		case .notifications: "bell.badge"
 		case .sources: "globe.desk"
@@ -89,7 +86,6 @@ enum SettingsPage: CaseIterable {
 		let keys: [String] = switch self {
 		case .about: []
 		case .appearance: ["Dynamic Icons", "Tinted Icons", "Menu Items", "Enable Liquid Glass"]
-		case .appIcon: []
 		case .tabBar: ["Open On Launch"]
 		case .notifications: ["Success", "Info", "Errors", "Undo", "Style", "Position", "Countdown", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Store Cell Appearance", "Show All Repos by Default", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh", "GitHub Token"]
@@ -116,7 +112,6 @@ enum SettingsPage: CaseIterable {
 		switch self {
 		case .about: AboutView()
 		case .appearance: AppearanceView()
-		case .appIcon: AppIconView()
 		case .tabBar: TabBarSettingsView()
 		case .notifications: ToastSettingsView()
 		case .sources: SourcesSettingsView()

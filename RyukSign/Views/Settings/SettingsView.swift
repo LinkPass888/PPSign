@@ -98,7 +98,6 @@ extension SettingsView {
 
         NBSection(.localized("General")) {
             _link(.appearance)
-            _link(.appIcon)
             _link(.tabBar)
             _link(.notifications)
         }
