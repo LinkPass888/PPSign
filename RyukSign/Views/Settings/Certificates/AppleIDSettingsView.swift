@@ -12,39 +12,28 @@ import NimbleViews
 struct AppleIDSettingsView: View {
 	@ObservedObject private var _engine = RustEngine.shared
 	@State private var _accounts = AppleAccountStore.accounts
-	@State private var _email = ""
-	@State private var _password = ""
+	@State private var _isAddingAccount = false
 	@State private var _servers = AnisetteServer.bundledDefaults
 	@State private var _anisetteURL = AnisetteSettings.url
 	@State private var _anisetteAuto = AnisetteSettings.auto
 	@State private var _customAnisette = ""
-	@State private var _code = ""
 	@State private var _confirmingDelete: AppleAccount?
 
 	var body: some View {
 		NBList(.localized("Apple ID")) {
 			_accountsSection
-			_signInSection
 			_anisetteSection
 		}
 		.dismissableKeyboard()
+		.sheet(isPresented: $_isAddingAccount) {
+			AppleIDLoginSheet {
+				_accounts = AppleAccountStore.accounts
+			}
+		}
 		.task {
 			if let fetched = try? await AnisetteServer.fetchList() {
 				_servers = fetched
 			}
-		}
-		.sheet(item: $_engine.twoFactorRequest) { request in
-			_twoFactorSheet(request)
-				.presentationDetents([.medium])
-				.interactiveDismissDisabled()
-		}
-		.sheet(isPresented: Binding(
-			get: { _engine.teamChoices != nil },
-			set: { if !$0 { _engine.answerTeam(nil) } }
-		)) {
-			_teamSheet
-				.presentationDetents([.medium])
-				.interactiveDismissDisabled()
 		}
 		.confirmationDialog(
 			.localized("Delete Account"),
@@ -106,7 +95,6 @@ struct AppleIDSettingsView: View {
 				.contentShape(Rectangle())
 				.onTapGesture {
 					AppleAccountStore.select(account)
-					_email = account.email
 					_accounts = AppleAccountStore.accounts
 				}
 				.swipeActions(edge: .trailing) {
@@ -115,68 +103,21 @@ struct AppleIDSettingsView: View {
 					}
 				}
 			}
-		} footer: {
-			Text(.localized("Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple."))
-		}
-	}
-
-	// MARK: Sign in
-
-	@ViewBuilder
-	private var _signInSection: some View {
-		NBSection(_engine.signedInAccount == nil ? .localized("Sign In") : .localized("Signed In")) {
+			Button {
+				_isAddingAccount = true
+			} label: {
+				Label(.localized("Add Apple ID"), systemImage: "plus.circle")
+			}
 			if let account = _engine.signedInAccount {
-				Label(account.email, systemImage: "checkmark.circle.fill")
-					.foregroundStyle(.green)
-				if let summary = _engine.signInSummary {
-					Text(summary)
-						.font(.footnote)
-						.foregroundStyle(.secondary)
-				}
 				Button(.localized("Sign Out"), role: .destructive) {
 					_engine.signOut()
 				}
-			} else {
-				TextField(.localized("Apple ID"), text: $_email)
-					.textInputAutocapitalization(.never)
-					.autocorrectionDisabled()
-					.keyboardType(.emailAddress)
-				SecureField(.localized("Password"), text: $_password)
-
-				Button {
-					_signIn()
-				} label: {
-					HStack {
-						Text(.localized("Sign In"))
-							.font(.body.weight(.semibold))
-						if _engine.isSigningIn {
-							ProgressView()
-						}
-					}
-					.frame(maxWidth: .infinity)
-				}
-				.buttonStyle(.borderedProminent)
-				.disabled(_engine.isSigningIn
-					|| _email.trimmingCharacters(in: .whitespaces).isEmpty
-					|| _password.isEmpty)
-				.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+				Label(String.localized("Signed in as %@", arguments: account.email), systemImage: "checkmark.circle.fill")
+					.font(.footnote)
+					.foregroundStyle(.green)
 			}
-		}
-	}
-
-	private func _signIn() {
-		let email = _email.trimmingCharacters(in: .whitespaces)
-		let password = _password
-		let teamID = _accounts.first { $0.id == email.lowercased() }?.teamID
-		Task {
-			do {
-				_ = try await _engine.signIn(email: email, password: password, teamID: teamID, servers: _servers)
-				_password = ""
-				_accounts = AppleAccountStore.accounts
-				Toast.success(.localized("Signed in"))
-			} catch {
-				Toast.error(error.localizedDescription, duration: .sticky)
-			}
+		} footer: {
+			Text(.localized("Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple."))
 		}
 	}
 
@@ -214,6 +155,98 @@ struct AppleIDSettingsView: View {
 			}
 		} footer: {
 			Text(.localized("Anisette provides the device attestation Apple sign-in requires. Automatic tries the selected server first, then the others."))
+		}
+	
+}
+
+// MARK: - Login sheet
+
+/// SideInstaller-style modal sign-in: presented from "Add Apple ID",
+/// usable repeatedly to add more accounts.
+struct AppleIDLoginSheet: View {
+	@Environment(\.dismiss) private var _dismiss
+	@ObservedObject private var _engine = RustEngine.shared
+	@State private var _email = ""
+	@State private var _password = ""
+	@State private var _code = ""
+	@State private var _servers = AnisetteServer.bundledDefaults
+	var onDone: () -> Void = {}
+
+	var body: some View {
+		NavigationStack {
+			Form {
+				Section {
+					TextField(.localized("Apple ID"), text: $_email)
+						.textInputAutocapitalization(.never)
+						.autocorrectionDisabled()
+						.keyboardType(.emailAddress)
+						.textContentType(.username)
+					SecureField(.localized("Password"), text: $_password)
+						.textContentType(.password)
+				} footer: {
+					Text(.localized("Passwords are stored in the Keychain on this device and sent only to Apple."))
+				}
+				Section {
+					Button {
+						_signIn()
+					} label: {
+						HStack {
+							Text(.localized("Sign In"))
+								.font(.body.weight(.semibold))
+							if _engine.isSigningIn { ProgressView() }
+						}
+						.frame(maxWidth: .infinity)
+					}
+					.buttonStyle(.borderedProminent)
+					.disabled(_engine.isSigningIn
+						|| _email.trimmingCharacters(in: .whitespaces).isEmpty
+						|| _password.isEmpty)
+				}
+			}
+			.navigationTitle(.localized("Add Apple ID"))
+			.navigationBarTitleDisplayMode(.inline)
+			.toolbar {
+				ToolbarItem(placement: .cancellationAction) {
+					Button(.localized("Cancel")) { _dismiss() }
+						.disabled(_engine.isSigningIn)
+				}
+			}
+			.task {
+				if let fetched = try? await AnisetteServer.fetchList() {
+					_servers = fetched
+				}
+			}
+			.sheet(item: $_engine.twoFactorRequest) { request in
+				_twoFactorSheet(request)
+					.presentationDetents([.medium])
+					.interactiveDismissDisabled()
+			}
+			.sheet(isPresented: Binding(
+				get: { _engine.teamChoices != nil },
+				set: { if !$0 { _engine.answerTeam(nil) } }
+			)) {
+				_teamSheet
+					.presentationDetents([.medium])
+					.interactiveDismissDisabled()
+			}
+		}
+		.presentationDetents([.medium, .large])
+	}
+
+	private func _signIn() {
+		let email = _email.trimmingCharacters(in: .whitespaces)
+		let password = _password
+		let teamID = AppleAccountStore.accounts.first { $0.id == email.lowercased() }?.teamID
+		Task {
+			do {
+				_ = try await _engine.signIn(email: email, password: password, teamID: teamID, servers: _servers)
+				_password = ""
+				Toast.success(.localized("Signed in"))
+				onDone()
+				_dismiss()
+			} catch {
+				Toast.error(error.localizedDescription, duration: .sticky)
+			}
 		}
 	}
 
