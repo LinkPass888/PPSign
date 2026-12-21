@@ -407,7 +407,6 @@ struct DevCertificatesView: View {
 	@State private var _exporting: RustEngine.DevCertificate?
 	@State private var _exportPassword = ""
 	@State private var _exportURL: URL?
-	@State private var _importing = false
 	@State private var _importData: Data?
 	@State private var _importPassword = ""
 
@@ -462,7 +461,9 @@ struct DevCertificatesView: View {
 					_requestSideStoreCertificate()
 				}
 				Button(.localized("Import Certificate (.p12)"), systemImage: "square.and.arrow.down") {
-					_importing = true
+					DocumentPicker.open([.data]) { urls in
+							_importData = urls.first.flatMap { try? Data(contentsOf: $0) }
+						}
 				}
 				Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
 			} footer: {
@@ -504,13 +505,6 @@ struct DevCertificatesView: View {
 			Button(.localized("Cancel"), role: .cancel) { _exporting = nil }
 		} message: {
 			Text(.localized("Set a password for the .p12 file."))
-		}
-		.fileImporter(isPresented: $_importing, allowedContentTypes: [.data]) { result in
-			if case .success(let url) = result,
-			   url.startAccessingSecurityScopedResource() {
-				_importData = try? Data(contentsOf: url)
-				url.stopAccessingSecurityScopedResource()
-			}
 		}
 		.alert(.localized("Import Certificate"), isPresented: Binding(
 			get: { _importData != nil }, set: { if !$0 { _importData = nil } }

@@ -319,16 +319,14 @@ struct LibraryView: View {
     /// Paired: the device's own sideloaded list. Not paired: local install
     /// records. Either way one row per bundle ID, newest version wins.
     private var _showsSideloadedSection: Bool {
-        _showsDeviceApps ? !_dedupedDeviceApps.isEmpty : !_localSideloadedApps.isEmpty
+        !_dedupedDeviceApps.isEmpty || !_localSideloadedApps.isEmpty
     }
 
     private var _localSideloadedApps: [Signed] {
-        // Certificate-signed above Apple ID-signed (no certificate record).
-        let installed = _signedApps.filter { app in
-            guard let id = app.identifier else { return false }
-            return _installedStates[id] != nil
-        }
-        return Self._deduped(installed) { $0.identifier ?? "" } version: {
+        // SideStore keeps an InstalledApp record per app and always shows
+        // it; history here is every signed record, installed or not.
+        let history = _signedApps.filter { $0.identifier != nil }
+        return Self._deduped(history) { $0.identifier ?? "" } version: {
             $0.identifier.flatMap { _installedStates[$0]?.version } ?? $0.version
         } date: { $0.date }
         .sorted { ($0.certificate == nil ? 0 : 1) < ($1.certificate == nil ? 0 : 1) }
@@ -462,92 +460,95 @@ struct LibraryView: View {
 
     // MARK: Sideloaded Section
 
+    /// Local history rows the device enumeration didn't already cover.
+    private var _extraLocalApps: [Signed] {
+        let deviceIDs = Set(_dedupedDeviceApps.map(\.bundleID))
+        let teams = AppleAccountStore.accounts.compactMap(\.teamID)
+        return _localSideloadedApps.filter { app in
+            guard let id = app.identifier else { return false }
+            if deviceIDs.contains(id) { return false }
+            return !teams.contains { deviceIDs.contains(id + "." + $0) }
+        }
+    }
+
     @ViewBuilder
     private var sideloadedSection: some View {
-        if _showsDeviceApps {
-            NBSection(
-                .localized("Sideloaded"),
-                secondary: _dedupedDeviceApps.count.description
-            ) {
-                ForEach(_dedupedDeviceApps) { app in
-                    HStack(spacing: NBSpacing.row) {
-                        _deviceAppIcon(for: app)
+        NBSection(
+            .localized("Sideloaded"),
+            secondary: (_dedupedDeviceApps.count + _extraLocalApps.count).description
+        ) {
+            ForEach(_dedupedDeviceApps) { app in
+                HStack(spacing: NBSpacing.row) {
+                    _deviceAppIcon(for: app)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            NBTitleWithSubtitleView(
-                                title: app.name ?? app.bundleID,
-                                subtitle: "\(app.version ?? .localized("Unknown")) • \(app.bundleID)",
-                                linelimit: 0
-                            )
-                        }
-
-                        Spacer()
-
-                        if let expiry = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
-                            .compactMap({ $0 }).max() {
-                            let info = expiry.expirationInfo()
-                            Button {
-                                _renewDeviceApp(app)
-                            } label: {
-                                _expiryCapsule(info, refreshing: _refreshing.contains(app.bundleID), progress: _refreshProgress[app.bundleID] ?? 0, expiry: _isAppleIDSigned(app) ? expiry : nil)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(_refreshing.contains(app.bundleID))
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        _sideloadedDetail = SideloadedDetailRoute(
-                            deviceApp: app,
-                            localApp: _signedApps.first { $0.identifier == app.bundleID }
+                    VStack(alignment: .leading, spacing: 4) {
+                        NBTitleWithSubtitleView(
+                            title: app.name ?? app.bundleID,
+                            subtitle: "\(app.version ?? .localized("Unknown")) • \(app.bundleID)",
+                            linelimit: 0
                         )
                     }
+
+                    Spacer()
+
+                    if let expiry = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
+                        .compactMap({ $0 }).max() {
+                        let info = expiry.expirationInfo()
+                        Button {
+                            _renewDeviceApp(app)
+                        } label: {
+                            _expiryCapsule(info, refreshing: _refreshing.contains(app.bundleID), progress: _refreshProgress[app.bundleID] ?? 0, expiry: _isAppleIDSigned(app) ? expiry : nil)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(_refreshing.contains(app.bundleID))
+                    }
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    _sideloadedDetail = SideloadedDetailRoute(
+                        deviceApp: app,
+                        localApp: _signedApps.first { $0.identifier == app.bundleID }
+                    )
                 }
             }
-        } else {
-            NBSection(
-                .localized("Sideloaded"),
-                secondary: _localSideloadedApps.count.description
-            ) {
-                ForEach(_localSideloadedApps, id: \.uuid) { app in
-                    HStack(spacing: NBSpacing.row) {
-                        FRAppIconView(app: app, size: 57)
+            ForEach(_extraLocalApps, id: \.uuid) { app in
+                HStack(spacing: NBSpacing.row) {
+                    FRAppIconView(app: app, size: 57)
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            NBTitleWithSubtitleView(
-                                title: app.name ?? .localized("Unknown"),
-                                subtitle: _sideloadedSubtitle(for: app),
-                                linelimit: 0
-                            )
-                        }
+                    VStack(alignment: .leading, spacing: 4) {
+                        NBTitleWithSubtitleView(
+                            title: app.name ?? .localized("Unknown"),
+                            subtitle: _sideloadedSubtitle(for: app),
+                            linelimit: 0
+                        )
+                    }
 
-                        Spacer()
+                    Spacer()
 
-                        if let (info, expiry) = _expiryInfo(for: app) {
-                            Button {
-                                if app.certificate == nil {
-                                    _renewLocalApp(app)
-                                } else {
-                                    _selectedSigningAppPresenting = AnyApp(base: app)
-                                }
-                            } label: {
-                                _expiryCapsule(info, refreshing: app.identifier.map { _refreshing.contains($0) } ?? false, progress: app.identifier.flatMap { _refreshProgress[$0] } ?? 0, expiry: app.certificate == nil ? expiry : nil)
+                    if let (info, expiry) = _expiryInfo(for: app) {
+                        Button {
+                            if app.certificate == nil {
+                                _renewLocalApp(app)
+                            } else {
+                                _selectedSigningAppPresenting = AnyApp(base: app)
                             }
-                            .buttonStyle(.borderless)
+                        } label: {
+                            _expiryCapsule(info, refreshing: app.identifier.map { _refreshing.contains($0) } ?? false, progress: app.identifier.flatMap { _refreshProgress[$0] } ?? 0, expiry: app.certificate == nil ? expiry : nil)
                         }
+                        .buttonStyle(.borderless)
                     }
-                    .padding(.vertical, 4)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        _sideloadedDetail = SideloadedDetailRoute(deviceApp: nil, localApp: app)
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-                            // Local record only; the installed app stays.
-                            Storage.shared.trashApps([app])
-                            _refreshInstalledStates()
-                        }
+                }
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    _sideloadedDetail = SideloadedDetailRoute(deviceApp: nil, localApp: app)
+                }
+                .swipeActions(edge: .trailing) {
+                    Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+                        // Local record only; the installed app stays.
+                        Storage.shared.trashApps([app])
+                        _refreshInstalledStates()
                     }
                 }
             }
