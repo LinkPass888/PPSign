@@ -40,7 +40,10 @@ enum ManifestService {
 				}
 			}
 
-			return candidates.first { results[$0] == .some(true) } ?? candidates.first
+			if let index = results.firstIndex(of: .some(true)) {
+				return candidates[index]
+			}
+			return candidates.first
 		}
 	}
 	
