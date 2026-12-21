@@ -341,13 +341,17 @@ struct RyukSignApp: App {
 
 				// Manual download to show progress in the header; completion reports the real outcome.
 				let id = "FeatherManualDownload_\(UUID().uuidString)"
+				let sourceURL = url
 				_ = DownloadManager.shared.startArchive(from: destinationURL, id: id) { error in
 					if let error = error {
+						// Keep the Inbox copy so the user can retry.
 						UIAlertController.showErrorWithCopy(
 							title: .localized("Import Failed"),
 							message: error.localizedDescription
 						)
 					} else {
+						// Imported into the library: drop the Documents/Inbox source.
+						FileManager.default.removeInboxFileIfNeeded(at: sourceURL)
 						Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill")
 					}
 				}
@@ -407,6 +411,7 @@ struct RyukSignApp: App {
 						try? FileManager.default.removeItem(at: result.workDir)
 						try? FileManager.default.removeItem(at: tempDir)
 						if added > 0 {
+							FileManager.default.removeInboxFileIfNeeded(at: url)
 							Toast.success(String.localized("Added %lld tweaks", arguments: added), systemImage: "wrench.and.screwdriver.fill")
 						} else {
 							Toast.error(.localized("No tweaks found in the archive"), duration: .long)
@@ -424,6 +429,7 @@ struct RyukSignApp: App {
 				name: destinationURL.deletingPathExtension().lastPathComponent,
 				from: destinationURL
 			) != nil {
+				FileManager.default.removeInboxFileIfNeeded(at: url)
 				Toast.success(.localized("Added to Tweak Manager"), systemImage: "wrench.and.screwdriver.fill")
 			} else {
 				Toast.error(.localized("Couldn't import tweak"), duration: .sticky)
@@ -442,6 +448,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		_createPipeline()
 		_createDocumentsDirectories()
 		StorageManager.purgeStaleTemporary()
+		StorageManager.purgeStaleInbox()
 		InstallCleanup.flush()
 		_addDefaultCertificates()
 		FR.refreshSSLCertificatesIfStale()

@@ -17,6 +17,8 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 	var uniqueWorkDirPayload: URL?
 
 	private var _ipa: URL
+	/// The URL the user shared, before `copy()` relocates `_ipa` into our temp dir.
+	private let _sourceURL: URL
 	/// Captured before `copy()` relocates `_ipa`, so errors name the file the user shared.
 	private let _fileName: String
 	private let _install: Bool
@@ -30,6 +32,7 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		download: Download? = nil
 	) {
 		self._ipa = ipa
+		self._sourceURL = ipa
 		self._fileName = ipa.lastPathComponent
 		self._install = install
 		self._download = download
@@ -239,6 +242,10 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		}
 
 		_didAddToDatabase = true
+
+		// If this came straight from Documents/Inbox ("Open in"/share), the import
+		// succeeded: drop the source copy. Files from elsewhere are left alone.
+		_fileManager.removeInboxFileIfNeeded(at: _sourceURL)
 
 		// The library row has to be read on the context's own queue.
 		guard let imported = await MainActor.run(body: { Storage.shared.app(withUuid: _uuid) }) else {

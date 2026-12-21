@@ -191,6 +191,28 @@ extension StorageManager {
 		StorageScanner.purge(contentsOf: FileManager.default.temporaryDirectory)
 	}
 
+	/// Removes old leftovers in `Documents/Inbox` (files shared into the app
+	/// whose import failed or was abandoned). Recent files are kept: an open-in
+	/// URL arrives in Inbox right before it is handled, and failed imports stay
+	/// for retry.
+	nonisolated static func purgeStaleInbox() {
+		let fm = FileManager.default
+		let inbox = fm.inbox
+		guard let items = try? fm.contentsOfDirectory(
+			at: inbox,
+			includingPropertiesForKeys: [.contentModificationDateKey]
+		) else {
+			return
+		}
+
+		let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
+		for item in items {
+			let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+			guard let modified, modified < cutoff else { continue }
+			try? fm.removeItem(at: item)
+		}
+	}
+
 	nonisolated static func purgeStaleTemporary() {
 		let start = CFAbsoluteTimeGetCurrent()
 		let fm = FileManager.default

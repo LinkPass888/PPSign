@@ -75,6 +75,27 @@ extension FileManager {
 		temporaryDirectory.appendingPathComponent("FeatherDownloads", isDirectory: true)
 	}
 
+	/// Files shared into the app ("Open in"/Share Sheet/AirDrop) land here.
+	var inbox: URL {
+		URL.documentsDirectory.appendingPathComponent("Inbox", isDirectory: true)
+	}
+
+	/// True only for a file inside this app's own `Documents/Inbox`. External
+	/// files picked from Files (security-scoped) are never matched.
+	func isInInbox(_ url: URL) -> Bool {
+		guard url.isFileURL else { return false }
+		let inboxPath = inbox.standardizedFileURL.resolvingSymlinksInPath().path
+		let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+		return path.hasPrefix(inboxPath + "/")
+	}
+
+	/// Deletes a successfully imported source file from our own `Documents/Inbox`.
+	/// Files outside the Inbox are left alone.
+	func removeInboxFileIfNeeded(at url: URL) {
+		guard isInInbox(url) else { return }
+		try? removeItem(at: url)
+	}
+
 	/// A unique temp directory URL (`tmp/<label>_<uuid>`). The caller creates it.
 	func uniqueTemporaryDirectory(_ label: String) -> URL {
 		temporaryDirectory.appendingPathComponent("\(label)_\(UUID().uuidString)", isDirectory: true)
