@@ -134,40 +134,74 @@ final class SourcesViewModel: ObservableObject {
 		for item in items {
 			working[item.source] = sources[item.source]
 		}
-
-		if cacheEnabled {
-			// Small sources shouldn't wait on huge catalogs.
-			await withTaskGroup(of: (index: Int, date: Date, repo: ASRepository)?.self) { group in
-				for (index, item) in items.enumerated() {
-					let url = item.url
-					group.addTask(priority: .userInitiated) {
-						guard
-							let hit = SourceCache.data(for: url),
-							let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
-						else {
-							return nil
-						}
-						return (index, hit.date, repo)
-					}
-				}
-
-				for await hit in group {
-					guard let hit else { continue }
-					let source = items[hit.index].source
-					items[hit.index].cachedAt = hit.date
-					if working[source] == nil {
-						working[source] = hit.repo
-						sources = working
-					}
-				}
-			}
+		// Drop repos for sources that were removed since the last load.
+		let validSources = Set(items.map(\.source))
+		if sources.keys.contains(where: { !validSources.contains($0) }) {
+			sources = sources.filter { validSources.contains($0.key) }
 		}
-		sources = working
+
+		// Assign `sources` only when a batch actually brought new data, once per
+		// batch instead of rebuilding the published dictionary unconditionally.
+		func publish(_ updates: [(AltSource, ASRepository)]) {
+			var copy = self.sources
+			var changed = false
+			for (source, repo) in updates where copy[source] != repo {
+				copy[source] = repo
+				changed = true
+			}
+			if changed { self.sources = copy }
+		}
 
 		if cacheEnabled {
-			items = items.filter { item in
-				force || item.cachedAt.map(SourceCache.isStale) ?? true
+			// Check mtimes first: only fresh cache entries are decoded, stale ones
+			// go straight to the network without parsing their old JSON.
+			var freshIndices: [Int] = []
+			var staleIndices: [Int] = []
+			for (index, item) in items.enumerated() {
+				let date = SourceCache.modificationDate(for: item.url)
+				items[index].cachedAt = date
+				if !force, let date, !SourceCache.isStale(date) {
+					freshIndices.append(index)
+				} else {
+					staleIndices.append(index)
+				}
 			}
+
+			if !freshIndices.isEmpty {
+				let decoded: [(Int, Date, ASRepository)] = await withTaskGroup(of: (Int, Date, ASRepository)?.self) { group in
+					for index in freshIndices {
+						let url = items[index].url
+						let date = items[index].cachedAt ?? Date.distantPast
+						group.addTask(priority: .userInitiated) {
+							guard
+								let hit = SourceCache.data(for: url),
+								let repo = try? JSONDecoder().decode(ASRepository.self, from: hit.data)
+							else {
+								return nil
+							}
+							return (index, date, repo)
+						}
+					}
+
+					var results: [(Int, Date, ASRepository)] = []
+					for await hit in group {
+						if let hit { results.append(hit) }
+					}
+					return results
+				}
+
+				var updates: [(AltSource, ASRepository)] = []
+				for (index, _, repo) in decoded {
+					let source = items[index].source
+					if working[source] == nil {
+						working[source] = repo
+						updates.append((source, repo))
+					}
+				}
+				publish(updates)
+			}
+
+			items = staleIndices.map { items[$0] }
 		}
 
 		for startIndex in stride(from: 0, to: items.count, by: batchSize) {
@@ -217,13 +251,15 @@ final class SourcesViewModel: ObservableObject {
 				return collected
 			}
 
+			var updates: [(AltSource, ASRepository)] = []
 			for (idx, repo) in fetched {
 				if let repo {
-					working[items[idx].source] = repo
+					let source = items[idx].source
+					working[source] = repo
+					updates.append((source, repo))
 				}
 			}
-
-			self.sources = working
+			publish(updates)
 		}
 
 		Logger.misc.info("fetchSources DONE: \(working.count, privacy: .public)/\(items.count, privacy: .public) loaded")

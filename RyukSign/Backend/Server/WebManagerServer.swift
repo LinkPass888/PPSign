@@ -132,6 +132,33 @@ final class WebManagerServer {
 	private var _app: Application?
 	private var _needsShutdown = false
 
+	// Directory sizes walked by GET /api/apps are cached briefly; the walk is
+	// expensive and the web UI polls.
+	private let _appSizeCacheLock = NSLock()
+	private var _appSizeCache: [String: (size: Int, at: Date)] = [:]
+	private static let _appSizeCacheTTL: TimeInterval = 60
+
+	func cachedAppSize(uuid: String, at url: URL?) -> Int {
+		_appSizeCacheLock.lock()
+		if let cached = _appSizeCache[uuid], Date().timeIntervalSince(cached.at) < Self._appSizeCacheTTL {
+			_appSizeCacheLock.unlock()
+			return cached.size
+		}
+		_appSizeCacheLock.unlock()
+
+		let size = Self.dirSize(url)
+		_appSizeCacheLock.lock()
+		_appSizeCache[uuid] = (size, Date())
+		_appSizeCacheLock.unlock()
+		return size
+	}
+
+	func invalidateAppSizeCache(uuid: String) {
+		_appSizeCacheLock.lock()
+		_appSizeCache.removeValue(forKey: uuid)
+		_appSizeCacheLock.unlock()
+	}
+
 	init(port: Int, auth: Auth?, onReceive: @escaping (String) -> Void) throws {
 		self.port = port
 		self.inbox = FileManager.default.webManagerInbox
@@ -258,6 +285,8 @@ final class WebManagerServer {
 	}
 
 	/// Streams a request body to a file, then optionally routes + reports it.
+	/// Disk writes run on Vapor's blocking thread pool instead of the event loop;
+	/// a failed or partial upload is removed from disk.
 	func streamToFile(
 		_ request: Request,
 		destination: URL,
@@ -281,36 +310,54 @@ final class WebManagerServer {
 			return request.eventLoop.makeSucceededFuture(Response(status: .internalServerError))
 		}
 
-		let promise = request.eventLoop.makePromise(of: Response.self)
+		let pool = request.application.threadPool
+		let eventLoop = request.eventLoop
+		let promise = eventLoop.makePromise(of: Response.self)
+		var finished = false
+
+		func fail(_ error: Error) {
+			guard !finished else { return }
+			finished = true
+			try? handle.close()
+			try? fm.removeItem(at: destination)
+			promise.fail(error)
+		}
 
 		request.body.drain { part in
 			switch part {
 			case .buffer(let buffer):
-				do {
-					try handle.write(contentsOf: Data(buffer.readableBytesView))
-				} catch {
-					try? handle.close()
-					promise.fail(error)
+				if finished { return eventLoop.makeSucceededFuture(()) }
+				let data = Data(buffer.readableBytesView)
+				return pool.runIfActive(eventLoop: eventLoop) {
+					try handle.write(contentsOf: data)
+				}.flatMapError { error in
+					fail(error)
+					return eventLoop.makeFailedFuture(error)
 				}
-				return request.eventLoop.makeSucceededFuture(())
 			case .error(let error):
-				try? handle.close()
-				try? fm.removeItem(at: destination)
-				promise.fail(error)
-				return request.eventLoop.makeSucceededFuture(())
+				fail(error)
+				return eventLoop.makeSucceededFuture(())
 			case .end:
-				try? handle.close()
-				if report { self._onReceive(destination.lastPathComponent) }
-				if route {
-					if keepOriginal {
-						// WebDAV: import a copy so the file stays visible on the mounted drive.
-						WebManagerRouter.route(Self.stagedCopy(of: destination) ?? destination)
-					} else {
-						WebManagerRouter.route(destination)
+				if finished { return eventLoop.makeSucceededFuture(()) }
+				return pool.runIfActive(eventLoop: eventLoop) {
+					try handle.close()
+				}.map {
+					guard !finished else { return }
+					finished = true
+					if report { self._onReceive(destination.lastPathComponent) }
+					if route {
+						if keepOriginal {
+							// WebDAV: import a copy so the file stays visible on the mounted drive.
+							WebManagerRouter.route(Self.stagedCopy(of: destination) ?? destination)
+						} else {
+							WebManagerRouter.route(destination)
+						}
 					}
+					promise.succeed(Response(status: successStatus))
+				}.flatMapError { error in
+					fail(error)
+					return eventLoop.makeSucceededFuture(())
 				}
-				promise.succeed(Response(status: successStatus))
-				return request.eventLoop.makeSucceededFuture(())
 			}
 		}
 

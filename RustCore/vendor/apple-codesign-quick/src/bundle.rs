@@ -148,7 +148,7 @@ impl Bundle {
             maps.insert_hash(hash);
         }
 
-        let code_resources = encode_code_resources(&maps)?;
+        let code_resources = encode_code_resources(&mut maps)?;
         fs::write(&code_resources_path, &code_resources)
             .map_err(|source| CodeSignError::io(&code_resources_path, source))?;
 
@@ -475,15 +475,30 @@ fn hash_file_data(data: &[u8]) -> ([u8; 20], [u8; 32]) {
     }
 }
 
-fn encode_code_resources(maps: &CodeResourcesMaps) -> Result<Vec<u8>> {
+fn encode_code_resources(maps: &mut CodeResourcesMaps) -> Result<Vec<u8>> {
+    // Move the large file dictionaries into the root plist instead of cloning
+    // them, then move them back so the caller keeps its full maps.
     let mut code_resources = Dictionary::new();
-    code_resources.insert("files".to_string(), Value::Dictionary(maps.files.clone()));
-    code_resources.insert("files2".to_string(), Value::Dictionary(maps.files2.clone()));
+    code_resources.insert(
+        "files".to_string(),
+        Value::Dictionary(std::mem::take(&mut maps.files)),
+    );
+    code_resources.insert(
+        "files2".to_string(),
+        Value::Dictionary(std::mem::take(&mut maps.files2)),
+    );
     code_resources.insert("rules".to_string(), rules());
     code_resources.insert("rules2".to_string(), rules2());
 
     let mut data = Vec::new();
-    plist::to_writer_xml(&mut data, &Value::Dictionary(code_resources))?;
+    let result = plist::to_writer_xml(&mut data, &code_resources);
+    if let Some(Value::Dictionary(files)) = code_resources.remove("files") {
+        maps.files = files;
+    }
+    if let Some(Value::Dictionary(files2)) = code_resources.remove("files2") {
+        maps.files2 = files2;
+    }
+    result?;
     Ok(data)
 }
 
@@ -551,7 +566,7 @@ fn weight_only_rule(weight: f64) -> Value {
 
 fn encode_binary_plist(dict: &Dictionary) -> Result<Vec<u8>> {
     let mut data = Vec::new();
-    plist::to_writer_binary(&mut data, &Value::Dictionary(dict.clone()))?;
+    plist::to_writer_binary(&mut data, dict)?;
     Ok(data)
 }
 

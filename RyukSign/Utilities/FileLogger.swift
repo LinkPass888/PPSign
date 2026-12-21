@@ -15,6 +15,18 @@ enum FileLogger {
 	private static let _fm = FileManager.default
 	private static let _maxBytes: UInt64 = 2 * 1024 * 1024 // rotate at ~2 MB
 
+	private static let _timestampFormatter: ISO8601DateFormatter = {
+		let f = ISO8601DateFormatter()
+		f.formatOptions = [.withInternetDateTime]
+		f.timeZone = .current
+		return f
+	}()
+
+	// Keep one handle open and track the size in memory; only touched on `_queue`.
+	private static var _handle: FileHandle?
+	private static var _handleURL: URL?
+	private static var _size: UInt64 = 0
+
 	/// `Documents/Logs/ryuksign.log`
 	static var logFileURL: URL {
 		_fm.logs.appendingPathComponent("ryuksign.log")
@@ -26,21 +38,28 @@ enum FileLogger {
 
 	static func log(_ message: String, category: String = "general") {
 		Logger.misc.info("[\(category, privacy: .public)] \(message, privacy: .public)")
-		let line = "\(_timestamp()) [\(category)] \(message)\n"
 		_queue.async {
+			let data = Data("\(_timestamp()) [\(category)] \(message)\n".utf8)
 			let url = logFileURL
 			do {
 				try _fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-				_rotateIfNeeded(url)
-				if let handle = try? FileHandle(forWritingTo: url) {
-					defer { try? handle.close() }
-					try handle.seekToEnd()
-					handle.write(Data(line.utf8))
-				} else {
-					try Data(line.utf8).write(to: url, options: .atomic)
+				if _handle == nil || _handleURL != url {
+					try _openHandle(for: url)
 				}
+				if _size > _maxBytes {
+					_rotateIfNeeded(url)
+					try _openHandle(for: url)
+				}
+				if let handle = _handle {
+					try handle.write(contentsOf: data)
+				}
+				_size += UInt64(data.count)
 			} catch {
-				Logger.misc.error("FileLogger write failed: \(error.localizedDescription)")
+				_closeHandle()
+				_size = 0
+				if (try? data.write(to: url, options: .atomic)) == nil {
+					Logger.misc.error("FileLogger write failed: \(error.localizedDescription)")
+				}
 			}
 		}
 	}
@@ -62,6 +81,8 @@ enum FileLogger {
 
 	static func clear() {
 		_queue.async {
+			_closeHandle()
+			_size = 0
 			try? _fm.removeItem(at: logFileURL)
 			try? _fm.removeItem(at: _rotatedFileURL)
 		}
@@ -69,21 +90,36 @@ enum FileLogger {
 
 	// MARK: Internal
 
+	private static func _openHandle(for url: URL) throws {
+		_closeHandle()
+		if !_fm.fileExists(atPath: url.path) {
+			_ = _fm.createFile(atPath: url.path, contents: nil)
+			_size = 0
+		} else {
+			let attrs = try? _fm.attributesOfItem(atPath: url.path)
+			_size = (attrs?[.size] as? NSNumber)?.uint64Value ?? 0
+		}
+		let handle = try FileHandle(forWritingTo: url)
+		try handle.seekToEnd()
+		_handle = handle
+		_handleURL = url
+	}
+
+	private static func _closeHandle() {
+		try? _handle?.close()
+		_handle = nil
+		_handleURL = nil
+	}
+
 	private static func _rotateIfNeeded(_ url: URL) {
-		guard
-			let attrs = try? _fm.attributesOfItem(atPath: url.path),
-			let bytes = attrs[.size] as? UInt64,
-			bytes > _maxBytes
-		else { return }
+		_closeHandle()
 		let rotated = url.deletingPathExtension().appendingPathExtension("1.log")
 		try? _fm.removeItem(at: rotated)
 		try? _fm.moveItem(at: url, to: rotated)
+		_size = 0
 	}
 
 	private static func _timestamp() -> String {
-		let f = ISO8601DateFormatter()
-		f.formatOptions = [.withInternetDateTime]
-		f.timeZone = .current
-		return f.string(from: Date())
+		_timestampFormatter.string(from: Date())
 	}
 }

@@ -28,6 +28,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use apple_codesign_quick::{sign_bundle, BundleSigningSettings, ProvisioningProfile, RustCryptoCmsSigner};
 use der::Decode;
 use isideload::sideload::application::{Application, SpecialApp};
+use isideload::sideload::bundle::Bundle;
 use isideload::sideload::sign::merge_extra_entitlements;
 use plist::{Dictionary, Value};
 use rsa::pkcs8::EncodePrivateKey;
@@ -336,6 +337,42 @@ impl Profile {
         }
         entitlements
     }
+
+    /// The entitlements the app is signed with when the user's entitlements
+    /// file (`extra`) is given: zsign signed with that file as-is, so it is
+    /// the base here too (keeping removals such as App Groups removed). Only
+    /// the profile-owned App ID under a wildcard profile is made specific to
+    /// the bundle, as `entitlements_for` does.
+    fn entitlements_for_file(
+        &self,
+        bundle_id: &str,
+        special: Option<&SpecialApp>,
+        extra: &Dictionary,
+    ) -> Dictionary {
+        let mut entitlements = extra.clone();
+        if self.is_wildcard() {
+            entitlements.insert(
+                "application-identifier".into(),
+                Value::String(format!("{}.{bundle_id}", self.app_id_prefix)),
+            );
+        } else if !entitlements.contains_key("application-identifier") {
+            entitlements.insert(
+                "application-identifier".into(),
+                Value::String(self.app_id()),
+            );
+        }
+        if matches!(special, Some(SpecialApp::SideStoreLc) | Some(SpecialApp::LiveContainer))
+            && self.grants_every_keychain_group()
+        {
+            let shared = format!("{}.com.kdt.livecontainer.shared", self.app_id_prefix);
+            let groups = std::iter::once(shared.clone())
+                .chain((1..128).map(|n| format!("{shared}.{n}")))
+                .map(Value::String)
+                .collect();
+            entitlements.insert("keychain-access-groups".into(), Value::Array(groups));
+        }
+        entitlements
+    }
 }
 
 fn certificate_facts(der: &[u8]) -> Result<CertificateFacts, String> {
@@ -365,9 +402,11 @@ fn cms_signer(identity: &ArchiveIdentity) -> Result<RustCryptoCmsSigner, String>
 }
 
 /// Why the pair can't sign anything iOS installs, if it can't; with the
-/// reason in words, for the log.
+/// reason in words, for the log. `signer` is `cms_signer(identity)` built once
+/// by `read_pair` and reused for signing.
 fn problem(
     identity: &ArchiveIdentity,
+    signer: &Result<RustCryptoCmsSigner, String>,
     cert: &CertificateFacts,
     profile: &Profile,
     now: SystemTime,
@@ -396,7 +435,7 @@ fn problem(
     if cert.not_after <= now {
         return Some((Problem::CertificateExpired, format!("the certificate {} expired on {}", cert.name, day(cert.not_after))));
     }
-    if let Err(e) = cms_signer(identity) {
+    if let Err(e) = signer {
         return Some((
             Problem::UnknownIssuer,
             format!("SideInstaller can't build the certificate's chain up to Apple's root: {e}"),
@@ -405,9 +444,11 @@ fn problem(
     None
 }
 
-/// The pair `p12` + `profile_der` makes, read with `password`.
+/// The pair `p12` + `profile_der` makes, read with `password`. The signer is
+/// built once here and reused by both the validity check and signing.
 struct Pair {
     identity: ArchiveIdentity,
+    signer: Result<RustCryptoCmsSigner, String>,
     cert: CertificateFacts,
     profile: Profile,
 }
@@ -420,7 +461,8 @@ fn read_pair(p12: &[u8], password: &str, profile_der: Vec<u8>) -> Result<Pair, (
     })?;
     let profile = Profile::parse(profile_der).map_err(|e| (RC_FAILED, format!("the provisioning profile: {e}")))?;
     let cert = certificate_facts(&identity.certificate).map_err(|e| (RC_FAILED, format!("the .p12 file: {e}")))?;
-    Ok(Pair { identity, cert, profile })
+    let signer = cms_signer(&identity);
+    Ok(Pair { identity, signer, cert, profile })
 }
 
 fn info_json(pair: &Pair, problem: Option<Problem>) -> Result<String, String> {
@@ -483,7 +525,7 @@ pub unsafe fn inspect(
 
     let result = catch_unwind(AssertUnwindSafe(|| {
         let pair = read_pair(&p12, &password, profile)?;
-        let found = problem(&pair.identity, &pair.cert, &pair.profile, SystemTime::now());
+        let found = problem(&pair.identity, &pair.signer, &pair.cert, &pair.profile, SystemTime::now());
         let json = info_json(&pair, found.as_ref().map(|(p, _)| *p)).map_err(|e| (RC_FAILED, e))?;
         Ok::<_, (i32, String)>((json, found.map(|(_, text)| text)))
     }));
@@ -512,9 +554,11 @@ pub unsafe fn inspect(
 /// the archive at `p12_path` and the profile at `profile_path`, setting
 /// `*out_signed_path` to the signed `.app`. `udid` is the device it's for,
 /// which the profile has to list; empty skips that check. `entitlements_path`
-/// is a plist of entitlements to sign with on top of the profile's, or empty.
-/// Returns 0; 3 when the archive won't open with `password`; 4 when the pair
-/// can't sign; 5 when the profile doesn't list `udid`; 1 otherwise.
+/// is a plist of entitlements to sign with (the app's final entitlements, as
+/// zsign signed with it) or empty to use the profile's. `remove_provision`
+/// nonzero omits `embedded.mobileprovision` from the signed bundle, as zsign's
+/// `-R` did. Returns 0; 3 when the archive won't open with `password`; 4 when
+/// the pair can't sign; 5 when the profile doesn't list `udid`; 1 otherwise.
 ///
 /// # Safety
 /// The string arguments must be null or valid C strings; out pointers valid.
@@ -526,6 +570,7 @@ pub unsafe fn sign_ipa(
     profile_path: *const c_char,
     udid: *const c_char,
     entitlements_path: *const c_char,
+    remove_provision: bool,
     out_signed_path: *mut *mut c_char,
     out_error: *mut *mut c_char,
 ) -> i32 {
@@ -544,7 +589,7 @@ pub unsafe fn sign_ipa(
             std::fs::read(path).map_err(|e| (RC_FAILED, format!("couldn't read the {what}: {e}")))
         };
         let pair = read_pair(&read(&p12_path, ".p12 file")?, &password, read(&profile_path, "provisioning profile")?)?;
-        if let Some((_, text)) = problem(&pair.identity, &pair.cert, &pair.profile, SystemTime::now()) {
+        if let Some((_, text)) = problem(&pair.identity, &pair.signer, &pair.cert, &pair.profile, SystemTime::now()) {
             return Err((RC_UNUSABLE, text));
         }
         if !udid.is_empty() && !pair.profile.covers(&udid) {
@@ -558,6 +603,13 @@ pub unsafe fn sign_ipa(
         }
         let extra = if entitlements_path.is_empty() {
             None
+        } else if !std::path::Path::new(&entitlements_path).exists() {
+            // zsign silently fell back to the profile's entitlements when the
+            // file couldn't be read (e.g. a saved path that no longer exists).
+            tracing::warn!(
+                "Entitlements file {entitlements_path} is missing; signing with the profile's entitlements"
+            );
+            None
         } else {
             match plist::Value::from_file(&entitlements_path).map(plist::Value::into_dictionary) {
                 Ok(Some(dict)) => Some(dict),
@@ -565,7 +617,7 @@ pub unsafe fn sign_ipa(
                 Err(e) => return Err((RC_FAILED, format!("couldn't read the entitlements file: {e}"))),
             }
         };
-        sign_app(&pair, PathBuf::from(&ipa_path), &udid, extra.as_ref())
+        sign_app(&pair, PathBuf::from(&ipa_path), &udid, extra.as_ref(), remove_provision)
             .map(|path| path.to_string_lossy().to_string())
             .map_err(|e| (RC_FAILED, e))
     }));
@@ -587,16 +639,23 @@ pub unsafe fn sign_ipa(
     }
 }
 
-fn sign_app(pair: &Pair, app_path: PathBuf, udid: &str, extra: Option<&Dictionary>) -> Result<PathBuf, String> {
+fn sign_app(
+    pair: &Pair,
+    app_path: PathBuf,
+    udid: &str,
+    extra: Option<&Dictionary>,
+    remove_provision: bool,
+) -> Result<PathBuf, String> {
     let (cert, profile) = (&pair.cert, &pair.profile);
     tracing::info!(
-        "Signing {} with the imported certificate {} and the profile “{}” ({:?}, App ID {}, {})",
+        "Signing {} with the imported certificate {} and the profile “{}” ({:?}, App ID {}, {}, {})",
         app_path.display(),
         cert.name,
         profile.name,
         profile.kind,
         profile.app_id(),
         profile.expires.map(|e| format!("expires {}", day(e))).unwrap_or_else(|| "no expiry date".into()),
+        if remove_provision { "provisioning profile excluded" } else { "provisioning profile embedded" },
     );
     let mut app = Application::new(app_path).map_err(|e| format!("couldn't open the app: {}", report_text(&e)))?;
     let special = app.get_special_app();
@@ -614,21 +673,35 @@ fn sign_app(pair: &Pair, app_path: PathBuf, udid: &str, extra: Option<&Dictionar
         app.update_bundle_id(&original, &bundle_id).map_err(|e| report_text(&e))?;
     }
 
-    let entitlements = profile.entitlements_for(&bundle_id, special.as_ref(), extra);
+    let entitlements = match extra {
+        Some(extra) => profile.entitlements_for_file(&bundle_id, special.as_ref(), extra),
+        None => profile.entitlements_for(&bundle_id, special.as_ref(), None),
+    };
     set_alt_info(&mut app, special.as_ref(), &entitlements, udid);
     app.bundle.write_info().map_err(|e| report_text(&e))?;
     for ext in app.bundle.app_extensions_mut() {
         ext.write_info().map_err(|e| report_text(&e))?;
     }
-    clear_old_signatures(&app)?;
 
-    let signer = cms_signer(&pair.identity)?;
+    // Scan the nested bundles once and reuse the list below.
+    let nested = app.bundle.collect_nested_bundles();
+    clear_old_signatures(&app, &nested)?;
+    if remove_provision {
+        clear_embedded_profiles(&app, &nested)?;
+    }
+
+    let signer = pair.signer.as_ref().map_err(|e| e.to_string())?;
     // The team in the signature is the certificate's.
     let team_id = if cert.team_id.is_empty() { &profile.team_id } else { &cert.team_id };
-    let mut settings = BundleSigningSettings::new(team_id, entitlements.clone(), Some(&signer));
-    settings.embedded_mobileprovision = Some(profile.der.as_slice());
-    for id in app_extension_ids(&app) {
-        settings.embedded_mobileprovisions_by_bundle_id.insert(id.clone(), profile.der.as_slice());
+    let mut settings = BundleSigningSettings::new(team_id, entitlements.clone(), Some(signer));
+    if !remove_provision {
+        settings.embedded_mobileprovision = Some(profile.der.as_slice());
+    }
+    let extension_ids = app_extension_ids(&nested);
+    for id in extension_ids {
+        if !remove_provision {
+            settings.embedded_mobileprovisions_by_bundle_id.insert(id.clone(), profile.der.as_slice());
+        }
         let own = profile.extension_entitlements(&entitlements, &id);
         settings.entitlements_by_bundle_id.insert(id, own);
     }
@@ -675,8 +748,7 @@ fn set_alt_info(app: &mut Application, special: Option<&SpecialApp>, entitlement
 /// Deletes each bundle's `_CodeSignature` before it's signed again, as
 /// isideload's `sign` does: anything left in there would be sealed as a
 /// resource and fail verification.
-fn clear_old_signatures(app: &Application) -> Result<(), String> {
-    let nested = app.bundle.collect_nested_bundles();
+fn clear_old_signatures(app: &Application, nested: &[Bundle]) -> Result<(), String> {
     for dir in std::iter::once(&app.bundle.bundle_dir).chain(nested.iter().map(|b| &b.bundle_dir)) {
         let signature = dir.join("_CodeSignature");
         if signature.is_dir() {
@@ -687,11 +759,23 @@ fn clear_old_signatures(app: &Application) -> Result<(), String> {
     Ok(())
 }
 
+/// Removes any existing `embedded.mobileprovision` from the app and its nested
+/// bundles when signing with `removeProvisioning`, so none is sealed.
+fn clear_embedded_profiles(app: &Application, nested: &[Bundle]) -> Result<(), String> {
+    for dir in std::iter::once(&app.bundle.bundle_dir).chain(nested.iter().map(|b| &b.bundle_dir)) {
+        let profile = dir.join("embedded.mobileprovision");
+        if profile.is_file() {
+            std::fs::remove_file(&profile)
+                .map_err(|e| format!("couldn't remove the old provisioning profile in {}: {e}", dir.display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// The bundle ID of every app extension, nested ones too, in `PlugIns` or
 /// `Extensions`.
-fn app_extension_ids(app: &Application) -> Vec<String> {
-    app.bundle
-        .collect_nested_bundles()
+fn app_extension_ids(nested: &[Bundle]) -> Vec<String> {
+    nested
         .iter()
         .filter(|b| b.bundle_dir.extension().and_then(|e| e.to_str()) == Some("appex"))
         .filter_map(|b| b.bundle_identifier().map(str::to_string))
@@ -787,7 +871,7 @@ mod tests {
         assert_eq!(pair.cert.name, "Apple Development: Test (TEST000000)");
         assert_eq!(pair.cert.team_id, "TEAM123456");
         assert_eq!(pair.cert.serial, OPENSSL_PASSWORD);
-        assert!(problem(&pair.identity, &pair.cert, &pair.profile, SystemTime::now()).is_none());
+        assert!(problem(&pair.identity, &pair.signer, &pair.cert, &pair.profile, SystemTime::now()).is_none());
 
         let json: serde_json::Value = serde_json::from_str(&info_json(&pair, None).unwrap()).unwrap();
         assert_eq!(json["certificate"]["team_name"], "Test");
@@ -819,9 +903,10 @@ mod tests {
     #[test]
     fn refuses_what_ios_wouldnt_install() {
         let identity = identity();
+        let signer = cms_signer(&identity);
         let cert = certificate_facts(CERT).unwrap();
         let now = SystemTime::now();
-        let found = |plist: Dictionary| problem(&identity, &cert, &profile_from(plist), now).map(|(p, _)| p);
+        let found = |plist: Dictionary| problem(&identity, &signer, &cert, &profile_from(plist), now).map(|(p, _)| p);
 
         assert_eq!(found(fixture_plist()), None);
 
@@ -846,7 +931,7 @@ mod tests {
         let mut far = fixture_plist();
         far.remove("ExpirationDate");
         assert_eq!(
-            problem(&identity, &cert, &profile_from(far), later).map(|(p, _)| p),
+            problem(&identity, &signer, &cert, &profile_from(far), later).map(|(p, _)| p),
             Some(Problem::CertificateExpired)
         );
     }
@@ -935,6 +1020,18 @@ mod tests {
         let signed = profile.entitlements_for("com.example.app", None, Some(&extra));
         assert_eq!(signed["application-identifier"], Value::String("TEAM123456.com.example.app".into()));
         assert_eq!(signed["com.apple.developer.kernel.increased-memory-limit"], Value::Boolean(true));
+    }
+
+    #[test]
+    fn an_entitlements_file_is_the_whole_set_as_zsign_signed_it() {
+        let profile = profile_from(fixture_plist());
+        let mut file = Dictionary::new();
+        file.insert("get-task-allow".into(), Value::Boolean(true));
+        let signed = profile.entitlements_for_file("com.example.app", None, &file);
+        // The wildcard App ID is made specific, but removals stay removed.
+        assert_eq!(signed["application-identifier"], Value::String("TEAM123456.com.example.app".into()));
+        assert_eq!(signed["get-task-allow"], Value::Boolean(true));
+        assert!(!signed.contains_key("keychain-access-groups"));
     }
 
     #[test]

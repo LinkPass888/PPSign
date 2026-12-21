@@ -17,15 +17,31 @@ enum ManifestService {
 	
 	static func resolve(for app: AppInfoPresentable, payload: URL) async -> URL? {
 		let candidates = endpoints.compactMap { _url(endpoint: $0, app: app, payload: payload) }
-		
-		for candidate in candidates {
-			if await _serves(candidate) {
-				return candidate
+		guard !candidates.isEmpty else { return nil }
+
+		// Probe every endpoint concurrently instead of waiting on each in turn.
+		return await withTaskGroup(of: (Int, Bool).self) { group in
+			for (index, candidate) in candidates.enumerated() {
+				group.addTask {
+					(index, await _serves(candidate))
+				}
 			}
-			Logger.misc.error("Manifest endpoint unusable: \(candidate.host ?? "?", privacy: .public)")
+
+			var results: [Int: Bool] = [:]
+			while let (index, ok) = await group.next() {
+				results[index] = ok
+				if ok, (0..<index).allSatisfy({ results[$0] == false }) {
+					// Every earlier endpoint already failed: this is the best answer.
+					group.cancelAll()
+					return candidates[index]
+				}
+				if !ok {
+					Logger.misc.error("Manifest endpoint unusable: \(candidates[index].host ?? "?", privacy: .public)")
+				}
+			}
+
+			return candidates.first { results[$0] == true } ?? candidates.first
 		}
-		
-		return candidates.first
 	}
 	
 	private static func _url(endpoint: String, app: AppInfoPresentable, payload: URL) -> URL? {

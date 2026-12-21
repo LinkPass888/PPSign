@@ -69,18 +69,16 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		let activeDownloads = self.downloads.filter { $0.progress > 0 && $0.progress < 1.0 && !$0.isPaused }
 		if !activeDownloads.isEmpty {
 			if self.isAppInBackground {
-				// Fresh runtime assertion per chunk keeps the download and Live Activity alive in the background.
-				let taskID = UIApplication.shared.beginBackgroundTask {}
+				// One reused runtime assertion keeps the download alive in the
+				// background; UI/Live Activity updates stay throttled.
+				self.keepChunkBackgroundTaskAlive()
 
-				if self.downloadActivity != nil {
-					self.updateLiveActivity(activeDownloads: activeDownloads)
-				} else {
-					self.startLiveActivityIfNeeded()
-				}
-
-				DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-					if taskID != .invalid {
-						UIApplication.shared.endBackgroundTask(taskID)
+				let now = Date()
+				if now.timeIntervalSince(self.lastUpdateTime) >= self.updateThrottle {
+					if self.downloadActivity != nil {
+						self.updateLiveActivity(activeDownloads: activeDownloads)
+					} else {
+						self.startLiveActivityIfNeeded()
 					}
 				}
 			} else {

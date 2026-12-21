@@ -17,6 +17,9 @@ final class StdoutCapture {
 	private var _savedOut: Int32 = -1
 	private var _savedErr: Int32 = -1
 	private var _buffer = Data()
+	/// Index of the next unread byte in `_buffer`. Advancing a cursor instead of
+	/// removing each line from the front keeps consumption O(n).
+	private var _cursor = 0
 	private var _onLine: ((String) -> Void)?
 
 	func start(_ onLine: @escaping (String) -> Void) {
@@ -53,10 +56,11 @@ final class StdoutCapture {
 			pipe.fileHandleForReading.readabilityHandler = nil
 			try? pipe.fileHandleForWriting.close()
 			_consume(pipe.fileHandleForReading.readDataToEndOfFile())
-			if !_buffer.isEmpty {
-				_emit(_buffer)
-				_buffer.removeAll()
+			if _cursor < _buffer.count {
+				_emit(_buffer.subdata(in: _cursor..<_buffer.count))
 			}
+			_buffer.removeAll(keepingCapacity: false)
+			_cursor = 0
 
 			try? pipe.fileHandleForReading.close()
 			_pipe = nil
@@ -68,11 +72,20 @@ final class StdoutCapture {
 		guard !data.isEmpty else { return }
 		_buffer.append(data)
 
-		let newline = UInt8(ascii: "\n")
-		while let index = _buffer.firstIndex(of: newline) {
-			let line = _buffer.subdata(in: _buffer.startIndex..<index)
-			_buffer.removeSubrange(_buffer.startIndex...index)
+		let newline = Data([UInt8(ascii: "\n")])
+		while let range = _buffer.range(of: newline, options: [], in: _cursor..<_buffer.count) {
+			let line = _buffer.subdata(in: _cursor..<range.lowerBound)
+			_cursor = range.upperBound
 			_emit(line)
+		}
+
+		// Drop consumed bytes occasionally so the buffer stays bounded.
+		if _cursor == _buffer.count {
+			_buffer.removeAll(keepingCapacity: true)
+			_cursor = 0
+		} else if _cursor >= 64 * 1024 {
+			_buffer = Data(_buffer[_cursor...])
+			_cursor = 0
 		}
 	}
 

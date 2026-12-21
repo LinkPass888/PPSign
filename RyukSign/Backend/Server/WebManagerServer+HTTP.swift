@@ -36,6 +36,16 @@ private struct AppInfo: Content {
 	let signed: Bool
 }
 
+private struct WebManagerAppRow {
+	let uuid: String
+	let name: String
+	let version: String
+	let identifier: String
+	let date: Date?
+	let dir: URL?
+	let signed: Bool
+}
+
 private struct TweakInfo: Content {
 	let id: String
 	let name: String
@@ -226,20 +236,31 @@ extension WebManagerServer {
 	// MARK: - Apps
 
 	private func _configureApps(_ app: Application) {
-		app.get("api", "apps") { _ async -> Response in
-			let infos = await MainActor.run {
+		app.get("api", "apps") { [weak self] _ async -> Response in
+			let rows = await MainActor.run {
 				Storage.shared.getAllApps().map {
-					AppInfo(
+					WebManagerAppRow(
 						uuid: $0.uuid ?? "",
 						name: $0.name ?? "App",
 						version: $0.version ?? "",
 						identifier: $0.identifier ?? "",
-						added: Self.dateString($0.date),
-						ts: $0.date?.timeIntervalSince1970 ?? 0,
-						size: Self.dirSize(Storage.shared.getAppDirectory(for: $0)),
+						date: $0.date,
+						dir: Storage.shared.getAppDirectory(for: $0),
 						signed: $0.isSigned
 					)
 				}
+			}
+			let infos = rows.map { row in
+				AppInfo(
+					uuid: row.uuid,
+					name: row.name,
+					version: row.version,
+					identifier: row.identifier,
+					added: Self.dateString(row.date),
+					ts: row.date?.timeIntervalSince1970 ?? 0,
+					size: self?.cachedAppSize(uuid: row.uuid, at: row.dir) ?? 0,
+					signed: row.signed
+				)
 			}
 			return Self.json(infos)
 		}
@@ -275,7 +296,10 @@ extension WebManagerServer {
 			} catch {
 				return Self.text("Could not package the app.", .internalServerError)
 			}
-			return Self.download(req, file: ipaURL, as: filename)
+			let exportDir = ipaURL.deletingLastPathComponent()
+			return Self.download(req, file: ipaURL, as: filename, onCompleted: { _ in
+				try? FileManager.default.removeItem(at: exportDir)
+			})
 		}
 
 		app.on(.DELETE, "api", "apps", ":uuid") { req async -> Response in
@@ -285,6 +309,7 @@ extension WebManagerServer {
 					Storage.shared.deleteApp(for: target)
 				}
 			}
+			self.invalidateAppSizeCache(uuid: uuid)
 			return Response(status: .noContent)
 		}
 	}
@@ -319,17 +344,26 @@ extension WebManagerServer {
 		Response(status: status, body: .init(string: message))
 	}
 
-	private static func download(_ req: Request, file: URL, as filename: String) -> Response {
-		let response = req.fileio.streamFile(at: file.path)
+	private static func download(
+		_ req: Request,
+		file: URL,
+		as filename: String,
+		onCompleted: (@Sendable (Result<Void, Error>) -> Void)? = nil
+	) -> Response {
+		let response = req.fileio.streamFile(at: file.path, onCompleted: onCompleted ?? { _ in })
 		response.headers.replaceOrAdd(name: .contentDisposition, value: "attachment; filename=\"\(filename)\"")
 		return response
 	}
 
+	private static let _dateFormatter: DateFormatter = {
+		let formatter = DateFormatter()
+		formatter.dateStyle = .medium
+		return formatter
+	}()
+
 	private static func dateString(_ date: Date?) -> String {
 		guard let date else { return "—" }
-		let f = DateFormatter()
-		f.dateStyle = .medium
-		return f.string(from: date)
+		return _dateFormatter.string(from: date)
 	}
 
 	private static func fileSize(_ url: URL) -> Int {
@@ -339,7 +373,7 @@ extension WebManagerServer {
 		return (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
 	}
 
-	private static func dirSize(_ url: URL?) -> Int {
+	static func dirSize(_ url: URL?) -> Int {
 		guard let url, let en = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return 0 }
 		var total = 0
 		for case let f as URL in en where (try? f.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {

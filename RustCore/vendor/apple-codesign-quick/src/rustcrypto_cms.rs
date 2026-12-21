@@ -118,7 +118,19 @@ impl CmsSigner for RustCryptoCmsSigner {
             .code_directories
             .first()
             .ok_or_else(|| cms_error("cannot build CMS without a primary CodeDirectory"))?;
-        let message_digest = HashAlgorithm::Sha256.digest(primary_code_directory.bytes);
+        // Hash each CodeDirectory once and reuse the digests below: the
+        // message digest (when the primary is SHA-256) and both Apple
+        // attributes used to hash the same bytes three times over.
+        let digests: Vec<Vec<u8>> = request
+            .code_directories
+            .iter()
+            .map(|code_directory| code_directory.algorithm.digest(code_directory.bytes))
+            .collect();
+        let message_digest = if primary_code_directory.algorithm == HashAlgorithm::Sha256 {
+            digests[0].clone()
+        } else {
+            HashAlgorithm::Sha256.digest(primary_code_directory.bytes)
+        };
 
         let encapsulated_content_info = EncapsulatedContentInfo {
             econtent_type: const_oid::db::rfc5911::ID_DATA,
@@ -142,10 +154,10 @@ impl CmsSigner for RustCryptoCmsSigner {
         }
 
         signer_info
-            .add_signed_attribute(apple_code_directory_digest_attribute(&request)?)
+            .add_signed_attribute(apple_code_directory_digest_attribute_with(&request, &digests)?)
             .map_err(cms_builder_error)?;
         signer_info
-            .add_signed_attribute(apple_code_directory_hashes_attribute(&request)?)
+            .add_signed_attribute(apple_code_directory_hashes_attribute_with(&request, &digests)?)
             .map_err(cms_builder_error)?;
 
         let mut builder = SignedDataBuilder::new(&encapsulated_content_info);
@@ -273,7 +285,25 @@ fn signer_identifier(certificate: &Certificate) -> SignerIdentifier {
     })
 }
 
+#[cfg(test)]
+fn code_directory_digests(request: &CmsSigningRequest<'_>) -> Vec<Vec<u8>> {
+    request
+        .code_directories
+        .iter()
+        .map(|code_directory| code_directory.algorithm.digest(code_directory.bytes))
+        .collect()
+}
+
+#[cfg(test)]
 fn apple_code_directory_digest_attribute(request: &CmsSigningRequest<'_>) -> Result<Attribute> {
+    let digests = code_directory_digests(request);
+    apple_code_directory_digest_attribute_with(request, &digests)
+}
+
+fn apple_code_directory_digest_attribute_with(
+    request: &CmsSigningRequest<'_>,
+    digests: &[Vec<u8>],
+) -> Result<Attribute> {
     if !request
         .code_directories
         .iter()
@@ -285,9 +315,8 @@ fn apple_code_directory_digest_attribute(request: &CmsSigningRequest<'_>) -> Res
     }
 
     let mut values = Vec::with_capacity(request.code_directories.len());
-    for code_directory in request.code_directories {
-        let digest = code_directory.algorithm.digest(code_directory.bytes);
-        let digest = OctetStringRef::new(&digest).map_err(cms_der_error)?;
+    for (code_directory, digest) in request.code_directories.iter().zip(digests) {
+        let digest = OctetStringRef::new(digest).map_err(cms_der_error)?;
         values.push(
             Any::encode_from(&AppleCodeDirectoryDigest {
                 algorithm: match code_directory.algorithm {
@@ -306,11 +335,19 @@ fn apple_code_directory_digest_attribute(request: &CmsSigningRequest<'_>) -> Res
     })
 }
 
+#[cfg(test)]
 fn apple_code_directory_hashes_attribute(request: &CmsSigningRequest<'_>) -> Result<Attribute> {
+    let digests = code_directory_digests(request);
+    apple_code_directory_hashes_attribute_with(request, &digests)
+}
+
+fn apple_code_directory_hashes_attribute_with(
+    request: &CmsSigningRequest<'_>,
+    digests: &[Vec<u8>],
+) -> Result<Attribute> {
     let mut cdhashes = Vec::with_capacity(request.code_directories.len());
 
-    for code_directory in request.code_directories {
-        let digest = code_directory.algorithm.digest(code_directory.bytes);
+    for digest in digests {
         let cdhash = digest
             .get(..20)
             .ok_or_else(|| cms_error("CodeDirectory digest is shorter than a cdhash"))?;

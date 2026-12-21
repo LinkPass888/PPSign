@@ -378,19 +378,37 @@ impl Sideloader {
     ) -> Result<Vec<(String, Vec<u8>)>, Report> {
         let team = self.get_team().await?;
         let app_ids = self.dev_session.list_app_ids(&team, None).await?.app_ids;
-        let mut out = Vec::new();
+        // Fetch anisette headers once (the generator may resync state), then
+        // request every profile concurrently from cloned sessions.
+        let headers = self
+            .dev_session
+            .get_headers()
+            .await
+            .context("Failed to get anisette headers")?;
+        let mut futures = Vec::new();
         for bundle_id in bundle_ids {
             let Some(app_id) = app_ids.iter().find(|a| &a.identifier == bundle_id) else {
                 warn!("No App ID registered for {bundle_id}; skipping refresh");
                 continue;
             };
-            let profile = self
-                .dev_session
-                .download_team_provisioning_profile(&team, app_id, None)
-                .await?;
-            out.push((bundle_id.clone(), profile.encoded_profile.as_ref().to_vec()));
+            let mut session = self.dev_session.clone();
+            let team = team.clone();
+            let app_id = app_id.clone();
+            let headers = headers.clone();
+            let bundle_id = bundle_id.clone();
+            futures.push(async move {
+                let profile = session
+                    .download_team_provisioning_profile_with_headers(
+                        &team,
+                        &app_id,
+                        None,
+                        headers,
+                    )
+                    .await?;
+                Ok::<_, Report>((bundle_id, profile.encoded_profile.as_ref().to_vec()))
+            });
         }
-        Ok(out)
+        try_join_all(futures).await
     }
 
     /// Get the developer team according to the configured team selection behavior

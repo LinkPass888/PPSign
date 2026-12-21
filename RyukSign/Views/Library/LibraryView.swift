@@ -7,6 +7,7 @@
 
 import SwiftUI
 import CoreData
+import AltSourceKit
 import NimbleViews
 import NimbleExtensions
 
@@ -15,6 +16,7 @@ struct LibraryView: View {
     @StateObject var downloadManager = DownloadManager.shared
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
     @ObservedObject private var _updateChecker = AppUpdateChecker.shared
+    @ObservedObject private var _sources = SourcesViewModel.shared
     @AppStorage("RyukSign.libraryShowsUpdates") private var _showsUpdates = true
     @State private var _updateRoute: UpdateRoute?
     @State private var _isHistoryPresenting = false
@@ -42,6 +44,17 @@ struct LibraryView: View {
     @State private var _isPaired = false
     @State private var _deviceAppsLoaded = false
     @State private var _iconTick = 0
+    @State private var _sourceIconIndex: [String: URL] = [:]
+
+    /// Reused across every expiry capsule render instead of allocating a new
+    /// DateComponentsFormatter for each row.
+    private static let _expiryFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = [.day, .hour, .minute]
+        formatter.maximumUnitCount = 1
+        return formatter
+    }()
 
     @State private var scrollProxy: ScrollViewProxy?
     
@@ -255,7 +268,11 @@ struct LibraryView: View {
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 scrollProxy = proxy
+                _sourceIconIndex = Self._makeSourceIconIndex(_sources.sources)
                 _refreshInstalledStates()
+            }
+            .onReceive(_sources.$sources) { sources in
+                _sourceIconIndex = Self._makeSourceIconIndex(sources)
             }
             .onReceive(NotificationCenter.default.publisher(for: .init("PPSign.sourceIconLoaded"))) { _ in
                 _iconTick += 1
@@ -390,10 +407,12 @@ struct LibraryView: View {
 
     private func _refreshInstalledStates() {
         var states: [String: InstalledAppState] = [:]
+        // One registry snapshot + index per refresh instead of one per app.
+        let bundleIndex = InstalledAppState.bundleIndex()
         for app in _signedApps {
             guard let id = app.identifier, states[id] == nil else { continue }
             // Apple ID signing installs as bundleID.teamID.
-            if let installed = InstalledAppState.installedSourceApp(id) {
+            if let installed = InstalledAppState.installedSourceApp(id, index: bundleIndex) {
                 states[id] = installed.state
             }
         }
@@ -617,13 +636,24 @@ struct LibraryView: View {
         }
     }
 
-    private func _sourceIconURL(for bundleID: String) -> URL? {
-        for (_, repo) in SourcesViewModel.shared.sources {
-            for app in repo.apps where app.id == bundleID || bundleID.hasPrefix((app.id ?? "") + ".") {
-                if let iconURL = app.iconURL { return iconURL }
+    private static func _makeSourceIconIndex(_ sources: [AltSource: ASRepository]) -> [String: URL] {
+        var index: [String: URL] = [:]
+        for (_, repo) in sources {
+            for app in repo.apps {
+                guard let id = app.id, !id.isEmpty, let iconURL = app.iconURL else { continue }
+                index[id] = iconURL
             }
         }
-        return nil
+        return index
+    }
+
+    private func _sourceIconURL(for bundleID: String) -> URL? {
+        var candidate = bundleID
+        while true {
+            if let url = _sourceIconIndex[candidate] { return url }
+            guard let dot = candidate.lastIndex(of: ".") else { return nil }
+            candidate = String(candidate[..<dot])
+        }
     }
 
     private func _expiryInfo(for app: Signed) -> (Date.ExpirationInfo, Date)? {
@@ -666,11 +696,7 @@ struct LibraryView: View {
         // "7 days" instead of truncating to 6.
         Text(expiry.map { date in
             if date <= Date() { return info.formatted }
-            let formatter = DateComponentsFormatter()
-            formatter.unitsStyle = .full
-            formatter.allowedUnits = [.day, .hour, .minute]
-            formatter.maximumUnitCount = 1
-            return formatter.string(from: Date(), to: date) ?? info.formatted
+            return Self._expiryFormatter.string(from: Date(), to: date) ?? info.formatted
         } ?? info.formatted)
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)

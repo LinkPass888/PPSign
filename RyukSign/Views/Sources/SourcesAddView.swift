@@ -33,7 +33,9 @@ struct SourcesAddView: View {
 
 	@State var recommendedSourcesData: [(url: URL, data: ASRepository)] = []
 	let recommendedSources: [URL] = [
-		"https://raw.githubusercontent.com/LinkPass888/PPSign/refs/heads/main/app-repo.json",
+		// Yuki's source (the PPSign app itself isn't published there yet; the
+		// list simply shows whatever apps it currently carries).
+		"https://linkpass888.github.io/Sideload/source.json",
 		"https://raw.githubusercontent.com/claration/Feather/refs/heads/main/app-repo.json",
 		"https://raw.githubusercontent.com/Aidoku/Aidoku/altstore/apps.json",
 		"https://github.com/chachillie/Flycast-iOS/raw/main/flycast-ios.json",

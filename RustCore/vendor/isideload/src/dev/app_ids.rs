@@ -9,7 +9,7 @@ use crate::{
 };
 use plist::{Data, Date, Dictionary, Value};
 use plist_macro::plist;
-use reqwest::header::HeaderValue;
+use reqwest::header::{HeaderMap, HeaderValue};
 use rootcause::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -216,6 +216,36 @@ pub trait AppIdsApi {
 impl AppIdsApi for DeveloperSession {
     fn developer_session(&mut self) -> &mut DeveloperSession {
         self
+    }
+}
+
+impl DeveloperSession {
+    /// As `AppIdsApi::download_team_provisioning_profile`, but using headers
+    /// fetched up front, so a batch of profiles can be requested concurrently
+    /// from cloned sessions.
+    pub async fn download_team_provisioning_profile_with_headers(
+        &mut self,
+        team: &DeveloperTeam,
+        app_id: &AppId,
+        device_type: impl Into<Option<DeveloperDeviceType>> + Send,
+        headers: HeaderMap,
+    ) -> Result<Profile, Report> {
+        let body = plist!(dict {
+            "teamId": &team.team_id,
+            "appIdId": &app_id.app_id_id,
+        });
+
+        let response: Profile = self
+            .send_dev_request_with_headers(
+                &dev_url("downloadTeamProvisioningProfile", device_type),
+                body,
+                "provisioningProfile",
+                headers,
+            )
+            .await
+            .context("Failed to download provisioning profile")?;
+
+        Ok(response)
     }
 }
 

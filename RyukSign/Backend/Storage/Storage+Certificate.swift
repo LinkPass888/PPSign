@@ -9,6 +9,47 @@ import CoreData
 import UIKit.UIImpactFeedbackGenerator
 import Zsign
 
+// MARK: - Decoded provisioning profile cache
+/// Decoding a `.mobileprovision` parses its XML plist; views ask for the same
+/// certificate's profile many times per render. Keyed by certificate UUID and
+/// invalidated when the file's modification date/size changes or the
+/// certificate is added/deleted.
+private enum ProvisionDecodedCache {
+	struct Entry {
+		let modified: Date?
+		let size: Int64?
+		let decoded: Certificate?
+	}
+
+	private static let _lock = NSLock()
+	private static var _entries: [String: Entry] = [:]
+
+	static func decoded(for uuid: String, url: URL) -> Certificate? {
+		let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+		let modified = values?.contentModificationDate
+		let size = values?.fileSize.map { Int64($0) }
+
+		_lock.lock()
+		if let entry = _entries[uuid], entry.modified == modified, entry.size == size {
+			_lock.unlock()
+			return entry.decoded
+		}
+		_lock.unlock()
+
+		let decoded = CertificateReader(url).decoded
+		_lock.lock()
+		_entries[uuid] = Entry(modified: modified, size: size, decoded: decoded)
+		_lock.unlock()
+		return decoded
+	}
+
+	static func invalidate(uuid: String) {
+		_lock.lock()
+		_entries.removeValue(forKey: uuid)
+		_lock.unlock()
+	}
+}
+
 // MARK: - Class extension: certificate
 extension Storage {
 	func addCertificate(
@@ -33,12 +74,16 @@ extension Storage {
 		new.sortIndex = _nextCertificateSortIndex()
 		Storage.shared.revokagedCertificate(for: new)
 		saveContext()
+		ProvisionDecodedCache.invalidate(uuid: uuid)
 		CertificateReminders.reschedule()
 		generator.impactOccurred()
 		completion(nil)
 	}
 	
 	func deleteCertificate(for cert: CertificatePair) {
+		if let uuid = cert.uuid {
+			ProvisionDecodedCache.invalidate(uuid: uuid)
+		}
 		if let url = getUuidDirectory(for: cert) {
 			try? FileManager.default.removeItem(at: url)
 		}
@@ -112,9 +157,8 @@ extension Storage {
 		guard let url = getFile(.provision, from: cert) else {
 			return nil
 		}
-		
-		let read = CertificateReader(url)
-		return read.decoded
+		let key = cert.uuid ?? url.path
+		return ProvisionDecodedCache.decoded(for: key, url: url)
 	}
 	
 	func getUuidDirectory(for cert: CertificatePair) -> URL? {

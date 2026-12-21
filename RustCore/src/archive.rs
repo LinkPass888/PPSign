@@ -2,19 +2,43 @@
 //! deflated across threads; the old Swift Zip backend was single-threaded
 //! minizip.
 
-use std::fs::File;
-use std::io::{Read, Write};
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 type Progress = Option<Arc<dyn Fn(f64) + Send + Sync>>;
 
+/// Fixed buffer for streaming a file through a reader/writer.
+const COPY_BUFFER: usize = 64 * 1024;
+/// Fixed buffer for the archive writer and the deflate temp shards.
+const WRITE_BUFFER: usize = 256 * 1024;
+/// Chunk read from a file while hashing / deflating it.
+const CHUNK: usize = 256 * 1024;
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
 fn threads() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4)
         .min(8)
+}
+
+/// Report progress in whole permille steps so parallel workers don't flood the
+/// callback with every chunk they read.
+fn report(finished: u64, total: u64, last_permille: &AtomicU64, progress: &Progress) {
+    if total == 0 {
+        return;
+    }
+    let finished = finished.min(total);
+    let permille = ((finished as u128 * 1000) / total as u128) as u64;
+    if permille > last_permille.fetch_max(permille, Ordering::Relaxed) {
+        if let Some(cb) = progress {
+            cb(finished as f64 / total as f64);
+        }
+    }
 }
 
 /// Extract `zip_path` into `dest`, entries in parallel. `progress` gets
@@ -48,6 +72,7 @@ pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), S
                 let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
                 for i in start..end {
                     let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+                    let entry_size = entry.size();
                     let Some(rel) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
                         continue;
                     };
@@ -68,9 +93,13 @@ pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), S
                         #[cfg(unix)]
                         std::os::unix::fs::symlink(&target, &out).map_err(|e| e.to_string())?;
                     } else {
-                        let mut buf = Vec::with_capacity(entry.size() as usize);
-                        entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-                        std::fs::write(&out, &buf).map_err(|e| e.to_string())?;
+                        // Fixed-size buffering instead of holding the whole file in memory.
+                        let mut writer = BufWriter::with_capacity(
+                            COPY_BUFFER,
+                            File::create(&out).map_err(|e| e.to_string())?,
+                        );
+                        io::copy(&mut entry, &mut writer).map_err(|e| e.to_string())?;
+                        writer.flush().map_err(|e| e.to_string())?;
                         #[cfg(unix)]
                         if let Some(mode) = entry.unix_mode() {
                             use std::os::unix::fs::PermissionsExt;
@@ -80,7 +109,7 @@ pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), S
                             );
                         }
                     }
-                    let finished = done.fetch_add(entry.size(), Ordering::Relaxed) + entry.size();
+                    let finished = done.fetch_add(entry_size, Ordering::Relaxed) + entry_size;
                     if let (Some(cb), true) = (progress, total > 0) {
                         cb(finished as f64 / total as f64);
                     }
@@ -97,54 +126,165 @@ pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), S
     })
 }
 
+/// One entry to write into the archive: a regular file or a symbolic link.
+enum EntryKind {
+    File,
+    Symlink(PathBuf),
+}
+
+struct Entry {
+    path: PathBuf,
+    rel: String,
+    kind: EntryKind,
+}
+
+/// Where a part's body bytes come from when the archive is assembled.
+enum Body {
+    /// Small in-memory body (a symlink target).
+    Memory(Vec<u8>),
+    /// A file streamed straight from disk (store mode, or a deflate shard).
+    File(PathBuf),
+}
+
+struct Part {
+    rel: String,
+    method: u16,
+    crc: u32,
+    size: u64,
+    compressed_size: u64,
+    external_attr: u32,
+    body: Body,
+}
+
+/// Removes the deflate shard directory on drop, even when zipping fails.
+struct TempDir(PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn temp_dir() -> Result<TempDir, String> {
+    let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("ppsign-zip-{}-{n}", std::process::id()));
+    fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    Ok(TempDir(dir))
+}
+
+fn zip64_error(what: &str) -> String {
+    format!("archive is too large for a standard ZIP file ({what}); ZIP64 is not supported")
+}
+
+fn validate_entry_count(count: usize) -> Result<(), String> {
+    if count > u16::MAX as usize {
+        return Err(format!(
+            "too many entries for a standard ZIP file ({count}; the limit is {})",
+            u16::MAX
+        ));
+    }
+    Ok(())
+}
+
 /// Zip `dir` (kept as the top-level folder, like the old backends) into
-/// `dest`. Files are deflated in parallel into memory, then written out in
-/// order. `store` skips compression.
-pub fn zip_dir(
-    dir: &Path,
-    dest: &Path,
-    store: bool,
-    progress: Progress,
-) -> Result<(), String> {
-    let mut files: Vec<PathBuf> = Vec::new();
-    collect(dir, &mut files)?;
-    let total: u64 = files
+/// `dest`. In `store` mode files are hashed and then streamed straight into
+/// the archive; otherwise each file is deflated in parallel into a bounded
+/// temporary shard and the shards are streamed into place in order.
+pub fn zip_dir(dir: &Path, dest: &Path, store: bool, progress: Progress) -> Result<(), String> {
+    let mut entries = Vec::new();
+    let parent = dir.parent().unwrap_or(Path::new("/")).to_path_buf();
+    collect(dir, &parent, &mut entries)?;
+    let count = entries.len();
+    validate_entry_count(count)?;
+
+    let total: u64 = entries
         .iter()
-        .filter_map(|f| f.metadata().ok().map(|m| m.len()))
+        .map(|entry| match &entry.kind {
+            EntryKind::File => fs::symlink_metadata(&entry.path)
+                .map(|m| m.len())
+                .unwrap_or(0),
+            EntryKind::Symlink(target) => target.as_os_str().len() as u64,
+        })
         .sum();
     let done = Arc::new(AtomicU64::new(0));
-    let parent = dir.parent().unwrap_or(Path::new("/")).to_path_buf();
+    let last_permille = Arc::new(AtomicU64::new(0));
 
-    // Deflate each file in parallel to a raw stream; assemble after.
-    let workers = threads().min(files.len().max(1));
-    let chunk = files.len().div_ceil(workers);
-    let compressed: Vec<(String, Vec<u8>, u32, u64)> = std::thread::scope(|scope| {
+    let shards = if store { None } else { Some(temp_dir()?) };
+
+    let workers = threads().min(count.max(1));
+    let chunk = count.div_ceil(workers);
+    let parts: Vec<Part> = std::thread::scope(|scope| {
         let mut handles = Vec::new();
-        for slice in files.chunks(chunk.max(1)) {
-            let parent = &parent;
+        for (chunk_index, slice) in entries.chunks(chunk.max(1)).enumerate() {
+            let offset = chunk_index * chunk;
             let done = &done;
+            let last_permille = &last_permille;
             let progress = &progress;
-            handles.push(scope.spawn(move || -> Result<Vec<(String, Vec<u8>, u32, u64)>, String> {
-                let mut out = Vec::new();
-                for file in slice {
-                    let rel = file
-                        .strip_prefix(parent)
-                        .map_err(|e| e.to_string())?
-                        .to_string_lossy()
-                        .to_string();
-                    let data = std::fs::read(file).map_err(|e| e.to_string())?;
-                    let crc = crc32(&data);
-                    let size = data.len() as u64;
-                    let body = if store {
-                        data
-                    } else {
-                        deflate(&data)?
-                    };
-                    let finished = done.fetch_add(size, Ordering::Relaxed) + size;
-                    if let (Some(cb), true) = (progress, total > 0) {
-                        cb(finished as f64 / total as f64);
+            let shard_dir = shards.as_ref().map(|d| d.0.as_path());
+            handles.push(scope.spawn(move || -> Result<Vec<Part>, String> {
+                let mut out = Vec::with_capacity(slice.len());
+                for (i, entry) in slice.iter().enumerate() {
+                    let index = offset + i;
+                    match &entry.kind {
+                        EntryKind::Symlink(target) => {
+                            let bytes = target.as_os_str().to_string_lossy().into_owned().into_bytes();
+                            let size = bytes.len() as u64;
+                            let crc = crc32fast::hash(&bytes);
+                            let finished = done.fetch_add(size, Ordering::Relaxed) + size;
+                            report(finished, total, last_permille, progress);
+                            out.push(Part {
+                                rel: entry.rel.clone(),
+                                method: 0,
+                                crc,
+                                size,
+                                compressed_size: size,
+                                // Unix symlink mode in the upper 16 bits.
+                                external_attr: 0o120777u32 << 16,
+                                body: Body::Memory(bytes),
+                            });
+                        }
+                        EntryKind::File => {
+                            if store {
+                                let (crc, size) = hash_file_streaming(
+                                    &entry.path,
+                                    done,
+                                    total,
+                                    last_permille,
+                                    progress,
+                                )?;
+                                out.push(Part {
+                                    rel: entry.rel.clone(),
+                                    method: 0,
+                                    crc,
+                                    size,
+                                    compressed_size: size,
+                                    external_attr: file_external_attr(&entry.path),
+                                    body: Body::File(entry.path.clone()),
+                                });
+                            } else {
+                                let shard = shard_dir
+                                    .ok_or_else(|| "missing deflate shard directory".to_string())?
+                                    .join(format!("{index}.part"));
+                                let (crc, size, compressed_size) = deflate_file_to_shard(
+                                    &entry.path,
+                                    &shard,
+                                    done,
+                                    total,
+                                    last_permille,
+                                    progress,
+                                )?;
+                                out.push(Part {
+                                    rel: entry.rel.clone(),
+                                    method: 8,
+                                    crc,
+                                    size,
+                                    compressed_size,
+                                    external_attr: file_external_attr(&entry.path),
+                                    body: Body::File(shard),
+                                });
+                            }
+                        }
                     }
-                    out.push((rel, body, crc, size));
                 }
                 Ok(out)
             }));
@@ -160,94 +300,315 @@ pub fn zip_dir(
         Ok::<_, String>(all)
     })?;
 
-    // Assemble the archive by hand: bodies are already deflated in
-    // parallel above, so only headers are written here.
-    let mut out = std::io::BufWriter::new(
+    // Assemble the archive by hand: bodies are already hashed / deflated above,
+    // so only headers and streamed bodies are written here.
+    let mut out = BufWriter::with_capacity(
+        WRITE_BUFFER,
         File::create(dest).map_err(|e| format!("create {}: {e}", dest.display()))?,
     );
-    let method: u16 = if store { 0 } else { 8 };
     let mut central: Vec<u8> = Vec::new();
     let mut offset: u64 = 0;
-    for (rel, body, crc, size) in &compressed {
-        let name = rel.as_bytes();
+    for part in &parts {
+        let name = part.rel.as_bytes();
+        if name.len() > u16::MAX as usize {
+            return Err(format!("file name too long for ZIP: {}", part.rel));
+        }
+        let compressed_size = u32::try_from(part.compressed_size)
+            .map_err(|_| zip64_error(&format!("{} is larger than 4 GB", part.rel)))?;
+        let size =
+            u32::try_from(part.size).map_err(|_| zip64_error(&format!("{} is larger than 4 GB", part.rel)))?;
+        let local_offset = u32::try_from(offset).map_err(|_| zip64_error("archive offset"))?;
+
         let mut header = Vec::with_capacity(30 + name.len());
         header.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
         header.extend_from_slice(&20u16.to_le_bytes());
         header.extend_from_slice(&0x0800u16.to_le_bytes());
-        header.extend_from_slice(&method.to_le_bytes());
+        header.extend_from_slice(&part.method.to_le_bytes());
         header.extend_from_slice(&0u16.to_le_bytes());
         header.extend_from_slice(&0x21u16.to_le_bytes());
-        header.extend_from_slice(&crc.to_le_bytes());
-        header.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        header.extend_from_slice(&(*size as u32).to_le_bytes());
+        header.extend_from_slice(&part.crc.to_le_bytes());
+        header.extend_from_slice(&compressed_size.to_le_bytes());
+        header.extend_from_slice(&size.to_le_bytes());
         header.extend_from_slice(&(name.len() as u16).to_le_bytes());
         header.extend_from_slice(&0u16.to_le_bytes());
         header.extend_from_slice(name);
         out.write_all(&header).map_err(|e| e.to_string())?;
-        out.write_all(body).map_err(|e| e.to_string())?;
+
+        match &part.body {
+            Body::Memory(bytes) => out.write_all(bytes).map_err(|e| e.to_string())?,
+            Body::File(path) => {
+                let mut source = BufReader::with_capacity(
+                    COPY_BUFFER,
+                    File::open(path).map_err(|e| format!("reopen {}: {e}", path.display()))?,
+                );
+                io::copy(&mut source, &mut out).map_err(|e| e.to_string())?;
+            }
+        }
 
         central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
-        central.extend_from_slice(&20u16.to_le_bytes());
+        // Version made by: Unix (3) in the upper byte so external_attr's mode
+        // (including the symlink bit) is honoured.
+        central.extend_from_slice(&0x0314u16.to_le_bytes());
         central.extend_from_slice(&20u16.to_le_bytes());
         central.extend_from_slice(&0x0800u16.to_le_bytes());
-        central.extend_from_slice(&method.to_le_bytes());
+        central.extend_from_slice(&part.method.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&0x21u16.to_le_bytes());
-        central.extend_from_slice(&crc.to_le_bytes());
-        central.extend_from_slice(&(body.len() as u32).to_le_bytes());
-        central.extend_from_slice(&(*size as u32).to_le_bytes());
+        central.extend_from_slice(&part.crc.to_le_bytes());
+        central.extend_from_slice(&compressed_size.to_le_bytes());
+        central.extend_from_slice(&size.to_le_bytes());
         central.extend_from_slice(&(name.len() as u16).to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
         central.extend_from_slice(&0u16.to_le_bytes());
-        central.extend_from_slice(&0u32.to_le_bytes());
-        central.extend_from_slice(&(offset as u32).to_le_bytes());
+        central.extend_from_slice(&part.external_attr.to_le_bytes());
+        central.extend_from_slice(&local_offset.to_le_bytes());
         central.extend_from_slice(name);
-        offset += (header.len() + body.len()) as u64;
+
+        offset = offset
+            .checked_add(header.len() as u64 + part.compressed_size)
+            .ok_or_else(|| zip64_error("archive offset"))?;
     }
+
+    let central_size = u32::try_from(central.len()).map_err(|_| zip64_error("central directory"))?;
+    let central_offset = u32::try_from(offset).map_err(|_| zip64_error("central directory offset"))?;
     out.write_all(&central).map_err(|e| e.to_string())?;
+    let count16 = u16::try_from(parts.len()).map_err(|_| zip64_error("entry count"))?;
     let mut end = Vec::with_capacity(22);
     end.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
     end.extend_from_slice(&0u16.to_le_bytes());
     end.extend_from_slice(&0u16.to_le_bytes());
-    end.extend_from_slice(&(compressed.len() as u16).to_le_bytes());
-    end.extend_from_slice(&(compressed.len() as u16).to_le_bytes());
-    end.extend_from_slice(&(central.len() as u32).to_le_bytes());
-    end.extend_from_slice(&(offset as u32).to_le_bytes());
+    end.extend_from_slice(&count16.to_le_bytes());
+    end.extend_from_slice(&count16.to_le_bytes());
+    end.extend_from_slice(&central_size.to_le_bytes());
+    end.extend_from_slice(&central_offset.to_le_bytes());
     end.extend_from_slice(&0u16.to_le_bytes());
     out.write_all(&end).map_err(|e| e.to_string())?;
     out.flush().map_err(|e| e.to_string())?;
     Ok(())
 }
 
-fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
-    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path();
-        if path.is_dir() && !path.is_symlink() {
-            collect(&path, out)?;
-        } else if path.is_file() {
-            out.push(path);
+fn collect(dir: &Path, base: &Path, out: &mut Vec<Entry>) -> Result<(), String> {
+    let mut children = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| format!("read {}: {e}", dir.display()))? {
+        children.push(entry.map_err(|e| e.to_string())?.path());
+    }
+    children.sort();
+    for path in children {
+        let meta = fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        let file_type = meta.file_type();
+        if file_type.is_dir() {
+            collect(&path, base, out)?;
+        } else if file_type.is_symlink() {
+            let target = fs::read_link(&path).map_err(|e| e.to_string())?;
+            let rel = relative_path(base, &path)?;
+            out.push(Entry {
+                path,
+                rel,
+                kind: EntryKind::Symlink(target),
+            });
+        } else if file_type.is_file() {
+            let rel = relative_path(base, &path)?;
+            out.push(Entry {
+                path,
+                rel,
+                kind: EntryKind::File,
+            });
         }
     }
     Ok(())
 }
 
-fn deflate(data: &[u8]) -> Result<Vec<u8>, String> {
-    use flate2::write::DeflateEncoder;
-    let mut encoder = DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
-    encoder.write_all(data).map_err(|e| e.to_string())?;
-    encoder.finish().map_err(|e| e.to_string())
+fn relative_path(base: &Path, path: &Path) -> Result<String, String> {
+    Ok(path
+        .strip_prefix(base)
+        .map_err(|e| e.to_string())?
+        .to_string_lossy()
+        .to_string())
 }
 
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &byte in data {
-        crc ^= byte as u32;
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xEDB8_8320 & (0u32.wrapping_sub(crc & 1)));
+fn file_external_attr(path: &Path) -> u32 {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = fs::symlink_metadata(path) {
+            let mode = 0o100000 | (meta.permissions().mode() & 0o7777);
+            return mode << 16;
         }
     }
-    !crc
+    let _ = path;
+    0o100644u32 << 16
+}
+
+/// Reads `path` once in fixed chunks, hashing it and reporting progress.
+fn hash_file_streaming(
+    path: &Path,
+    done: &AtomicU64,
+    total: u64,
+    last_permille: &AtomicU64,
+    progress: &Progress,
+) -> Result<(u32, u64), String> {
+    let mut reader = BufReader::with_capacity(COPY_BUFFER, File::open(path).map_err(|e| e.to_string())?);
+    let mut hasher = crc32fast::Hasher::new();
+    let mut buf = vec![0u8; CHUNK];
+    let mut size = 0u64;
+    loop {
+        let read = reader.read(&mut buf).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+        size += read as u64;
+        let finished = done.fetch_add(read as u64, Ordering::Relaxed) + read as u64;
+        report(finished, total, last_permille, progress);
+    }
+    Ok((hasher.finalize(), size))
+}
+
+/// Deflates `path` into `shard` in bounded chunks, returning (crc, size, compressed size).
+fn deflate_file_to_shard(
+    path: &Path,
+    shard: &Path,
+    done: &AtomicU64,
+    total: u64,
+    last_permille: &AtomicU64,
+    progress: &Progress,
+) -> Result<(u32, u64, u64), String> {
+    use flate2::write::DeflateEncoder;
+
+    let mut reader = BufReader::with_capacity(COPY_BUFFER, File::open(path).map_err(|e| e.to_string())?);
+    let shard_file = File::create(shard).map_err(|e| e.to_string())?;
+    let writer = BufWriter::with_capacity(WRITE_BUFFER, shard_file);
+    let mut encoder = DeflateEncoder::new(writer, flate2::Compression::fast());
+    let mut hasher = crc32fast::Hasher::new();
+    let mut buf = vec![0u8; CHUNK];
+    let mut size = 0u64;
+    loop {
+        let read = reader.read(&mut buf).map_err(|e| e.to_string())?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+        encoder.write_all(&buf[..read]).map_err(|e| e.to_string())?;
+        size += read as u64;
+        let finished = done.fetch_add(read as u64, Ordering::Relaxed) + read as u64;
+        report(finished, total, last_permille, progress);
+    }
+    let mut writer = encoder.finish().map_err(|e| e.to_string())?;
+    writer.flush().map_err(|e| e.to_string())?;
+    drop(writer);
+    let compressed_size = fs::metadata(shard).map_err(|e| e.to_string())?.len();
+    Ok((hasher.finalize(), size, compressed_size))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TestDir(PathBuf);
+
+    impl TestDir {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!(
+                "ppsign-archive-{name}-{}-{}",
+                std::process::id(),
+                TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn sample_tree(root: &Path) -> PathBuf {
+        let payload = root.join("Payload");
+        let app = payload.join("Demo.app");
+        fs::create_dir_all(app.join("Frameworks")).unwrap();
+        fs::write(app.join("Info.plist"), b"<plist/>").unwrap();
+        fs::write(app.join("Big.bin"), vec![7u8; 700_000]).unwrap();
+        fs::write(app.join("Frameworks/Empty"), b"").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("Info.plist", app.join("Link.plist")).unwrap();
+        payload
+    }
+
+    fn check_roundtrip(store: bool) {
+        let dir = TestDir::new(if store { "store" } else { "deflate" });
+        let payload = sample_tree(&dir.0);
+        let zip = dir.0.join("out.zip");
+        let progress = Arc::new(AtomicU64::new(0));
+        let seen = progress.clone();
+        let report: Progress = Some(Arc::new(move |fraction| {
+            seen.fetch_max((fraction * 1000.0) as u64, Ordering::Relaxed);
+        }));
+        zip_dir(&payload, &zip, store, report).unwrap();
+        assert_eq!(progress.load(Ordering::Relaxed), 1000);
+
+        // The archive is valid for the zip crate too.
+        let file = File::open(&zip).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let names: Vec<String> = (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().to_string())
+            .collect();
+        assert!(names.contains(&"Payload/Demo.app/Info.plist".to_string()));
+        assert!(names.contains(&"Payload/Demo.app/Frameworks/Empty".to_string()));
+        assert!(names.contains(&"Payload/Demo.app/Link.plist".to_string()), "{names:?}");
+
+        let out = dir.0.join("extracted");
+        let extract_progress = Arc::new(AtomicU64::new(0));
+        let seen = extract_progress.clone();
+        extract(
+            &zip,
+            &out,
+            Some(Arc::new(move |fraction| {
+                seen.fetch_max((fraction * 1000.0) as u64, Ordering::Relaxed);
+            })),
+        )
+        .unwrap();
+        assert_eq!(extract_progress.load(Ordering::Relaxed), 1000);
+        let app = out.join("Payload/Demo.app");
+        assert_eq!(fs::read(app.join("Info.plist")).unwrap(), b"<plist/>");
+        assert_eq!(fs::read(app.join("Big.bin")).unwrap().len(), 700_000);
+        assert_eq!(fs::read(app.join("Frameworks/Empty")).unwrap().len(), 0);
+        #[cfg(unix)]
+        {
+            let meta = fs::symlink_metadata(app.join("Link.plist")).unwrap();
+            assert!(meta.file_type().is_symlink());
+            assert_eq!(
+                fs::read_link(app.join("Link.plist")).unwrap(),
+                PathBuf::from("Info.plist")
+            );
+        }
+    }
+
+    #[test]
+    fn roundtrips_store_and_deflate_with_symlinks() {
+        check_roundtrip(true);
+        check_roundtrip(false);
+    }
+
+    #[test]
+    fn refuses_more_entries_than_a_standard_zip_holds() {
+        assert!(validate_entry_count(u16::MAX as usize).is_ok());
+        assert!(validate_entry_count(u16::MAX as usize + 1).is_err());
+    }
+
+    #[test]
+    fn empty_store_archive_is_valid() {
+        let dir = TestDir::new("empty");
+        let payload = dir.0.join("Payload");
+        fs::create_dir_all(&payload).unwrap();
+        let zip = dir.0.join("empty.zip");
+        zip_dir(&payload, &zip, true, None).unwrap();
+        let file = File::open(&zip).unwrap();
+        let archive = zip::ZipArchive::new(file).unwrap();
+        assert_eq!(archive.len(), 0);
+    }
 }

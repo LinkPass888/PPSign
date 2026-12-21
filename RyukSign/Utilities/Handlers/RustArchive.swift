@@ -49,4 +49,16 @@ enum RustArchive {
 			throw ArchiveError(message: message)
 		}
 	}
+
+	/// Unpacks the `data.tar.*` (gzip, xz, lzma, bzip2 or zstd) of a `.deb` into
+	/// `dir` with the Rust streaming extractor (`si_extract_deb`).
+	static func extractDeb(_ deb: URL, to dir: URL) throws {
+		var error: UnsafeMutablePointer<CChar>?
+		let rc = si_extract_deb(deb.path, dir.path, &error)
+		if rc != 0 {
+			let message = error.map { String(cString: $0) } ?? "rc=\(rc)"
+			if let error { si_string_free(error) }
+			throw ArchiveError(message: message)
+		}
+	}
 }

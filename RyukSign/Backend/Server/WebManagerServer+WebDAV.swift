@@ -241,11 +241,15 @@ extension WebManagerServer {
 			.replacingOccurrences(of: ">", with: "&gt;")
 	}
 
-	static func httpDate(_ date: Date) -> String {
+	private static let _httpDateFormatter: DateFormatter = {
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.timeZone = TimeZone(identifier: "GMT")
 		formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
-		return formatter.string(from: date)
+		return formatter
+	}()
+
+	static func httpDate(_ date: Date) -> String {
+		_httpDateFormatter.string(from: date)
 	}
 }

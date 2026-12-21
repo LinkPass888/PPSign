@@ -41,13 +41,49 @@ struct InstalledAppState: Equatable, CustomStringConvertible {
 }
 
 extension InstalledAppState {
+	/// A bundle ID lookup table built from one `allBundleIDs()` snapshot, so a
+	/// refresh over many source apps doesn't re-query the device registry for
+	/// every row.
+	struct InstalledBundleIndex {
+		private let _matches: [String: [String]]
+
+		init(bundleIDs: [String]) {
+			var matches: [String: [String]] = [:]
+			for id in bundleIDs {
+				matches[id, default: []].append(id)
+				var cursor = id
+				while let dot = cursor.lastIndex(of: ".") {
+					cursor = String(cursor[..<dot])
+					matches[cursor, default: []].append(id)
+				}
+			}
+			self._matches = matches.mapValues { Array(Set($0)).sorted { $0.count < $1.count } }
+		}
+
+		func candidates(for sourceID: String) -> [String] {
+			_matches[sourceID] ?? []
+		}
+	}
+
+	private static let _bundleIDsLock = NSLock()
+	private static var _bundleIDsCache: (ids: [String], date: Date)?
+	private static let _bundleIDsTTL: TimeInterval = 5
+
+	/// One `allBundleIDs()` snapshot for callers refreshing a list of apps.
+	static func bundleIndex() -> InstalledBundleIndex {
+		InstalledBundleIndex(bundleIDs: allBundleIDs())
+	}
+
 	/// The installed copy of a source app, by bundle ID as signed here:
 	/// the source ID itself (certificate signing) or with the team suffix
 	/// (Apple ID signing). Device registry only, no local-record guessing.
-	static func installedSourceApp(_ sourceID: String) -> (bundleID: String, state: InstalledAppState)? {
+	static func installedSourceApp(
+		_ sourceID: String,
+		index: InstalledBundleIndex? = nil
+	) -> (bundleID: String, state: InstalledAppState)? {
 		// Exact ID (certificate signing) or any team suffix (Apple ID
 		// signing, whoever's team it was).
-		var candidates = allBundleIDs().filter { $0 == sourceID || $0.hasPrefix(sourceID + ".") }
+		var candidates = (index ?? bundleIndex()).candidates(for: sourceID)
 		if candidates.isEmpty {
 			// allApplications needs an entitlement we don't have; probe
 			// the exact ID and saved teams' suffixes directly.
@@ -61,8 +97,24 @@ extension InstalledAppState {
 		return nil
 	}
 
-	/// Every installed bundle ID, from the system registry.
+	/// Every installed bundle ID, from the system registry. Cached for a few
+	/// seconds so a refresh loop calls into the registry only once.
 	static func allBundleIDs() -> [String] {
+		_bundleIDsLock.lock()
+		if let cached = _bundleIDsCache, Date().timeIntervalSince(cached.date) < _bundleIDsTTL {
+			_bundleIDsLock.unlock()
+			return cached.ids
+		}
+		_bundleIDsLock.unlock()
+
+		let ids = _queryBundleIDs()
+		_bundleIDsLock.lock()
+		_bundleIDsCache = (ids, Date())
+		_bundleIDsLock.unlock()
+		return ids
+	}
+
+	private static func _queryBundleIDs() -> [String] {
 		guard let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==")!, encoding: .utf8),
 		      let workspaceClass = NSClassFromString(className) as? NSObject.Type,
 		      let workspace = workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject,

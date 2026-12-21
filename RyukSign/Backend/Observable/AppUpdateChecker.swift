@@ -158,7 +158,7 @@ final class AppUpdateChecker: ObservableObject {
 		// Match installed bundle IDs against source IDs directly, with
 		// any team suffix stripped — the signing team may not be one of
 		// the saved accounts (SideStore, a certificate, another ID).
-		let installedIDs = InstalledAppState.allBundleIDs()
+		let installedIndex = InstalledAppState.bundleIndex()
 		// The sideloaded enumeration (cached by Library) is device truth
 		// too, and covers certificate-signed apps the registry probe
 		// may miss.
@@ -169,7 +169,7 @@ final class AppUpdateChecker: ObservableObject {
 			for app in source.repository.apps {
 				guard let id = app.id, seen.insert(id).inserted else { continue }
 				let device = deviceApps.first { $0.bundleID == id || $0.bundleID.hasPrefix(id + ".") }
-				let installed = InstalledAppState.installedSourceApp(id)
+				let installed = InstalledAppState.installedSourceApp(id, index: installedIndex)
 				guard let version = device?.version ?? installed?.state.version else { continue }
 				let bundleID = device?.bundleID ?? installed?.bundleID ?? id
 				library.append(LibraryEntry(

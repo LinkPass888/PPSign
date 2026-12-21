@@ -172,6 +172,40 @@ class DownloadManager: NSObject, ObservableObject {
 		startProgressTimer()
 	}
 
+	// MARK: - Background chunk keep-alive
+	// One background assertion reused for the whole stream of write callbacks,
+	// instead of beginning and ending a fresh one for every chunk.
+	private let _chunkBackgroundTaskLock = NSLock()
+	private var _chunkBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+	private var _chunkBackgroundTaskEnd: DispatchWorkItem?
+
+	func keepChunkBackgroundTaskAlive() {
+		_chunkBackgroundTaskLock.lock()
+		if _chunkBackgroundTaskID == .invalid {
+			_chunkBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "DownloadChunk") { [weak self] in
+				self?.endChunkBackgroundTask()
+			}
+		}
+		_chunkBackgroundTaskEnd?.cancel()
+		let work = DispatchWorkItem { [weak self] in self?.endChunkBackgroundTask() }
+		_chunkBackgroundTaskEnd = work
+		_chunkBackgroundTaskLock.unlock()
+		// End it a second after the last chunk so bursts reuse one assertion.
+		DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1, execute: work)
+	}
+
+	func endChunkBackgroundTask() {
+		_chunkBackgroundTaskLock.lock()
+		let id = _chunkBackgroundTaskID
+		_chunkBackgroundTaskID = .invalid
+		_chunkBackgroundTaskEnd?.cancel()
+		_chunkBackgroundTaskEnd = nil
+		_chunkBackgroundTaskLock.unlock()
+		if id != .invalid {
+			UIApplication.shared.endBackgroundTask(id)
+		}
+	}
+
 	private func releaseKeepAliveIfIdle() {
 		guard !hasUnfinishedWork else { return }
 		backgroundTaskManager?.stop()
@@ -499,10 +533,14 @@ class DownloadManager: NSObject, ObservableObject {
 
 	// MARK: - Helper Methods
 	
-	private func formatBytes(_ bytes: Int64) -> String {
+	private static let _byteCountFormatter: ByteCountFormatter = {
 		let formatter = ByteCountFormatter()
 		formatter.countStyle = .binary
-		return formatter.string(fromByteCount: bytes)
+		return formatter
+	}()
+
+	private func formatBytes(_ bytes: Int64) -> String {
+		Self._byteCountFormatter.string(fromByteCount: bytes)
 	}
 	
 	// MARK: - Public Methods

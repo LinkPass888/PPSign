@@ -26,6 +26,12 @@ class ServerInstaller: Identifiable, ObservableObject {
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	private var _server: Application?
 
+	// Cached install assets: the manifest, page HTML and icons are served on
+	// every request but only change when the install does.
+	var _cachedManifestData: Data?
+	var _cachedHTML: (link: String?, html: String)?
+	var _iconCache: [Int: Data] = [:]
+
 	private var backgroundTaskManager: BackgroundTaskManager?
 
 	init(app: AppInfoPresentable, viewModel: InstallerStatusViewModel) throws {

@@ -102,6 +102,20 @@ impl DeveloperSession {
         url: &str,
         body: impl Into<Option<Dictionary>>,
     ) -> Result<(Dictionary, Option<SideloadError>), Report> {
+        let headers = self
+            .get_headers()
+            .await
+            .context("Failed to get anisette headers")?;
+        self.send_dev_request_internal_with_headers(url, body, headers)
+            .await
+    }
+
+    async fn send_dev_request_internal_with_headers(
+        &mut self,
+        url: &str,
+        body: impl Into<Option<Dictionary>>,
+        headers: HeaderMap,
+    ) -> Result<(Dictionary, Option<SideloadError>), Report> {
         let body = body.into().unwrap_or_else(Dictionary::new);
 
         let base = plist!(dict {
@@ -117,11 +131,7 @@ impl DeveloperSession {
             .client
             .post(url)?
             .body(plist_to_xml_string(&body))
-            .headers(
-                self.get_headers()
-                    .await
-                    .context("Failed to get anisette headers")?,
-            )
+            .headers(headers)
             .send()
             .await?
             .error_for_status()
@@ -170,6 +180,31 @@ impl DeveloperSession {
         response_key: &str,
     ) -> Result<T, Report> {
         let (dict, server_error) = self.send_dev_request_internal(url, body).await?;
+
+        let result: Result<T, _> = dict.get_struct(response_key);
+
+        if result.is_err()
+            && let Some(err) = server_error
+        {
+            bail!(err);
+        }
+
+        Ok(result.context("Failed to extract developer request result")?)
+    }
+
+    /// As [`Self::send_dev_request`], but with the anisette headers already
+    /// fetched. Lets a caller clone the session and run several requests
+    /// concurrently without each request regenerating anisette headers.
+    pub async fn send_dev_request_with_headers<T: DeserializeOwned>(
+        &mut self,
+        url: &str,
+        body: impl Into<Option<Dictionary>>,
+        response_key: &str,
+        headers: HeaderMap,
+    ) -> Result<T, Report> {
+        let (dict, server_error) = self
+            .send_dev_request_internal_with_headers(url, body, headers)
+            .await?;
 
         let result: Result<T, _> = dict.get_struct(response_key);
 

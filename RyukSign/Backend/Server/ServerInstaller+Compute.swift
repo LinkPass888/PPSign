@@ -73,28 +73,40 @@ extension ServerInstaller {
 	}
 	
 	var displayImageSmallData: Data {
-		_createIcon(57)
+		_iconData(57)
 	}
 	
 	var displayImageLargeData: Data {
-		_createIcon(512)
+		_iconData(512)
 	}
 	
-	private func _createIcon(_ r: CGFloat) -> Data {
+	private func _iconData(_ r: CGFloat) -> Data {
+		let key = Int(r)
+		if let cached = _iconCache[key] {
+			return cached
+		}
 		let renderer = UIGraphicsImageRenderer(size: .init(width: r, height: r))
 		let image = renderer.image { ctx in
 			UIColor.tintColor.setFill()
 			ctx.fill(.init(x: 0, y: 0, width: r, height: r))
 		}
-		return image.pngData()!
+		let data = image.pngData()!
+		_iconCache[key] = data
+		return data
 	}
 
 	var html: String {
-		"""
+		let link = iTunesLinkExternal
+		if let cached = _cachedHTML, cached.link == link {
+			return cached.html
+		}
+		let value = """
 		<html style="background-color: black;">
-		<script type="text/javascript">window.location="\(iTunesLinkExternal ?? "")"</script>
+		<script type="text/javascript">window.location="\(link ?? "")"</script>
 		</html>
 		"""
+		_cachedHTML = (link: link, html: value)
+		return value
 	}
 
 	var installManifest: [String: Any] {[
@@ -123,10 +135,15 @@ extension ServerInstaller {
 	]}
 
 	var installManifestData: Data {
-		(try? PropertyListSerialization.data(
+		if let cached = _cachedManifestData {
+			return cached
+		}
+		let data = (try? PropertyListSerialization.data(
 			fromPropertyList: installManifest,
 			format: .xml,
 			options: .zero
 		)) ?? .init()
+		_cachedManifestData = data
+		return data
 	}
 }

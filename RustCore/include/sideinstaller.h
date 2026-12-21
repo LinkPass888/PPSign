@@ -333,17 +333,20 @@ int32_t si_identity_inspect(const uint8_t *p12,
 // with the same profile. Under a wildcard App ID the app keeps its bundle ID;
 // under an explicit one it takes the profile's. `udid` is the device the app
 // is for and must be in the profile (any is, for an enterprise one); NULL/empty
-// skips the check. `entitlements_path` is a plist of entitlements to sign with
-// on top of the profile's, as for si_sign_ipa, or NULL/empty. On success
-// *out_signed_path is the signed .app. Returns 0; 3 when the archive won't
-// open with `password`; 4 when the pair can't sign; 5 when the profile doesn't
-// list `udid`; 1 otherwise (*out_error set). Free strings with si_string_free.
+// skips the check. `entitlements_path` is the app's final entitlements plist to
+// sign with (as zsign signed with it; the profile's own is used when
+// NULL/empty). `remove_provision` nonzero leaves embedded.mobileprovision out
+// of the signed bundles (zsign's removeProvision). On success *out_signed_path
+// is the signed .app. Returns 0; 3 when the archive won't open with `password`;
+// 4 when the pair can't sign; 5 when the profile doesn't list `udid`; 1 otherwise
+// (*out_error set). Free strings with si_string_free.
 int32_t si_sign_ipa_with_identity(const char *ipa_path,
                                   const char *p12_path,
                                   const char *password,
                                   const char *profile_path,
                                   const char *udid,
                                   const char *entitlements_path,
+                                  int32_t remove_provision,
                                   char **out_signed_path,
                                   char **out_error);
 

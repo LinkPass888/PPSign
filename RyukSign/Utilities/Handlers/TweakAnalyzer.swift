@@ -232,25 +232,26 @@ enum TweakAnalyzer {
 			try _fm.createDirectory(at: workDir, withIntermediateDirectories: true)
 			let arFiles = try await AR(with: url).extract()
 
-			for arFile in arFiles {
+			for arFile in arFiles where arFile.name.hasPrefix("control.tar") {
 				let out = workDir.appendingPathComponent(arFile.name)
 				try? arFile.content.write(to: out)
+				if let control = _readControl(fromTar: out) {
+					depends = _parseList(control["depends"])
+					packageDesc = control["description"] ?? control["name"] ?? ""
+				}
+			}
 
-				if arFile.name.hasPrefix("control.tar") {
-					if let control = _readControl(fromTar: out) {
-						depends = _parseList(control["depends"])
-						packageDesc = control["description"] ?? control["name"] ?? ""
-					}
-				} else if arFile.name.hasPrefix("data.tar") {
-					var file = out
-					try? extractFile(at: &file) // decompress
-					try? extractFile(at: &file) // untar → directory
-					let found = _scanDebData(file)
-					installPaths = found.paths
-					dylibCount = found.dylibs
-					frameworkCount = found.frameworks
-					bundleCount = found.bundles
-					needsSubstrate = found.substrate
+			// The data tree is unpacked by the Rust streaming extractor, which
+			// also reads data.tar.zst (SWCompression couldn't).
+			if arFiles.contains(where: { $0.name.hasPrefix("data.tar") }) {
+				let roots = try await DebArchive.extractData(from: url, into: workDir.appendingPathComponent("data"))
+				for root in roots {
+					let found = _scanDebData(root)
+					installPaths.append(contentsOf: found.paths)
+					dylibCount += found.dylibs
+					frameworkCount += found.frameworks
+					bundleCount += found.bundles
+					needsSubstrate = needsSubstrate || found.substrate
 				}
 			}
 		} catch {

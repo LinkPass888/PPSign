@@ -54,6 +54,12 @@ enum SourceCache {
 		return (data, date)
 	}
 
+	/// The cached file's modification date only — cheap enough to check before
+	/// deciding whether to read and decode the (potentially large) JSON body.
+	static func modificationDate(for url: URL) -> Date? {
+		try? _file(for: url).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+	}
+
 	static func isStale(_ date: Date) -> Bool {
 		switch refresh {
 		case .always: true

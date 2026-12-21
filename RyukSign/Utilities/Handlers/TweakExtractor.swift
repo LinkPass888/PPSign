@@ -8,7 +8,6 @@
 //
 
 import Foundation
-import Zip
 import OSLog
 
 /// A single injectable artifact discovered inside an app or archive.
@@ -117,16 +116,9 @@ enum TweakExtractor {
 	// MARK: - Internal
 
 	private static func _unzip(_ archive: URL, to destination: URL, progress: ((Double) -> Void)? = nil) async throws {
-		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-			DispatchQueue.global(qos: .utility).async {
-				do {
-					try Zip.unzipFile(archive, destination: destination, overwrite: true, password: nil, progress: progress)
-					continuation.resume()
-				} catch {
-					continuation.resume(throwing: error)
-				}
-			}
-		}
+		try await Task.detached(priority: .utility) {
+			try RustArchive.extract(archive, to: destination, progress: progress)
+		}.value
 	}
 
 	private static func _firstApp(in directory: URL) -> URL? {

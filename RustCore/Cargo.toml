@@ -142,6 +142,8 @@ tar = { version = "0.4", default-features = false }
 # tree via isideload.
 zip = { version = "4", default-features = false, features = ["deflate"] }
 flate2 = "1"
+# Fast CRC-32 for archive creation; already in the tree via zip/flate2.
+crc32fast = "1.5"
 lzma-rs = "0.3"
 ruzstd = "0.9"
 bzip2 = "0.6"  # its default backend, libbz2-rs-sys, is pure Rust too

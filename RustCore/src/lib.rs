@@ -372,8 +372,11 @@ pub unsafe extern "C" fn si_identity_inspect(
 /// Sign the IPA (or unpacked `.app`) at `ipa_path` with an imported
 /// certificate archive and provisioning profile, asking Apple nothing,
 /// returning the signed `.app`'s path. `udid` must be in the profile; empty
-/// skips that check. Returns 0; 3 for a wrong password; 4 when the pair can't
-/// sign; 5 when the profile doesn't list `udid`; 1 otherwise. Blocks.
+/// skips that check. `entitlements_path` is the app's final entitlements plist
+/// (empty for the profile's own); `remove_provision` nonzero omits
+/// `embedded.mobileprovision` from every signed bundle. Returns 0; 3 for a
+/// wrong password; 4 when the pair can't sign; 5 when the profile doesn't list
+/// `udid`; 1 otherwise. Blocks.
 ///
 /// # Safety
 /// See `identity::sign_ipa`.
@@ -386,6 +389,7 @@ pub unsafe extern "C" fn si_sign_ipa_with_identity(
     profile_path: *const c_char,
     udid: *const c_char,
     entitlements_path: *const c_char,
+    remove_provision: i32,
     out_signed_path: *mut *mut c_char,
     out_error: *mut *mut c_char,
 ) -> i32 {
@@ -396,6 +400,7 @@ pub unsafe extern "C" fn si_sign_ipa_with_identity(
         profile_path,
         udid,
         entitlements_path,
+        remove_provision != 0,
         out_signed_path,
         out_error,
     )

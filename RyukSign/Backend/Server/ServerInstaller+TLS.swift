@@ -114,7 +114,8 @@ extension ServerInstaller {
 }
 
 extension ServerInstaller {
-	// Newest expiry wins so a bundled cert can replace a stale download.
+	// Newest expiry wins so a bundled cert can replace a stale download. Each
+	// candidate's PEM is parsed once instead of on every comparison.
 	static func certificatePair() -> (crt: URL, pem: URL)? {
 		let documents = (
 			crt: URL.documentsDirectory.appendingPathComponent("server.crt"),
@@ -124,10 +125,18 @@ extension ServerInstaller {
 			Bundle.main.url(forResource: "server", withExtension: "pem").map { (crt: crt, pem: $0) }
 		}
 
-		return [documents, bundled]
+		let existing = [documents, bundled]
 			.compactMap { $0 }
 			.filter { FileManager.default.fileExists(atPath: $0.crt.path) && FileManager.default.fileExists(atPath: $0.pem.path) }
-			.max { certificateExpiry($0.crt) < certificateExpiry($1.crt) }
+
+		var best: (pair: (crt: URL, pem: URL), expiry: Date)?
+		for pair in existing {
+			let expiry = certificateExpiry(pair.crt)
+			if best == nil || expiry > best!.expiry {
+				best = (pair: pair, expiry: expiry)
+			}
+		}
+		return best?.pair
 	}
 
 	static func certificateExpiry(_ url: URL) -> Date {
