@@ -346,7 +346,13 @@ extension SigningView {
 				if error is EscapeScanGate.Cancelled {
 					Toast.info(error.localizedDescription, systemImage: "checkmark.shield")
 				} else {
-					Toast.error(error.localizedDescription, duration: .sticky)
+					if !SigningLog.shared.hasRecordedFailure {
+						SigningLog.shared.recordFailure(error)
+					}
+					Toast.error(
+						.localized("Signing failed: %@", arguments: ErrorSummary.reason(error.localizedDescription)),
+						duration: .sticky
+					)
 				}
 			case .success(let signed):
 				_isSigning = false
@@ -424,7 +430,13 @@ extension SigningView {
 				}
 			} catch {
 				_isSigning = false
-				Toast.error(error.localizedDescription, duration: .sticky)
+				if !SigningLog.shared.hasRecordedFailure {
+					SigningLog.shared.recordFailure(error)
+				}
+				Toast.error(
+					.localized("Signing failed: %@", arguments: ErrorSummary.reason(error.localizedDescription)),
+					duration: .sticky
+				)
 			}
 		}
 	}

@@ -80,7 +80,9 @@ enum FR {
 				}
 			} catch {
 				try? await handler.clean()
-				log.error(error.localizedDescription)
+				if !log.hasRecordedFailure {
+					log.recordFailure(error)
+				}
 				await MainActor.run {
 					completion(.failure(error))
 				}

@@ -81,69 +81,74 @@ enum AppleIDSigner {
 	@MainActor
 	static func sign(_ app: AppInfoPresentable) async throws -> Signed {
 		let engine = RustEngine.shared
-		guard engine.hasSession else {
-			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
-		}
-		guard let sourceURL = Storage.shared.getAppDirectory(for: app) else {
-			throw RustEngineError(message: .localized("App bundle not found"))
-		}
-
-		// Like SideInstaller: when the team already has a certificate but
-		// its key isn't here, get it from SideStore instead of asking
-		// Apple for another certificate.
-		if let certs = try? await engine.devCertificates(),
-		   !certs.isEmpty, !certs.contains(where: \.isSigning) {
-			let template = "ppsign://certificate?data=$(BASE64_CERT)&password=$(PASSWORD)"
-				.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-			if let url = URL(string: "sidestore://certificate?callback_template=\(template)"),
-			   await UIApplication.shared.open(url) {
-				throw RustEngineError(message: .localized("This Apple ID already has a certificate. Confirm in SideStore to share it, then sign again — PPSign will use that certificate instead of creating a new one."))
-			}
-		}
-
 		let log = SigningLog.shared
 		log.reset()
 		log.info(.localized("Preparing to sign %@", arguments: app.name ?? .localized("app")))
 
-		let uuid = UUID().uuidString
-		let workDir = FileManager.default.temporaryDirectory
-			.appendingPathComponent("PPSignAppleID_\(uuid)", isDirectory: true)
-		try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-		defer { try? FileManager.default.removeItem(at: workDir) }
-
-		let copied = workDir.appendingPathComponent(sourceURL.lastPathComponent)
-		try FileManager.default.copyItem(at: sourceURL, to: copied)
-		log.info(.localized("Copied app bundle"))
-
-		let signedPath = try await engine.signIPA(
-			at: copied.path,
-			udid: deviceUDID,
-			deviceName: UIDevice.current.name
-		)
-		log.success(.localized("Signed successfully"))
-
-		let destinationDir = FileManager.default.signed(uuid)
-		try FileManager.default.createDirectory(at: destinationDir, withIntermediateDirectories: true)
-		let destination = destinationDir.appendingPathComponent(URL(fileURLWithPath: signedPath).lastPathComponent)
-		try FileManager.default.moveItem(at: URL(fileURLWithPath: signedPath), to: destination)
-
-		let bundle = Bundle(url: destination)
-		let signed = await withCheckedContinuation { (continuation: CheckedContinuation<Signed, Never>) in
-			Storage.shared.addSigned(
-				uuid: uuid,
-				certificate: nil,
-				appName: bundle?.name,
-				appIdentifier: bundle?.bundleIdentifier,
-				originalAppIdentifier: app.originalIdentifier ?? app.identifier,
-				appVersion: bundle?.version,
-				appIcon: bundle?.iconFileName,
-				appDescription: app.appDescription
-			) { signed in
-				AppOrigins.shared.copy(from: app.uuid, to: uuid)
-				continuation.resume(returning: signed)
+		do {
+			guard engine.hasSession else {
+				throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
 			}
+			guard let sourceURL = Storage.shared.getAppDirectory(for: app) else {
+				throw RustEngineError(message: .localized("App bundle not found"))
+			}
+
+			// Like SideInstaller: when the team already has a certificate but
+			// its key isn't here, get it from SideStore instead of asking
+			// Apple for another certificate.
+			if let certs = try? await engine.devCertificates(),
+			   !certs.isEmpty, !certs.contains(where: \.isSigning) {
+				let template = "ppsign://certificate?data=$(BASE64_CERT)&password=$(PASSWORD)"
+					.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+				if let url = URL(string: "sidestore://certificate?callback_template=\(template)"),
+				   await UIApplication.shared.open(url) {
+					throw RustEngineError(message: .localized("This Apple ID already has a certificate. Confirm in SideStore to share it, then sign again — PPSign will use that certificate instead of creating a new one."))
+				}
+			}
+
+			let uuid = UUID().uuidString
+			let workDir = FileManager.default.temporaryDirectory
+				.appendingPathComponent("PPSignAppleID_\(uuid)", isDirectory: true)
+			try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
+			defer { try? FileManager.default.removeItem(at: workDir) }
+
+			let copied = workDir.appendingPathComponent(sourceURL.lastPathComponent)
+			try FileManager.default.copyItem(at: sourceURL, to: copied)
+			log.info(.localized("Copied app bundle"))
+
+			let signedPath = try await engine.signIPA(
+				at: copied.path,
+				udid: deviceUDID,
+				deviceName: UIDevice.current.name
+			)
+			log.success(.localized("Signed successfully"))
+
+			let destinationDir = FileManager.default.signed(uuid)
+			try FileManager.default.createDirectory(at: destinationDir, withIntermediateDirectories: true)
+			let destination = destinationDir.appendingPathComponent(URL(fileURLWithPath: signedPath).lastPathComponent)
+			try FileManager.default.moveItem(at: URL(fileURLWithPath: signedPath), to: destination)
+
+			let bundle = Bundle(url: destination)
+			let signed = await withCheckedContinuation { (continuation: CheckedContinuation<Signed, Never>) in
+				Storage.shared.addSigned(
+					uuid: uuid,
+					certificate: nil,
+					appName: bundle?.name,
+					appIdentifier: bundle?.bundleIdentifier,
+					originalAppIdentifier: app.originalIdentifier ?? app.identifier,
+					appVersion: bundle?.version,
+					appIcon: bundle?.iconFileName,
+					appDescription: app.appDescription
+				) { signed in
+					AppOrigins.shared.copy(from: app.uuid, to: uuid)
+					continuation.resume(returning: signed)
+				}
+			}
+			InstallHistory.shared.record(signed, .signed)
+			return signed
+		} catch {
+			log.recordFailure(error)
+			throw error
 		}
-		InstallHistory.shared.record(signed, .signed)
-		return signed
 	}
 }

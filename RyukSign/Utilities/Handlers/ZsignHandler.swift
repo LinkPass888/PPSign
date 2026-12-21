@@ -83,7 +83,7 @@ final class ZsignHandler {
 		case .success:
 			SigningLog.shared.info(.localized("Signed successfully"))
 		case .failure(let error):
-			SigningLog.shared.error(error.localizedDescription)
+			SigningLog.shared.recordFailure(error)
 			self.hadError = error
 		}
 	}

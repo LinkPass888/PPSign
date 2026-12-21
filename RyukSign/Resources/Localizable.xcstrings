@@ -104782,6 +104782,13 @@
         }
       }
     },
+    "Signing failed: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Signing failed: %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "签名失败：%@" } }
+      }
+    },
     "Socket" : {
       "extractionState" : "manual",
       "localizations" : {
