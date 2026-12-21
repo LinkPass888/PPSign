@@ -407,6 +407,9 @@ struct DevCertificatesView: View {
 	@State private var _exporting: RustEngine.DevCertificate?
 	@State private var _exportPassword = ""
 	@State private var _exportURL: URL?
+	@State private var _importing = false
+	@State private var _importData: Data?
+	@State private var _importPassword = ""
 
 	var body: some View {
 		NBList(.localized("Development Certificates")) {
@@ -455,6 +458,9 @@ struct DevCertificatesView: View {
 						}
 					}
 				}
+				Button(.localized("Import Certificate (.p12)"), systemImage: "square.and.arrow.down") {
+					_importing = true
+				}
 				Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
 			} footer: {
 				Text(.localized("Revoking a certificate breaks every app signed with it until they are re-signed."))
@@ -496,6 +502,25 @@ struct DevCertificatesView: View {
 		} message: {
 			Text(.localized("Set a password for the .p12 file."))
 		}
+		.fileImporter(isPresented: $_importing, allowedContentTypes: [.data]) { result in
+			if case .success(let url) = result,
+			   url.startAccessingSecurityScopedResource() {
+				_importData = try? Data(contentsOf: url)
+				url.stopAccessingSecurityScopedResource()
+			}
+		}
+		.alert(.localized("Import Certificate"), isPresented: Binding(
+			get: { _importData != nil }, set: { if !$0 { _importData = nil } }
+		)) {
+			SecureField(.localized("Password"), text: $_importPassword)
+			Button(.localized("Import")) {
+				if let data = _importData { _import(data) }
+				_importData = nil
+			}
+			Button(.localized("Cancel"), role: .cancel) { _importData = nil }
+		} message: {
+			Text(.localized("Sign with the certificate in this .p12 (for example exported from SideInstaller) instead of creating a new one. Leave the password empty if it has none."))
+		}
 		.sheet(item: $_exportURL) { url in
 			ShareSheet(items: [url])
 		}
@@ -519,6 +544,20 @@ struct DevCertificatesView: View {
 			do {
 				try await _engine.revokeCertificate(serialNumber: cert.serialNumber)
 				Toast.success(.localized("Certificate revoked"))
+				_load()
+			} catch {
+				_error = error.localizedDescription
+			}
+		}
+	}
+
+	private func _import(_ data: Data) {
+		let password = _importPassword
+		_importPassword = ""
+		Task {
+			do {
+				try await _engine.importCertificate(data: data, password: password)
+				Toast.success(.localized("Certificate imported"))
 				_load()
 			} catch {
 				_error = error.localizedDescription

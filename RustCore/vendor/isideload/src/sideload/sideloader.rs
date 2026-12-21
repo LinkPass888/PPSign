@@ -193,7 +193,14 @@ impl Sideloader {
 
             let main_bundle_id = app.main_bundle_id()?;
             let main_app_name = app.main_app_name()?;
-            let main_app_id_str = format!("{}.{}", main_bundle_id, team.team_id);
+            // An already-resigned bundle (exported from SideStore or
+            // SideInstaller) carries the team suffix; appending it again
+            // would install a second copy under a new bundle ID.
+            let base_bundle_id = main_bundle_id
+                .strip_suffix(&format!(".{}", team.team_id))
+                .unwrap_or(&main_bundle_id)
+                .to_string();
+            let main_app_id_str = format!("{}.{}", base_bundle_id, team.team_id);
             app.update_bundle_id(&main_bundle_id, &main_app_id_str)?;
 
             let group_identifier = format!(

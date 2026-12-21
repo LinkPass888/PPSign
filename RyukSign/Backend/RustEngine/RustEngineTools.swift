@@ -120,6 +120,23 @@ extension RustEngine {
 		}
 	}
 
+	/// Imports a .p12 (e.g. exported from SideInstaller) so PPSign signs
+	/// with that existing certificate instead of asking Apple for a new one.
+	func importCertificate(data: Data, password: String) async throws {
+		let session = try await certSession()
+		_ = try await Self._jsonCall { out, error in
+			data.withUnsafeBytes { bytes in
+				si_cert_import(
+					session,
+					bytes.bindMemory(to: UInt8.self).baseAddress,
+					data.count,
+					password,
+					out, error
+				)
+			}
+		}
+	}
+
 	/// Exports the signing certificate as a .p12 at `path`.
 	func exportCertificate(serialNumber: String, password: String, to path: String) async throws {
 		let session = try await certSession()
