@@ -157,15 +157,21 @@ final class AppUpdateChecker: ObservableObject {
 		// any team suffix stripped — the signing team may not be one of
 		// the saved accounts (SideStore, a certificate, another ID).
 		let installedIDs = InstalledAppState.allBundleIDs()
+		// The sideloaded enumeration (cached by Library) is device truth
+		// too, and covers certificate-signed apps the registry probe
+		// may miss.
+		let deviceApps = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
+			.flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
 		var seen: Set<String> = []
 		for source in sources {
 			for app in source.repository.apps {
-				guard let id = app.id, seen.insert(id).inserted,
-				      let installed = InstalledAppState.installedSourceApp(id),
-				      let version = installed.state.version
-				else { continue }
+				guard let id = app.id, seen.insert(id).inserted else { continue }
+				let device = deviceApps.first { $0.bundleID == id || $0.bundleID.hasPrefix(id + ".") }
+				let installed = InstalledAppState.installedSourceApp(id)
+				guard let version = device?.version ?? installed?.state.version else { continue }
+				let bundleID = device?.bundleID ?? installed?.bundleID ?? id
 				library.append(LibraryEntry(
-					uuid: "device:\(installed.bundleID)",
+					uuid: "device:\(bundleID)",
 					key: id,
 					name: app.currentName,
 					version: version,
