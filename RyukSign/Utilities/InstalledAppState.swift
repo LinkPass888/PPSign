@@ -47,7 +47,12 @@ extension InstalledAppState {
 	static func installedSourceApp(_ sourceID: String) -> (bundleID: String, state: InstalledAppState)? {
 		// Exact ID (certificate signing) or any team suffix (Apple ID
 		// signing, whoever's team it was).
-		let candidates = allBundleIDs().filter { $0 == sourceID || $0.hasPrefix(sourceID + ".") }
+		var candidates = allBundleIDs().filter { $0 == sourceID || $0.hasPrefix(sourceID + ".") }
+		if candidates.isEmpty {
+			// allApplications needs an entitlement we don't have; probe
+			// the exact ID and saved teams' suffixes directly.
+			candidates = [sourceID] + AppleAccountStore.accounts.compactMap(\.teamID).map { sourceID + "." + $0 }
+		}
 		for candidate in candidates.sorted(by: { $0.count < $1.count }) {
 			if let state = current(for: candidate) {
 				return (candidate, state)
