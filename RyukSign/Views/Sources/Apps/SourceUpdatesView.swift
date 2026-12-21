@@ -201,10 +201,10 @@ struct UpdateCapsuleButton: View {
 			Text(title)
 				.lineLimit(1)
 				.font(.headline.bold())
-				.foregroundStyle(isProminent ? Color.white : Color.accentColor)
+				.foregroundStyle(isProminent ? Color.userTintOnProminent : Color.userTintText)
 				.padding(.horizontal, 20)
 				.padding(.vertical, 6)
-				.background(isProminent ? Color.accentColor : Color.accentColor.opacity(0.15))
+				.background(isProminent ? Color.userTintProminent : Color.userTintText.opacity(0.15))
 				.clipShape(Capsule())
 		}
 		.buttonStyle(.borderless)

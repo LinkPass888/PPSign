@@ -27,7 +27,7 @@ struct InstallCardView: View {
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 		.background(Color(UIColor.secondarySystemBackground))
-		.cornerRadius(NBRadius.large)
+		.clipShape(RoundedRectangle(cornerRadius: NBRadius.large, style: .continuous))
 		.padding([.top, .horizontal])
 		.padding(.bottom, 36)
 		.ignoresSafeArea(.container, edges: .bottom)
