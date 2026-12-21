@@ -584,14 +584,12 @@ struct LibraryView: View {
             return id == app.bundleID || app.bundleID.hasPrefix(id + ".")
         }) {
             FRAppIconView(app: local, size: 57)
-        } else if let iconURL = _sourceIconURL(for: app.bundleID) {
-            AsyncImage(url: iconURL) { image in
-                image.resizable().frame(width: 57, height: 57)
-                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(Color(.quaternarySystemFill)).frame(width: 57, height: 57)
-            }
+        } else if let iconURL = _sourceIconURL(for: app.bundleID),
+                  let icon = InstalledAppState.sourceIcon(for: app.bundleID, url: iconURL) {
+            Image(uiImage: icon)
+                .resizable()
+                .frame(width: 57, height: 57)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
         } else {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .fill(Color(.quaternarySystemFill))

@@ -71,6 +71,21 @@ extension InstalledAppState {
 		return apps.compactMap { $0.read("applicationIdentifier") as? String }
 	}
 
+	private static var _sourceIconCache: [String: UIImage] = [:]
+	private static var _sourceIconLoading: Set<String> = []
+
+	/// Source icon, downloaded once and kept for the session.
+	static func sourceIcon(for bundleID: String, url: URL) -> UIImage? {
+		if let cached = _sourceIconCache[bundleID] { return cached }
+		guard _sourceIconLoading.insert(bundleID).inserted else { return nil }
+		Task.detached(priority: .utility) {
+			if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
+				await MainActor.run { _sourceIconCache[bundleID] = image }
+			}
+		}
+		return nil
+	}
+
 	/// Opens an installed app by bundle ID.
 	static func open(bundleID: String) {
 		guard let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==")!, encoding: .utf8),
@@ -81,14 +96,14 @@ extension InstalledAppState {
 	}
 
 	/// The installed app's icon, from the same system registry.
-	private static let _iconCache = NSCache<NSString, UIImage>()
+	private static var _iconCache: [String: UIImage] = [:]
 
 	static func icon(for bundleID: String) -> UIImage? {
-		if let cached = _iconCache.object(forKey: bundleID as NSString) {
+		if let cached = _iconCache[bundleID] {
 			return cached
 		}
 		guard let icon = _iconUncached(for: bundleID) else { return nil }
-		_iconCache.setObject(icon, forKey: bundleID as NSString)
+		_iconCache[bundleID] = icon
 		return icon
 	}
 
