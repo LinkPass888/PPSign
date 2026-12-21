@@ -228,7 +228,6 @@ struct AppleIDLoginSheet: View {
 	@ObservedObject private var _engine = RustEngine.shared
 	@State private var _email = ""
 	@State private var _password = ""
-	@State private var _code = ""
 	@State private var _servers = AnisetteServer.bundledDefaults
 	var onDone: () -> Void = {}
 
@@ -296,91 +295,6 @@ struct AppleIDLoginSheet: View {
 				_dismiss()
 			} catch {
 				Toast.error(error.localizedDescription, duration: .sticky)
-			}
-		}
-	}
-
-	// MARK: 2FA / Team sheets
-
-	private func _twoFactorSheet(_ request: TwoFactorRequest) -> some View {
-		NavigationStack {
-			Form {
-				Section {
-					Text(_twoFactorPrompt(request))
-						.font(.subheadline)
-					if let lastError = request.lastError {
-						Text(lastError)
-							.font(.footnote)
-							.foregroundStyle(.red)
-					}
-					TextField(.localized("Verification Code"), text: $_code)
-						.keyboardType(.numberPad)
-						.textContentType(.oneTimeCode)
-				}
-				if !request.numbers.isEmpty {
-					Section(.localized("Send Code To")) {
-						ForEach(request.numbers, id: \.id) { number in
-							Button("\(number.number) (\(number.pushMode))") {
-								_engine.answerTwoFactor(action: number.pushMode, numberID: number.id)
-							}
-						}
-						Button(.localized("Trusted Devices")) {
-							_engine.answerTwoFactor(action: "devices")
-						}
-					}
-				}
-			}
-			.navigationTitle(.localized("Two-Factor Authentication"))
-			.toolbar {
-				ToolbarItem(placement: .cancellationAction) {
-					Button(.localized("Cancel")) { _engine.cancelPrompts() }
-				}
-				ToolbarItem(placement: .confirmationAction) {
-					Button(.localized("Verify")) {
-						let code = _code.trimmingCharacters(in: .whitespaces)
-						_code = ""
-						_engine.answerTwoFactor(code: code)
-					}
-					.disabled(_code.trimmingCharacters(in: .whitespaces).isEmpty)
-				}
-			}
-		}
-	}
-
-	private func _twoFactorPrompt(_ request: TwoFactorRequest) -> String {
-		switch request.method {
-		case "sms": return .localized("Enter the code sent by text message.")
-		case "voice": return .localized("Enter the code from the phone call.")
-		case "choose": return .localized("Choose how to receive a verification code.")
-		default: return .localized("Enter the code shown on your trusted devices.")
-		}
-	}
-
-	private var _teamSheet: some View {
-		NavigationStack {
-			List(_engine.teamChoices ?? []) { team in
-				Button {
-					_engine.answerTeam(team.teamID)
-				} label: {
-					HStack {
-						VStack(alignment: .leading, spacing: 2) {
-							Text(team.name.isEmpty ? team.teamID : team.name)
-								.font(.body.weight(.semibold))
-							Text("\(team.teamID) · \(team.kind)")
-								.font(.footnote)
-								.foregroundStyle(.secondary)
-						}
-						Spacer()
-						Image(systemName: "chevron.right")
-							.foregroundStyle(.secondary)
-					}
-				}
-			}
-			.navigationTitle(.localized("Choose Team"))
-			.toolbar {
-				ToolbarItem(placement: .cancellationAction) {
-					Button(.localized("Cancel")) { _engine.answerTeam(nil) }
-				}
 			}
 		}
 	}

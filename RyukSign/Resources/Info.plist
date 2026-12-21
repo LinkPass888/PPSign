@@ -6,7 +6,6 @@
 	<array>
 		<string>com.linkpass.ppsign.background.download</string>
 		<string>com.linkpass.ppsign.background.download.continued</string>
-		<string>com.linkpass.ppsign.background.maintenance</string>
 		<string>com.linkpass.ppsign.background.refresh</string>
 	</array>
 	<key>CFBundleDocumentTypes</key>

@@ -611,7 +611,4 @@ extension TweakHandler {
 
 enum TweakHandlerError: Error {
 	case unsupportedFileExtension(String)
-	case decompressionFailed(String)
-	case missingFile(String)
-	case noAccess
 }
