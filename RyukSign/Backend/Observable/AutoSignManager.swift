@@ -53,6 +53,7 @@ final class AutoSignManager {
 		if choice?.isAppleID == true {
 			do {
 				let signed = try await AppleIDSigner.sign(app)
+				SigningIdentityStore.record(choice!, for: app.originalIdentifier ?? app.identifier)
 				Storage.shared.deleteApp(for: app)
 				if installs { InstallQueue.shared.enqueue(signed) }
 				return .success(signed)
@@ -72,6 +73,7 @@ final class AutoSignManager {
 		}
 
 		guard case .success(let signed) = result else { return result }
+		SigningIdentityStore.record(choice!, for: app.originalIdentifier ?? app.identifier)
 
 		// The unsigned copy only existed to feed the signer.
 		Storage.shared.deleteApp(for: app)
