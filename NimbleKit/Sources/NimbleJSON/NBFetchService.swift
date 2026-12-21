@@ -11,7 +11,7 @@ import OSLog
 // MARK: - Class
 public class NBFetchService {
 
-	private static let log = Logger(subsystem: "com.ryuksign.network", category: "NBFetchService")
+	private static let log = Logger(subsystem: "com.ppsign.network", category: "NBFetchService")
 
 	public enum NBFetchServiceError: Error, LocalizedError {
 		case invalidURL

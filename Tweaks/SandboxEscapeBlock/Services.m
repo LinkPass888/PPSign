@@ -1,6 +1,6 @@
 //
 //  Services.m
-//  RyukSign
+//  PPSign
 //
 //  Created by Ryuk
 //
@@ -37,7 +37,7 @@ static bool RSBServiceBlocked(const char *name) {
 }
 
 static xpc_connection_t RSBCreateMachService(const char *name, dispatch_queue_t queue, uint64_t flags) {
-	return RSBMachService(RSBServiceBlocked(name) ? "com.ryuksign.blocked" : name, queue, flags);
+	return RSBMachService(RSBServiceBlocked(name) ? "com.ppsign.blocked" : name, queue, flags);
 }
 
 static kern_return_t RSBLookUp(mach_port_t bp, const char *name, mach_port_t *sp) {

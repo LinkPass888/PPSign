@@ -49,7 +49,7 @@ git clone --recursive https://github.com/LinkPass888/PPSign.git
 cd PPSign
 make deps
 make rust
-open RyukSign.xcworkspace
+open PPSign.xcworkspace
 ```
 
 `make deps` fetches the SSL pack for the local install server. Set your own team in Xcode to sign.

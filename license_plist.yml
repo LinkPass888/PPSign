@@ -3,7 +3,7 @@ options:
     - LICENSE
   packagePaths:
     - Package.swift
-  prefix: thewonderofyou.RyukSign
+  prefix: thewonderofyou.PPSign
   xcworkspacePath: "*.xcworkspace"
   addVersionNumbers: false
   singlePage: false

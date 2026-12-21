@@ -1,0 +1,631 @@
+//
+//  SigningHandler.swift
+//  PPSign
+//
+//  Created by samara on 17.04.2025.
+//
+
+import Foundation
+import ZsignC
+import UIKit
+import OSLog
+
+final class SigningHandler: NSObject {
+	private let _fileManager = FileManager.default
+	private let _uuid = UUID().uuidString
+	private var _movedAppPath: URL?
+	// using uuid string is the best way to find the
+	// app we want to sign, it does not matter what
+	// type of app it is
+	private var _app: AppInfoPresentable
+	private var _options: Options
+	private let _uniqueWorkDir: URL
+	// the options struct is not gonna decode these so
+	// we're just going to do this. If appicon is not
+	// specified, we're not going to modify the app
+	// icon. If the cert pair is not there, fallback
+	// to adhoc signing (if the option is on, otherwise
+	// throw an error
+	var appIcon: UIImage?
+	var appCertificate: CertificatePair?
+	// Original bundle id, captured before PPQ protection / any modifications.
+	private var _originalBundleIdentifier: String?
+	private var _appDescription: String?
+	private var _didAddToDatabase = false
+	private(set) var signedApp: Signed?
+	
+	private let _escapeReview: EscapeScanGate.Review
+
+	init(app: AppInfoPresentable, options: Options = OptionsManager.shared.options, escapeReview: EscapeScanGate.Review = .ask) {
+		self._app = app
+		self._options = options
+		self._escapeReview = escapeReview
+		self._appDescription = app.appDescription
+		self._uniqueWorkDir = _fileManager.temporaryDirectory
+			.appendingPathComponent("FeatherSigning_\(_uuid)", isDirectory: true)
+		super.init()
+	}
+	
+	func copy() async throws {
+		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
+			throw SigningFileHandlerError.appNotFound
+		}
+
+		try _fileManager.createDirectoryIfNeeded(at: _uniqueWorkDir)
+
+		let movedAppURL = _uniqueWorkDir.appendingPathComponent(appUrl.lastPathComponent)
+
+		try _fileManager.cloneOrCopyItem(at: appUrl, to: movedAppURL)
+		_movedAppPath = movedAppURL
+		SigningLog.shared.info(.localized("Copied app bundle"))
+
+		// Capture the original bundle id BEFORE any modifications (PPQ protection, etc.).
+		if let bundle = Bundle(url: movedAppURL) {
+			_originalBundleIdentifier = _app.originalIdentifier ?? bundle.bundleIdentifier
+			Logger.misc.info("[\(self._uuid)] Captured original bundle ID: \(bundle.bundleIdentifier ?? "nil")")
+		}
+
+		Logger.misc.info("[\(self._uuid)] Moved Payload to: \(movedAppURL.path)")
+	}
+	
+	func modify() async throws {
+		guard let movedAppPath = _movedAppPath else {
+			throw SigningFileHandlerError.appNotFound
+		}
+		
+		guard
+			let infoDictionary = NSDictionary(
+				contentsOf: movedAppPath.appendingPathComponent("Info.plist")
+			)!.mutableCopy() as? NSMutableDictionary
+		else {
+			throw SigningFileHandlerError.infoPlistNotFound
+		}
+		
+		SigningLog.shared.info(.localized("Applying modifications"))
+
+		if
+			let identifier = _options.appIdentifier,
+			let oldIdentifier = infoDictionary["CFBundleIdentifier"] as? String
+		{
+			SigningLog.shared.info(.localized("Changing bundle identifier to %@", arguments: identifier))
+			try await _modifyPluginIdentifiers(old: oldIdentifier, new: identifier, for: movedAppPath)
+		}
+
+		try await _modifyDict(using: infoDictionary, with: _options, to: movedAppPath)
+
+		if let version = _options.appVersion {
+			SigningLog.shared.info(.localized("Setting version to %@", arguments: version))
+		}
+
+		if let icon = appIcon {
+			SigningLog.shared.info(.localized("Replacing app icon"))
+			try await _modifyDict(using: infoDictionary, for: icon, to: movedAppPath)
+		}
+
+		if let name = _options.appName {
+			SigningLog.shared.info(.localized("Renaming app to %@", arguments: name))
+			try await _modifyLocalesForName(name, for: movedAppPath)
+		}
+
+		if !_options.removeFiles.isEmpty {
+			SigningLog.shared.info(.localized("Removing bundled files"))
+			try await _removeFiles(for: movedAppPath, from: _options.removeFiles)
+		}
+
+		try await _removePresetFiles(for: movedAppPath)
+		if _options.removeWatchApp {
+			SigningLog.shared.info(.localized("Removing Watch app"))
+			try? _fileManager.removeItem(at: movedAppPath.appendingPathComponent("Watch"))
+		} else {
+			try await _removeWatchIfNeeded(for: movedAppPath)
+		}
+
+		if _options.experiment_supportLiquidGlass {
+			SigningLog.shared.info(.localized("Patching for Liquid Glass"))
+			try await _locateMachosAndChangeToSDK26(for: movedAppPath)
+		}
+
+		// Must run after Liquid Glass, which lowers the SDK to 26.0.
+		if _options.experiment_supportIPhoneDuo {
+			SigningLog.shared.info(.localized("Patching for iPhone Duo"))
+			try await _locateMachosAndChangeForIPhoneDuo(for: movedAppPath)
+		}
+
+		let hasTweakSpecs = !(_options.tweakInjections ?? []).filter { $0.enabled }.isEmpty
+		if _options.experiment_replaceSubstrateWithEllekit {
+			SigningLog.shared.info(.localized("Injecting tweaks"))
+			try await _inject(for: movedAppPath, with: _options)
+		} else {
+			if !_options.injectionFiles.isEmpty || hasTweakSpecs || _options.fixFilePicker || _options.blockSandboxEscape {
+				SigningLog.shared.info(.localized("Injecting tweaks"))
+				try await _inject(for: movedAppPath, with: _options)
+			}
+		}
+		
+		if _options.escapeScan {
+			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent, review: _escapeReview)
+		}
+
+		// iOS "26" (19) needs special treatment
+		try await _locateMachosAndFixupArm64eSlice(for: movedAppPath)
+
+		if _options.mergeEntitlements {
+			try _mergeEntitlements(for: movedAppPath)
+		}
+
+		if _options.removeAppGroups {
+			try _removeAppGroups()
+		}
+
+		if _options.keychainIsolation {
+			try await _isolateKeychainGroups(for: movedAppPath)
+		}
+
+		let handler = ZsignHandler(appUrl: movedAppPath, options: _options, cert: appCertificate)
+		try await handler.disinject()
+		
+		if
+			_options.signingOption == .default,
+			let cert = appCertificate
+		{
+			let certName = cert.nickname ?? Storage.shared.getProvisionFileDecoded(for: cert)?.Name ?? .localized("certificate")
+			SigningLog.shared.info(.localized("Signing with %@", arguments: certName))
+			try await handler.sign()
+		} else if _options.signingOption == .onlyModify {
+			SigningLog.shared.info(.localized("Modifying without signing"))
+		} else {
+			throw SigningFileHandlerError.missingCertifcate
+		}
+		
+		// Signing failed: stop before moving the bundle into Signed/ or
+		// recording a broken entry in the library.
+		if let error = handler.hadError {
+			throw error
+		}
+		
+		try await self.move()
+		try await self.addToDatabase()
+	}
+	
+	func move() async throws {
+		guard let movedAppPath = _movedAppPath else {
+			throw SigningFileHandlerError.appNotFound
+		}
+		
+		var destinationURL = try await _directory()
+		
+		try _fileManager.createDirectoryIfNeeded(at: destinationURL)
+		
+		destinationURL = destinationURL.appendingPathComponent(movedAppPath.lastPathComponent)
+		
+		try _fileManager.moveItem(at: movedAppPath, to: destinationURL)
+		Logger.misc.info("[\(self._uuid)] Moved App to: \(destinationURL.path)")
+		
+		try? _fileManager.removeItem(at: _uniqueWorkDir)
+	}
+	
+	func addToDatabase() async throws {
+		let app = try await _directory()
+
+		guard let appUrl = _fileManager.getPath(in: app, for: "app") else {
+			return
+		}
+
+		signedApp = await withCheckedContinuation { (continuation: CheckedContinuation<Signed, Never>) in
+			let bundle = Bundle(url: appUrl)
+
+			Storage.shared.addSigned(
+				uuid: _uuid,
+				certificate: _options.signingOption != .default ? nil : appCertificate,
+				appName: bundle?.name,
+				appIdentifier: bundle?.bundleIdentifier,
+				originalAppIdentifier: _originalBundleIdentifier,
+				appVersion: bundle?.version,
+				appIcon: bundle?.iconFileName,
+				appDescription: _appDescription
+			) { signed in
+				AppOrigins.shared.copy(from: self._app.uuid, to: self._uuid)
+				Logger.signing.info("[\(self._uuid)] Added to database (original ID: \(self._originalBundleIdentifier ?? "nil"), current ID: \(bundle?.bundleIdentifier ?? "nil"))")
+				continuation.resume(returning: signed)
+			}
+		}
+
+		_didAddToDatabase = true
+	}
+	
+	private func _directory() async throws -> URL {
+		// Documents/Feather/Signed/\(UUID)
+		_fileManager.signed(_uuid)
+	}
+	
+	func clean() async throws {
+		try _fileManager.removeFileIfNeeded(at: _uniqueWorkDir)
+		// A moved-but-unregistered bundle is unreachable from the library, so it would leak forever.
+		if !_didAddToDatabase {
+			try? _fileManager.removeFileIfNeeded(at: _fileManager.signed(_uuid))
+		}
+	}
+}
+
+extension SigningHandler {
+	private func _mergeEntitlements(for app: URL) throws {
+		guard
+			_options.appEntitlementsFile == nil,
+			let bundleId = _options.appIdentifier ?? _app.identifier, !bundleId.isEmpty,
+			let entitlements = _baseEntitlements(),
+			let teamId = _teamIdentifier(from: entitlements)
+		else {
+			return
+		}
+
+		let merged = NSMutableDictionary()
+		for case let (key as String, value) in entitlements {
+			merged[key] = key == "com.apple.developer.associated-domains" ? value : _replacingWildcards(in: value, with: bundleId)
+		}
+
+		let appGroups = Bundle(url: app)?.executableURL.map(MachOEntitlements.keychainAccessGroups(forExecutableAt:)) ?? []
+		let rehomed = _uniqued(appGroups.compactMap { _rehomed($0, teamId: teamId, bundleId: bundleId) })
+		if !rehomed.isEmpty {
+			merged["keychain-access-groups"] = rehomed
+		}
+
+		try _useEntitlements(merged)
+
+		SigningLog.shared.info(.localized("Merged the app's entitlements"))
+	}
+
+	private func _replacingWildcards(in value: Any, with bundleId: String) -> Any {
+		switch value {
+		case let string as String: string.replacingOccurrences(of: "*", with: bundleId)
+		case let array as [Any]: array.map { _replacingWildcards(in: $0, with: bundleId) }
+		case let dictionary as [String: Any]: dictionary.mapValues { _replacingWildcards(in: $0, with: bundleId) }
+		default: value
+		}
+	}
+
+	private func _isolateKeychainGroups(for app: URL) async throws {
+		guard
+			let bundleId = _options.appIdentifier ?? _app.identifier, !bundleId.isEmpty,
+			let entitlements = _baseEntitlements(),
+			let teamId = _teamIdentifier(from: entitlements)
+		else {
+			return
+		}
+
+		var groups = entitlements["keychain-access-groups"] as? [String] ?? []
+		if let executable = Bundle(url: app)?.executableURL {
+			groups += MachOEntitlements.keychainAccessGroups(forExecutableAt: executable)
+		}
+
+		let isolated = _isolatedGroups(groups, teamId: teamId, bundleId: bundleId)
+		guard !isolated.isEmpty else { return }
+
+		entitlements["keychain-access-groups"] = isolated
+		try _useEntitlements(entitlements)
+
+		SigningLog.shared.info(.localized("Isolating keychain to %lld groups", arguments: isolated.count))
+	}
+
+	private func _removeAppGroups() throws {
+		let key = "com.apple.security.application-groups"
+		guard let entitlements = _baseEntitlements(), entitlements[key] != nil else { return }
+
+		entitlements.removeObject(forKey: key)
+		try _useEntitlements(entitlements)
+
+		SigningLog.shared.info(.localized("Removed App Group entitlements"))
+	}
+
+	private func _useEntitlements(_ entitlements: NSDictionary) throws {
+		let entitlementsURL = _uniqueWorkDir.appendingPathComponent("entitlements.plist")
+		let data = try PropertyListSerialization.data(fromPropertyList: entitlements, format: .xml, options: 0)
+		try data.write(to: entitlementsURL)
+		_options.appEntitlementsFile = entitlementsURL
+	}
+
+	private func _baseEntitlements() -> NSMutableDictionary? {
+		if let file = _options.appEntitlementsFile, let dict = NSMutableDictionary(contentsOf: file) {
+			return dict
+		}
+		guard
+			let cert = appCertificate,
+			let entitlements = Storage.shared.getProvisionFileDecoded(for: cert)?.Entitlements
+		else {
+			return nil
+		}
+		return NSMutableDictionary(dictionary: entitlements.mapValues { $0.value })
+	}
+
+	private func _teamIdentifier(from entitlements: NSDictionary) -> String? {
+		if
+			let appId = entitlements["application-identifier"] as? String,
+			let team = appId.split(separator: ".").first.map(String.init),
+			_isTeamIdentifier(team)
+		{
+			return team
+		}
+		for group in entitlements["keychain-access-groups"] as? [String] ?? [] {
+			if let team = group.split(separator: ".").first.map(String.init), _isTeamIdentifier(team) {
+				return team
+			}
+		}
+		return nil
+	}
+
+	// Give the app a unique default group ahead of the rest.
+	private func _isolatedGroups(_ groups: [String], teamId: String, bundleId: String) -> [String] {
+		_uniqued(["\(teamId).\(bundleId)"] + groups.compactMap { _rehomed($0, teamId: teamId, bundleId: bundleId) })
+	}
+
+	// Re-prefix with our team so the profile's wildcard authorizes it; Apple-managed groups (e.g. com.apple.token) are dropped since the cert can't claim them.
+	private func _rehomed(_ group: String, teamId: String, bundleId: String) -> String? {
+		let expanded = group.replacingOccurrences(of: "*", with: bundleId)
+		guard
+			let dot = expanded.firstIndex(of: "."),
+			_isTeamIdentifier(String(expanded[..<dot]))
+		else {
+			return nil
+		}
+		let suffix = String(expanded[expanded.index(after: dot)...])
+		return suffix.isEmpty ? nil : "\(teamId).\(suffix)"
+	}
+
+	private func _uniqued(_ groups: [String]) -> [String] {
+		var seen = Set<String>()
+		return groups.filter { seen.insert($0).inserted }
+	}
+
+	private func _isTeamIdentifier(_ value: String) -> Bool {
+		value.count == 10 && value.allSatisfy { $0.isUppercase && $0.isLetter || $0.isNumber }
+	}
+
+	private func _modifyDict(using infoDictionary: NSMutableDictionary, with options: Options, to app: URL) async throws {
+		if options.infoPlistChangeCount > 0 {
+			SigningLog.shared.info(.localized("Applying custom Info.plist changes"))
+		}
+
+		InfoPlistPlan.apply(options, to: infoDictionary)
+
+		try infoDictionary.write(to: app.appendingPathComponent("Info.plist"))
+	}
+	
+	private func _modifyDict(using infoDictionary: NSMutableDictionary, for image: UIImage, to app: URL) async throws {
+		let imageSizes = [
+			(width: 120, height: 120, name: "FRIcon60x60@2x.png"),
+			(width: 152, height: 152, name: "FRIcon76x76@2x~ipad.png")
+		]
+		
+		for imageSize in imageSizes {
+			let resizedImage = image.resize(imageSize.width, imageSize.height)
+			let imageData = resizedImage.pngData()
+			let fileURL = app.appendingPathComponent(imageSize.name)
+			
+			try imageData?.write(to: fileURL)
+		}
+		
+		let cfBundleIcons: [String: Any] = [
+			"CFBundlePrimaryIcon": [
+				"CFBundleIconFiles": ["FRIcon60x60"],
+				"CFBundleIconName": "FRIcon"
+			]
+		]
+		
+		let cfBundleIconsIpad: [String: Any] = [
+			"CFBundlePrimaryIcon": [
+				"CFBundleIconFiles": ["FRIcon60x60", "FRIcon76x76"],
+				"CFBundleIconName": "FRIcon"
+			]
+		]
+		
+		infoDictionary["CFBundleIcons"] = cfBundleIcons
+		infoDictionary["CFBundleIcons~ipad"] = cfBundleIconsIpad
+		
+		try infoDictionary.write(to: app.appendingPathComponent("Info.plist"))
+	}
+	
+	private func _modifyLocalesForName(_ name: String, for app: URL) async throws {
+		let localizationBundles = try _fileManager
+			.contentsOfDirectory(at: app, includingPropertiesForKeys: nil)
+			.filter { $0.pathExtension == "lproj" }
+		
+		localizationBundles.forEach { bundleURL in
+			let plistURL = bundleURL.appendingPathComponent("InfoPlist.strings")
+			
+			guard
+				_fileManager.fileExists(atPath: plistURL.path),
+				let dictionary = NSMutableDictionary(contentsOf: plistURL)
+			else {
+				return
+			}
+			
+			dictionary["CFBundleDisplayName"] = name
+			dictionary.write(toFile: plistURL.path, atomically: true)
+		}
+	}
+	
+	private func _modifyPluginIdentifiers(
+		old oldIdentifier: String,
+		new newIdentifier: String,
+		for app: URL
+	) async throws {
+		let pluginBundles = _enumerateFiles(at: app) {
+			$0.hasSuffix(".app") || $0.hasSuffix(".appex")
+		}
+		
+		for bundleURL in pluginBundles {
+			let infoPlistURL = bundleURL.appendingPathComponent("Info.plist")
+			
+			guard let infoDict = NSDictionary(contentsOf: infoPlistURL)?.mutableCopy() as? NSMutableDictionary else {
+				continue
+			}
+			
+			var didChange = false
+			
+			// CFBundleIdentifier
+			if let oldValue = infoDict["CFBundleIdentifier"] as? String {
+				let newValue = oldValue.replacingOccurrences(of: oldIdentifier, with: newIdentifier)
+				if oldValue != newValue {
+					infoDict["CFBundleIdentifier"] = newValue
+					didChange = true
+				}
+			}
+			
+			// WKCompanionAppBundleIdentifier
+			if let oldValue = infoDict["WKCompanionAppBundleIdentifier"] as? String {
+				let newValue = oldValue.replacingOccurrences(of: oldIdentifier, with: newIdentifier)
+				if oldValue != newValue {
+					infoDict["WKCompanionAppBundleIdentifier"] = newValue
+					didChange = true
+				}
+			}
+			
+			if let extensionDict = (infoDict["NSExtension"] as? NSDictionary)?.mutableCopy() as? NSMutableDictionary {
+				// NSExtension → NSExtensionAttributes → WKAppBundleIdentifier
+				if
+					let attributes = extensionDict["NSExtensionAttributes"] as? NSMutableDictionary,
+					let oldValue = attributes["WKAppBundleIdentifier"] as? String
+				{
+					let newValue = oldValue.replacingOccurrences(of: oldIdentifier, with: newIdentifier)
+					if oldValue != newValue {
+						attributes["WKAppBundleIdentifier"] = newValue
+						didChange = true
+					}
+				}
+
+				// NSExtension → NSExtensionFileProviderDocumentGroup
+				if
+					let oldValue = extensionDict["NSExtensionFileProviderDocumentGroup"] as? String
+				{
+					let newValue = oldValue.replacingOccurrences(of: oldIdentifier, with: newIdentifier)
+					if oldValue != newValue {
+						extensionDict["NSExtensionFileProviderDocumentGroup"] = newValue
+						didChange = true
+					}
+				}
+
+                infoDict["NSExtension"] = extensionDict
+			}
+			
+			if didChange {
+				infoDict.write(to: infoPlistURL, atomically: true)
+			}
+		}
+	}
+	
+	private func _removePresetFiles(for app: URL) async throws {
+		var files = [
+			"_CodeSignature", // Fallback for some reason the locate doesnt work
+			"embedded.mobileprovision", // Remove this because zsign doesn't replace it
+			"com.apple.WatchPlaceholder", // Useless
+			"SignedByEsign" // Useless
+		].map {
+			app.appendingPathComponent($0)
+		}
+		
+		await files += try _locateCodeSignatureDirectories(for: app)
+		
+		for file in files {
+			try _fileManager.removeFileIfNeeded(at: file)
+		}
+	}
+	
+	// horrible edge-case
+	private func _removeWatchIfNeeded(for app: URL) async throws {
+		let watchDir = app.appendingPathComponent("Watch")
+		guard _fileManager.fileExists(atPath: watchDir.path) else { return }
+		
+		let contents = try _fileManager.contentsOfDirectory(at: watchDir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+		
+		for app in contents where app.pathExtension == "app" {
+			let infoPlist = app.appendingPathComponent("Info.plist")
+			if !_fileManager.fileExists(atPath: infoPlist.path) {
+				try? _fileManager.removeItem(at: app)
+			}
+		}
+	}
+	
+	private func _removeFiles(for app: URL, from appendingComponent: [String]) async throws {
+		let filesToRemove = appendingComponent.map {
+			app.appendingPathComponent($0)
+		}
+		
+		for url in filesToRemove {
+			try _fileManager.removeFileIfNeeded(at: url)
+		}
+	}
+	
+	private func _inject(for app: URL, with options: Options) async throws {
+		let handler = TweakHandler(app: app, options: options)
+		try await handler.getInputFiles()
+	}
+	
+	private func _locateMachosAndChangeToSDK26(for app: URL) async throws {
+		if let url = Bundle(url: app)?.executableURL {
+			LCPatchMachOForSDK26(app.appendingPathComponent(url.relativePath).relativePath)
+		}
+	}
+
+	private func _locateMachosAndChangeForIPhoneDuo(for app: URL) async throws {
+		if let url = Bundle(url: app)?.executableURL {
+			SigningLog.shared.info(LCPatchMachOForIPhoneDuo(app.appendingPathComponent(url.relativePath).relativePath))
+		}
+	}
+	
+	private func _locateCodeSignatureDirectories(for app: URL) async throws -> [URL] {
+		_enumerateFiles(at: app) { $0.hasSuffix("_CodeSignature") }
+	}
+	
+	private func _locateMachosAndFixupArm64eSlice(for app: URL) async throws {
+		let machoFiles = _enumerateFiles(at: app) {
+			$0.hasSuffix(".dylib") || $0.hasSuffix(".framework")
+		}
+		
+		for fileURL in machoFiles {
+			switch fileURL.pathExtension {
+			case "dylib":
+				LCPatchMachOFixupARM64eSlice(fileURL.path)
+			case "framework":
+				if
+					let bundle = Bundle(url: fileURL),
+					let execURL = bundle.executableURL
+				{
+					LCPatchMachOFixupARM64eSlice(execURL.path)
+				}
+			default:
+				continue
+			}
+		}
+	}
+	
+	private func _enumerateFiles(at base: URL, where predicate: (String) -> Bool) -> [URL] {
+		guard let fileEnum = _fileManager.enumerator(atPath: base.path) else {
+			return []
+		}
+		
+		var results: [URL] = []
+		
+		while let file = fileEnum.nextObject() as? String {
+			if predicate(file) {
+				results.append(base.appendingPathComponent(file))
+			}
+		}
+		
+		return results
+	}
+}
+
+enum SigningFileHandlerError: Error, LocalizedError {
+	case appNotFound
+	case infoPlistNotFound
+	case missingCertifcate
+	case disinjectFailed
+	
+	var errorDescription: String? {
+		switch self {
+		case .appNotFound: .localized("Unable to locate bundle path.")
+		case .infoPlistNotFound: .localized("Unable to locate info.plist path.")
+		case .missingCertifcate: .localized("No certificate was specified.")
+		case .disinjectFailed: .localized("Removing mach-O load paths failed.")
+		}
+	}
+}

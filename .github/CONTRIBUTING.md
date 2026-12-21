@@ -1,6 +1,6 @@
 # Contributing
 
-RyukSign is a fork of [Feather](https://github.com/claration/Feather), a sideloading app meant to run on stock iOS. To keep compatibility we rely on stock features. The same contribution rules apply, to maintain that integrity.
+PPSign is a fork of [Feather](https://github.com/claration/Feather), a sideloading app meant to run on stock iOS. To keep compatibility we rely on stock features. The same contribution rules apply, to maintain that integrity.
 
 Any contributions should follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
@@ -11,7 +11,7 @@ Any contributions should follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
 - **Modifying any hardcoded links should be discussed before changing.**
 - **If you're planning on making a large contribution, please [make an issue](https://github.com/faroukbmiled/RyukSign/issues) beforehand.**
 - **Your contributions should be licensed appropriately.**
-  - RyukSign / Feather: GPLv3
+  - PPSign / Feather: GPLv3
   - AltSourceKit / NimbleKit / Zsign / IDeviceKitten: MIT
   - ElleKit: BSD-3-Clause
 - **Typo contributions are okay**, just make sure they are appropriate.
@@ -34,12 +34,12 @@ Any contributions should follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 2. Fetch the local-server SSL pack (used by the on-device install server):
     ```sh
-    cd RyukSign && make deps
+    cd PPSign && make deps
     ```
 
 3. Open with Xcode:
     ```sh
-    open RyukSign.xcworkspace
+    open PPSign.xcworkspace
     ```
 
 #### Signing for development
@@ -48,7 +48,7 @@ The committed Xcode project carries the maintainer's signing identity. To build 
 
 #### Localizations
 
-- Localizations live in `RyukSign/Resources/Localizable.xcstrings` (a String Catalog). You need Xcode 15+ or another tool that can edit `.xcstrings`.
+- Localizations live in `PPSign/Resources/Localizable.xcstrings` (a String Catalog). You need Xcode 15+ or another tool that can edit `.xcstrings`.
 - **Do NOT edit the catalog by hand** — use Xcode's String Catalog editor.
 - Some localizations were imported from upstream Feather / its V1; if they don't make sense, feel free to correct them.
 - After localizing, please have another native speaker review your work. We want high-quality, in-context translations — they will not be merged otherwise (unless you were personally asked to translate).
@@ -64,4 +64,4 @@ Zsign is maintained in our fork at [faroukbmiled/zsign](https://github.com/farou
 
 ## Upstream Feather
 
-RyukSign tracks [Feather](https://github.com/claration/Feather) as its upstream. Fixes that aren't RyukSign-specific are welcome upstream too.
+PPSign tracks [Feather](https://github.com/claration/Feather) as its upstream. Fixes that aren't PPSign-specific are welcome upstream too.

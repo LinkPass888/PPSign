@@ -1,6 +1,6 @@
 NAME := PPSign
 PLATFORM := iphoneos
-SCHEMES := RyukSign
+SCHEMES := PPSign
 TMP := $(TMPDIR)/$(NAME)
 STAGE := $(TMP)/stage
 APP := $(TMP)/Build/Products/Release-$(PLATFORM)
@@ -32,7 +32,7 @@ deps:
 
 $(SCHEMES): deps rust
 	xcodebuild \
-	    -project RyukSign.xcodeproj \
+	    -project PPSign.xcodeproj \
 	    -scheme "$@" \
 	    -configuration Release \
 	    -arch arm64 \
@@ -62,7 +62,7 @@ $(SCHEMES): deps rust
 maccatalyst: deps
 	CATALYST=1 ./scripts/build-rust.sh
 	xcodebuild \
-	    -project RyukSign.xcodeproj \
+	    -project PPSign.xcodeproj \
 	    -scheme $(NAME) \
 	    -configuration Release \
 	    -destination "generic/platform=macOS,variant=Mac Catalyst" \
@@ -75,7 +75,7 @@ maccatalyst: deps
 	cp -R "$(TMP)/maccatalyst/Build/Products/Release-maccatalyst/$(NAME).app" "$(STAGE)/Catalyst/"
 	cp deps/* "$(STAGE)/Catalyst/$(NAME).app/Contents/Resources/" || true
 	codesign --force --deep --sign - --timestamp=none \
-	    --entitlements "RyukSign/Supporting Files/RyukSign-Catalyst.entitlements" \
+	    --entitlements "PPSign/Supporting Files/PPSign-Catalyst.entitlements" \
 	    "$(STAGE)/Catalyst/$(NAME).app"
 
 	mkdir -p packages

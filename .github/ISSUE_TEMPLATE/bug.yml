@@ -1,5 +1,5 @@
 name: Create Bug Report
-description: Report a bug or crash in RyukSign.
+description: Report a bug or crash in PPSign.
 title: '[Bug] '
 labels:
   - bug
