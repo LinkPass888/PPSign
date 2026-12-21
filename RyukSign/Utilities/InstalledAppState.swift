@@ -27,11 +27,8 @@ struct InstalledAppState: Equatable, CustomStringConvertible {
 			let proxy = proxyClass.perform(NSSelectorFromString(selectorName), with: bundleID)?.takeUnretainedValue() as? NSObject
 		else { return nil }
 
-		// Fresh installs show up as placeholders before installd commits them.
-		if let appState = proxy.read("appState") as? NSObject {
-			if appState.read("isInstalled") as? Bool == false { return nil }
-			if appState.read("isPlaceholder") as? Bool == true { return nil }
-		}
+		if let appState = proxy.read("appState") as? NSObject,
+		   appState.read("isPlaceholder") as? Bool == true { return nil }
 
 		let state = InstalledAppState(
 			version: proxy.read("shortVersionString") as? String,
