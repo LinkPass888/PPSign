@@ -37,7 +37,8 @@ struct LibraryView: View {
     @AppStorage("RyukSign.librarySort") private var _sortRaw = ""
     @State private var _sizes: [String: Int64] = [:]
     @State private var _installedStates: [String: InstalledAppState] = [:]
-    @State private var _deviceApps: [RustEngine.SideloadedApp] = []
+    @State private var _deviceApps: [RustEngine.SideloadedApp] = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
+        .flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
     @State private var _isPaired = false
     @State private var _deviceAppsLoaded = false
 
@@ -400,18 +401,12 @@ struct LibraryView: View {
             HeartbeatManager.shared.isRsd
                 || HeartbeatManager.shared.checkSocketConnection(timeoutInSeconds: 2).isConnected
         }.value
-        guard reachable else {
-            _deviceApps = []
-            _deviceAppsLoaded = false
-            return
-        }
+        guard reachable else { return }
         do {
             _deviceApps = try await RustEngine.shared.sideloadedApps()
             _deviceAppsLoaded = true
-        } catch {
-            _deviceApps = []
-            _deviceAppsLoaded = false
-        }
+            UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
+        } catch {}
     }
 
     /// Paired and enumeration succeeded: device rows. Otherwise local rows.

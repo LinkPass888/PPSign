@@ -486,7 +486,7 @@ final class RustEngine: ObservableObject {
 
 	// MARK: Sideloaded apps
 
-	struct SideloadedApp: Identifiable, Equatable {
+	struct SideloadedApp: Identifiable, Equatable, Codable {
 		let bundleID: String
 		let name: String?
 		let version: String?
