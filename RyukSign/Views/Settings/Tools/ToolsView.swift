@@ -175,7 +175,7 @@ enum JITEnabler {
 					answer = try _resume(proxy, "vCont;S\(String(format: "%02x", sig)):\(thread)")
 				case .detach:
 					_ = try? _command(proxy, "D")
-					return
+					return nil
 				}
 			}
 		}
