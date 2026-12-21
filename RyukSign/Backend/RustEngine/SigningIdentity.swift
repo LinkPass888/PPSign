@@ -79,11 +79,15 @@ enum AppleIDSigner {
 	/// registers the result as a Signed library entry, mirroring the
 	/// certificate pipeline's layout (Signed/<uuid>/<App>.app).
 	@MainActor
-	static func sign(_ app: AppInfoPresentable) async throws -> Signed {
+	static func sign(_ app: AppInfoPresentable, options: Options = OptionsManager.shared.options) async throws -> Signed {
 		let engine = RustEngine.shared
 		let log = SigningLog.shared
 		log.reset()
 		log.info(.localized("Preparing to sign %@", arguments: app.name ?? .localized("app")))
+
+		// Whether the copy being signed still carries its Watch folder, so a
+		// failure can point at the "Remove Watch Placeholder" option.
+		var watchLeft = false
 
 		do {
 			guard engine.hasSession else {
@@ -115,6 +119,14 @@ enum AppleIDSigner {
 			let copied = workDir.appendingPathComponent(sourceURL.lastPathComponent)
 			try FileManager.default.copyItem(at: sourceURL, to: copied)
 			log.info(.localized("Copied app bundle"))
+
+			let watch = copied.appendingPathComponent("Watch")
+			watchLeft = FileManager.default.fileExists(atPath: watch.path)
+			if options.removeWatchApp, watchLeft {
+				log.info(.localized("Removing Watch app"))
+				try FileManager.default.removeItem(at: watch)
+				watchLeft = false
+			}
 
 			let signedPath = try await engine.signIPA(
 				at: copied.path,
@@ -148,6 +160,9 @@ enum AppleIDSigner {
 			return signed
 		} catch {
 			log.recordFailure(error)
+			if watchLeft {
+				log.error(ErrorSummary.watchPlaceholderHint)
+			}
 			throw error
 		}
 	}

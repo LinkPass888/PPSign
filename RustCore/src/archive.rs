@@ -103,9 +103,13 @@ pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), S
                         #[cfg(unix)]
                         if let Some(mode) = entry.unix_mode() {
                             use std::os::unix::fs::PermissionsExt;
+                            // Keep only rwx bits (no setuid/setgid/sticky: iOS
+                            // refuses them in an app container) and always let
+                            // the owner read and write, since signing rewrites
+                            // the files it seals.
                             let _ = std::fs::set_permissions(
                                 &out,
-                                std::fs::Permissions::from_mode(mode),
+                                std::fs::Permissions::from_mode(mode & 0o777 | 0o600),
                             );
                         }
                     }

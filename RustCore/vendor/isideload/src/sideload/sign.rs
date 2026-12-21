@@ -3,6 +3,7 @@ use apple_codesign_quick::{
 };
 use plist::Dictionary;
 use rootcause::prelude::*;
+use std::path::Path;
 use tracing::info;
 
 use crate::{
@@ -76,11 +77,47 @@ pub fn sign(
             .to_string_lossy(),
         settings.entitlements_by_bundle_id.len()
     );
+    make_bundle_writable(&app.bundle.bundle_dir)?;
     sign_bundle(&app.bundle.bundle_dir, &settings).context(format!(
         "Failed to sign bundle: {}",
         app.bundle.bundle_dir.display()
     ))?;
 
+    Ok(())
+}
+
+/// Makes every regular file and directory under `dir` (and `dir` itself)
+/// writable by its owner (`mode | 0o200`), skipping symbolic links.
+///
+/// Apps imported before extraction cleaned archive modes can carry read-only
+/// files (and setuid/setgid bits iOS rejects); signing rewrites every file it
+/// seals, so fixing them here lets an already-imported `.app` sign without
+/// being imported again.
+pub fn make_bundle_writable(dir: &Path) -> Result<(), Report> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(dir)
+            .context(format!("Failed to inspect {}", dir.display()))?;
+        if meta.file_type().is_symlink() {
+            return Ok(());
+        }
+        if meta.is_dir() {
+            for entry in std::fs::read_dir(dir)
+                .context(format!("Failed to read {}", dir.display()))?
+            {
+                let entry = entry.context(format!("Failed to read {}", dir.display()))?;
+                make_bundle_writable(&entry.path())?;
+            }
+        }
+        let mode = meta.permissions().mode();
+        if mode & 0o200 == 0 {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode | 0o200))
+                .context(format!("Failed to make {} writable", dir.display()))?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
     Ok(())
 }
 
@@ -224,6 +261,36 @@ mod tests {
                 "com.zarz.mornye.TEAMID1234.PlayerWidget",
             ]
         );
+    }
+
+    /// An app imported before extraction cleaned archive modes can carry
+    /// read-only files and folders; signing makes them owner-writable, and
+    /// leaves symbolic links alone.
+    #[test]
+    fn makes_bundle_files_and_folders_owner_writable() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{symlink, PermissionsExt};
+            let dir = TempDir::new();
+            let root = dir.0.as_path();
+            let nested = root.join("Frameworks").join("Lib.framework");
+            std::fs::create_dir_all(&nested).unwrap();
+            let binary = nested.join("Lib");
+            std::fs::write(&binary, b"binary").unwrap();
+            std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o444)).unwrap();
+            std::fs::set_permissions(&root.join("Frameworks"), std::fs::Permissions::from_mode(0o555)).unwrap();
+            let link = root.join("link");
+            symlink("/nonexistent/target", &link).unwrap();
+
+            make_bundle_writable(root).unwrap();
+
+            let mode = |p: &std::path::Path| {
+                std::fs::symlink_metadata(p).unwrap().permissions().mode() & 0o777
+            };
+            assert_eq!(mode(&binary) & 0o200, 0o200);
+            assert_eq!(mode(&root.join("Frameworks")) & 0o200, 0o200);
+            assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        }
     }
 
     /// The user's keys go over the profile's, but never its App ID or team,

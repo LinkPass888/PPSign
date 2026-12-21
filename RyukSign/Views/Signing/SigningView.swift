@@ -406,7 +406,7 @@ extension SigningView {
 				guard let account = RustEngine.shared.signedInAccount ?? AppleAccountStore.selected else {
 					throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
 				}
-				let signed = try await AppleIDSigner.sign(app)
+				let signed = try await AppleIDSigner.sign(app, options: _temporaryOptions)
 				_isSigning = false
 				SigningIdentityStore.record(
 					.appleID(email: account.email),
@@ -434,7 +434,7 @@ extension SigningView {
 					SigningLog.shared.recordFailure(error)
 				}
 				Toast.error(
-					.localized("Signing failed: %@", arguments: ErrorSummary.reason(error.localizedDescription)),
+					.localized("Signing failed: %@", arguments: ErrorSummary.appleIDFailure(error, appDirectory: Storage.shared.getAppDirectory(for: app))),
 					duration: .sticky
 				)
 			}

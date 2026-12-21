@@ -222,6 +222,15 @@ impl Application {
                     "No Payload directory found in the application archive".to_string(),
                 ));
             }
+        } else {
+            // An `.app` directory handed over as it is (an app already in the
+            // library): remove the AppleDouble files macOS adds when zipping,
+            // but leave `Watch/` alone. Removing the Watch app is the "Remove
+            // Watch Placeholder" option's job, applied by the caller.
+            let removed = remove_apple_double(&bundle_path);
+            if removed > 0 {
+                info!("Left out {removed} AppleDouble file(s) macOS added to the app");
+            }
         }
         let bundle = Bundle::new(bundle_path)?;
 
@@ -655,6 +664,44 @@ mod tests {
         assert!(!dir.join("._Info.plist").exists());
         assert!(dir.join("._keep").exists());
         let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// An `.app` directory handed straight to `Application::new` (an app
+    /// already in the library) also loses macOS AppleDouble files, while its
+    /// Watch folder stays for the caller's "Remove Watch Placeholder" option.
+    #[test]
+    fn directory_path_cleans_apple_double_but_keeps_watch() {
+        let root = std::env::temp_dir().join(format!("isideload-dir-{}", uuid::Uuid::new_v4()));
+        let app_dir = root.join("T.app");
+        let watch = app_dir.join("Watch").join("W.app");
+        std::fs::create_dir_all(&watch).unwrap();
+        let info = |id: &str| {
+            let mut dict = plist::Dictionary::new();
+            dict.insert("CFBundleIdentifier".into(), id.into());
+            let mut out = Vec::new();
+            plist::to_writer_xml(&mut out, &dict).unwrap();
+            out
+        };
+        plist::to_file_xml(app_dir.join("Info.plist"), &{
+            let mut dict = plist::Dictionary::new();
+            dict.insert("CFBundleIdentifier".into(), "com.example.t".into());
+            dict
+        })
+        .unwrap();
+        std::fs::write(watch.join("Info.plist"), info("com.example.t.watchkitapp")).unwrap();
+        std::fs::write(
+            app_dir.join("._Info.plist"),
+            [&APPLE_DOUBLE[..], &[0u8; 40][..]].concat(),
+        )
+        .unwrap();
+        std::fs::write(app_dir.join("._keep"), b"not AppleDouble").unwrap();
+
+        let app = Application::new(app_dir.clone()).unwrap();
+        assert_eq!(app.bundle.bundle_identifier(), Some("com.example.t"));
+        assert!(!app_dir.join("._Info.plist").exists());
+        assert!(app_dir.join("._keep").exists());
+        assert!(app_dir.join("Watch").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 

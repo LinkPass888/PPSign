@@ -75,7 +75,7 @@ final class AutoSignManager {
 
 		if choice?.isAppleID == true {
 			do {
-				let signed = try await AppleIDSigner.sign(app)
+				let signed = try await AppleIDSigner.sign(app, options: options)
 				Storage.shared.deleteApp(for: app)
 				if installs { InstallQueue.shared.enqueue(signed) }
 				return .success(signed)

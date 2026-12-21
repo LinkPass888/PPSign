@@ -104789,6 +104789,20 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "签名失败：%@" } }
       }
     },
+    "The app still has its Watch folder. Turn on “Remove Watch Placeholder” in Signing Options and sign again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The app still has its Watch folder. Turn on “Remove Watch Placeholder” in Signing Options and sign again." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "应用里仍有 Watch 文件夹。请在签名设置中开启「移除 Watch 占位符」后重新签名。" } }
+      }
+    },
+    "Turning this off will make Apple ID signing fail." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Turning this off will make Apple ID signing fail." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关闭会导致 Apple ID 签名失败。" } }
+      }
+    },
     "Socket" : {
       "extractionState" : "manual",
       "localizations" : {

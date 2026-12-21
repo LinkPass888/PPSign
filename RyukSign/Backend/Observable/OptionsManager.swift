@@ -111,7 +111,7 @@ struct Options: Codable, Equatable {
 	/// Scan binaries for escape code before signing
 	var escapeScan: Bool
 	/// Remove the bundled Watch app (Watch/ folder) before signing
-	var removeWatchApp: Bool = false
+	var removeWatchApp: Bool = true
 	/// Resolved managed-tweak injections for this sign; per-sign working copy only. Optional so old saved options decode.
 	var tweakInjections: [TweakInjectionSpec]? = nil
 	/// Raw Info.plist overrides for this sign, kept as an XML plist blob so any value type survives.
@@ -173,7 +173,7 @@ struct Options: Codable, Equatable {
 		blockSandboxEscape: false,
 		removeAppGroups: false,
 		escapeScan: false,
-		removeWatchApp: false,
+		removeWatchApp: true,
 
 		// MARK: Experiments
 		

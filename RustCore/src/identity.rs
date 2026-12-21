@@ -29,7 +29,7 @@ use apple_codesign_quick::{sign_bundle, BundleSigningSettings, ProvisioningProfi
 use der::Decode;
 use isideload::sideload::application::{Application, SpecialApp};
 use isideload::sideload::bundle::Bundle;
-use isideload::sideload::sign::merge_extra_entitlements;
+use isideload::sideload::sign::{make_bundle_writable, merge_extra_entitlements};
 use plist::{Dictionary, Value};
 use rsa::pkcs8::EncodePrivateKey;
 use serde::Serialize;
@@ -710,6 +710,7 @@ fn sign_app(
         app.bundle.bundle_dir.file_name().unwrap_or_default().to_string_lossy(),
         settings.entitlements_by_bundle_id.len()
     );
+    make_bundle_writable(&app.bundle.bundle_dir).map_err(|e| format!("couldn't prepare the app for signing: {}", report_text(&e)))?;
     sign_bundle(&app.bundle.bundle_dir, &settings).map_err(|e| format!("couldn't sign the app: {e}"))?;
     Ok(app.bundle.bundle_dir.clone())
 }

@@ -10,6 +10,27 @@
 import Foundation
 
 enum ErrorSummary {
+	/// Whether the app bundle still carries its `Watch` folder, which is what
+	/// happens when "Remove Watch Placeholder" is turned off.
+	static func hasWatchFolder(at bundle: URL?) -> Bool {
+		guard let bundle else { return false }
+		return FileManager.default.fileExists(atPath: bundle.appendingPathComponent("Watch").path)
+	}
+
+	/// Guidance for an Apple ID signing failure on an app that still has its
+	/// Watch folder: removing it is what makes the sign go through.
+	static var watchPlaceholderHint: String {
+		String.localized("The app still has its Watch folder. Turn on “Remove Watch Placeholder” in Signing Options and sign again.")
+	}
+
+	/// The toast text for an Apple ID signing failure: the engine's reason, with
+	/// the Watch hint when the bundle still has a Watch folder.
+	static func appleIDFailure(_ error: Error, appDirectory: URL?) -> String {
+		let text = reason(error.localizedDescription)
+		guard hasWatchFolder(at: appDirectory) else { return text }
+		return "\(text) — \(watchPlaceholderHint)"
+	}
+
 	/// The innermost reason inside `message`.
 	///
 	/// Plain single-line messages come back unchanged (trimmed). A multi-line

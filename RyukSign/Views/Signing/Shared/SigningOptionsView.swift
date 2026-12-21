@@ -65,13 +65,6 @@ struct SigningOptionsView: View {
 			)
 
 			_toggle(
-				.localized("Remove Watch Placeholder"),
-				systemImage: "applewatch.slash",
-				isOn: $options.removeWatchApp,
-				temporaryValue: temporaryOptions?.removeWatchApp
-			)
-
-			_toggle(
 				.localized("Scan Before Signing"),
 				systemImage: "magnifyingglass",
 				isOn: $options.escapeScan,
@@ -209,8 +202,21 @@ struct SigningOptionsView: View {
 				isOn: $options.removeProvisioning,
 				temporaryValue: temporaryOptions?.removeProvisioning
 			)
+
+			_toggle(
+				.localized("Remove Watch Placeholder"),
+				systemImage: "applewatch.slash",
+				isOn: $options.removeWatchApp,
+				temporaryValue: temporaryOptions?.removeWatchApp
+			)
 		} footer: {
-			Text(.localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
+			VStack(alignment: .leading, spacing: 6) {
+				Text(.localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
+				if !options.removeWatchApp {
+					Text(.localized("Turning this off will make Apple ID signing fail."))
+						.foregroundStyle(.orange)
+				}
+			}
 		}
 		
 		Section {
