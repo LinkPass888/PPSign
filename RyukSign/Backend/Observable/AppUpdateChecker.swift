@@ -157,23 +157,15 @@ final class AppUpdateChecker: ObservableObject {
 		// any team suffix stripped — the signing team may not be one of
 		// the saved accounts (SideStore, a certificate, another ID).
 		let installedIDs = InstalledAppState.allBundleIDs()
-		var installedBySourceID: [String: String] = [:]
+		var seen: Set<String> = []
 		for source in sources {
 			for app in source.repository.apps {
-				guard let id = app.id, installedBySourceID[id] == nil else { continue }
-				if let match = installedIDs.first(where: { $0 == id || $0.hasPrefix(id + ".") }) {
-					installedBySourceID[id] = match
-				}
-			}
-		}
-		for source in sources {
-			for app in source.repository.apps {
-				guard let id = app.id,
-				      let bundleID = installedBySourceID[id],
-				      let version = InstalledAppState.current(for: bundleID)?.version
+				guard let id = app.id, seen.insert(id).inserted,
+				      let installed = InstalledAppState.installedSourceApp(id),
+				      let version = installed.state.version
 				else { continue }
 				library.append(LibraryEntry(
-					uuid: "device:\(bundleID)",
+					uuid: "device:\(installed.bundleID)",
 					key: id,
 					name: app.currentName,
 					version: version,
@@ -205,7 +197,7 @@ final class AppUpdateChecker: ObservableObject {
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
 			updates = result.updates
-			FileLogger.log("sources \(sources.count) apps \(sources.reduce(0) { $0 + $1.repository.apps.count }) installedIDs \(installedIDs.count) matched \(installedBySourceID.count) library \(library.count) entries, \(result.updates.count) updates: " + result.updates.map { "\($0.name) \($0.installedVersion)->\($0.best.version)" }.joined(separator: ", "), category: "updates")
+			FileLogger.log("sources \(sources.count) apps \(sources.reduce(0) { $0 + $1.repository.apps.count }) installedIDs \(installedIDs.count) library \(library.count) entries, \(result.updates.count) updates: " + result.updates.map { "\($0.name) \($0.installedVersion)->\($0.best.version)" }.joined(separator: ", "), category: "updates")
 		}
 	}
 
