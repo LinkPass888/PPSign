@@ -80,7 +80,7 @@ extension InstalledAppState {
 		guard _sourceIconLoading.insert(bundleID).inserted else { return nil }
 		Task.detached(priority: .utility) {
 			if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
-				await MainActor.run { _sourceIconCache[bundleID] = image }
+				await MainActor.run { _sourceIconCache[bundleID] = image; NotificationCenter.default.post(name: .init("PPSign.sourceIconLoaded"), object: nil) }
 			}
 		}
 		return nil

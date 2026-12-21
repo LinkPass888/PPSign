@@ -41,6 +41,7 @@ struct LibraryView: View {
         .flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
     @State private var _isPaired = false
     @State private var _deviceAppsLoaded = false
+    @State private var _iconTick = 0
 
     @State private var scrollProxy: ScrollViewProxy?
     
@@ -255,6 +256,9 @@ struct LibraryView: View {
             .onAppear {
                 scrollProxy = proxy
                 _refreshInstalledStates()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .init("PPSign.sourceIconLoaded"))) { _ in
+                _iconTick += 1
             }
             .onChange(of: _signedApps.count) { _ in
                 _refreshInstalledStates()
@@ -574,6 +578,7 @@ struct LibraryView: View {
     /// library icon when the same bundle ID is signed here.
     @ViewBuilder
     private func _deviceAppIcon(for app: RustEngine.SideloadedApp) -> some View {
+        let _ = _iconTick
         if let icon = InstalledAppState.icon(for: app.bundleID) {
             Image(uiImage: icon)
                 .resizable()
