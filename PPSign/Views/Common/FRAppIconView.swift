@@ -239,7 +239,7 @@ final class FRInstalledAppIconLoader: ObservableObject {
 	/// still looks consistent when IconServices returns nothing.
 	private static func _tintedFallback(_ image: UIImage, hex: String) -> UIImage {
 		let tint = UIColor(Color(hex: hex))
-		let format = UIGraphicsImageRendererFormat.defaultFormat()
+		let format = UIGraphicsImageRendererFormat.default()
 		format.scale = image.scale
 		format.opaque = false
 		let renderer = UIGraphicsImageRenderer(size: image.size, format: format)
