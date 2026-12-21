@@ -48,7 +48,6 @@ final class AutoSignManager {
 		if choice == nil {
 			choice = await _askIdentity(app)
 			guard let choice else { return .failure(AutoSignError.cancelled) }
-			SigningIdentityStore.record(choice, for: app.originalIdentifier ?? app.identifier)
 		}
 
 		if choice?.isAppleID == true {
