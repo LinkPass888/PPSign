@@ -301,7 +301,7 @@ extension SigningHandler {
 		entitlements["keychain-access-groups"] = isolated
 		try _useEntitlements(entitlements)
 
-		SigningLog.shared.info(.localized("Isolating keychain to %@", arguments: isolated.joined(separator: ", ")))
+		SigningLog.shared.info(.localized("Isolating keychain to %lld groups", arguments: isolated.count))
 	}
 
 	private func _removeAppGroups() throws {

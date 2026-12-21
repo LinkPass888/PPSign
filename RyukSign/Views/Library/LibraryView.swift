@@ -22,6 +22,7 @@ struct LibraryView: View {
     @State private var _selectedInfoAppPresenting: AnyApp?
     @State private var _sideloadedDetail: SideloadedDetailRoute?
     @State private var _refreshing: Set<String> = []
+    @State private var _refreshProgress: [String: Double] = [:]
     @State private var _selectedSigningAppPresenting: AnyApp?
     @State private var _isDownloadingPresenting = false
     @State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
@@ -254,6 +255,9 @@ struct LibraryView: View {
                 scrollProxy = proxy
                 _refreshInstalledStates()
             }
+            .onChange(of: _signedApps.count) { _ in
+                _refreshInstalledStates()
+            }
             .onChange(of: tabSelection.highlightedAppUUID) { newUUID in
                 if let uuid = newUUID {
                     withAnimation(.easeInOut(duration: 0.5)) {
@@ -285,7 +289,8 @@ struct LibraryView: View {
             signedAppsSection
         }
 
-        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active {
+        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active,
+           _showsSideloadedSection {
             sideloadedSection
         }
     }
@@ -374,8 +379,9 @@ struct LibraryView: View {
         var states: [String: InstalledAppState] = [:]
         for app in _signedApps {
             guard let id = app.identifier, states[id] == nil else { continue }
-            if let state = InstalledAppState.current(for: id) {
-                states[id] = state
+            // Apple ID signing installs as bundleID.teamID.
+            if let installed = InstalledAppState.installedSourceApp(id) {
+                states[id] = installed.state
             }
         }
         _installedStates = states
@@ -389,9 +395,14 @@ struct LibraryView: View {
     }
 
     private func _loadDeviceApps() async {
-        // Enumeration needs the loopback tunnel; without it the section
-        // falls back to local records instead of showing nothing.
-        guard LoopbackVPN.isTunnelUp else {
+        // Enumeration needs the loopback reachable. Probe the device
+        // address itself: a router loopback has no local tunnel
+        // interface, so looking for one misses it.
+        let reachable = await Task.detached(priority: .userInitiated) {
+            HeartbeatManager.shared.isRsd
+                || HeartbeatManager.shared.checkSocketConnection(timeoutInSeconds: 2).isConnected
+        }.value
+        guard reachable else {
             _deviceApps = []
             _deviceAppsLoaded = false
             return
@@ -407,7 +418,7 @@ struct LibraryView: View {
 
     /// Paired and enumeration succeeded: device rows. Otherwise local rows.
     private var _showsDeviceApps: Bool {
-        _isPaired && _deviceAppsLoaded
+        _isPaired && _deviceAppsLoaded && !_dedupedDeviceApps.isEmpty
     }
 
     @ViewBuilder
@@ -453,13 +464,7 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var sideloadedSection: some View {
-        if !_showsSideloadedSection {
-            NBSection(.localized("Sideloaded"), secondary: "0") {
-                Text(.localized("No sideloaded apps yet. Apps signed with your Apple ID or a certificate show here."))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        } else if _showsDeviceApps {
+        if _showsDeviceApps {
             NBSection(
                 .localized("Sideloaded"),
                 secondary: _dedupedDeviceApps.count.description
@@ -478,12 +483,13 @@ struct LibraryView: View {
 
                         Spacer()
 
-                        if let expiry = app.profileExpiry {
+                        if let expiry = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
+                            .compactMap({ $0 }).max() {
                             let info = expiry.expirationInfo()
                             Button {
                                 _renewDeviceApp(app)
                             } label: {
-                                _expiryCapsule(info, refreshing: _refreshing.contains(app.bundleID))
+                                _expiryCapsule(info, refreshing: _refreshing.contains(app.bundleID), progress: _refreshProgress[app.bundleID] ?? 0, expiry: _isAppleIDSigned(app) ? expiry : nil)
                             }
                             .buttonStyle(.plain)
                             .disabled(_refreshing.contains(app.bundleID))
@@ -518,7 +524,7 @@ struct LibraryView: View {
 
                         Spacer()
 
-                        if let info = _expiryInfo(for: app) {
+                        if let (info, expiry) = _expiryInfo(for: app) {
                             Button {
                                 if app.certificate == nil {
                                     _renewLocalApp(app)
@@ -526,7 +532,7 @@ struct LibraryView: View {
                                     _selectedSigningAppPresenting = AnyApp(base: app)
                                 }
                             } label: {
-                                _expiryCapsule(info, refreshing: app.identifier.map { _refreshing.contains($0) } ?? false)
+                                _expiryCapsule(info, refreshing: app.identifier.map { _refreshing.contains($0) } ?? false, progress: app.identifier.flatMap { _refreshProgress[$0] } ?? 0, expiry: app.certificate == nil ? expiry : nil)
                             }
                             .buttonStyle(.borderless)
                         }
@@ -571,48 +577,82 @@ struct LibraryView: View {
         }
     }
 
-    private func _expiryInfo(for app: Signed) -> Date.ExpirationInfo? {
+    private func _expiryInfo(for app: Signed) -> (Date.ExpirationInfo, Date)? {
         if let expiry = Storage.shared.getCertificate(from: app)?.expiration {
-            return expiry.expirationInfo()
+            return (expiry.expirationInfo(), expiry)
         }
         if app.certificate == nil, let id = app.identifier {
             let team = AppleAccountStore.selected?.teamID
             let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
             if let expiry = ProfileExpiryStore.expiry(for: resigned) {
-                return expiry.expirationInfo()
+                return (expiry.expirationInfo(), expiry)
             }
             // Never refreshed here: 7 days from signing.
             if let date = app.date {
-                return date.addingTimeInterval(7 * 24 * 3600).expirationInfo()
+                let expiry = date.addingTimeInterval(7 * 24 * 3600)
+                return (expiry.expirationInfo(), expiry)
             }
         }
         return nil
     }
 
-    /// SideStore-style expiry capsule; a spinner while refreshing.
+    /// SideStore-style expiry capsule: while refreshing, a fill sweeps
+    /// across the capsule showing progress.
     @ViewBuilder
-    private func _expiryCapsule(_ info: Date.ExpirationInfo, refreshing: Bool) -> some View {
-        HStack(spacing: 4) {
-            if refreshing {
-                ProgressView()
-                    .controlSize(.small)
-                    .tint(.white)
-            } else {
-                Image(systemName: "arrow.clockwise")
-                    .font(.caption.weight(.bold))
+    private func _expiryCapsule(_ info: Date.ExpirationInfo, refreshing: Bool, progress: Double = 0, expiry: Date? = nil) -> some View {
+        // SideStore's PillButton scale for self-signed apps, by calendar
+        // days remaining: 6+ green, 4-5 yellow, 2-3 orange, 0-1 and
+        // expired red. Colors are SideStore's Refresh* asset values.
+        let color: Color = expiry.map { date in
+            let days = Calendar.current.dateComponents([.day], from: Date(), to: date).day ?? 0
+            switch days {
+            case 2...3: return Color(red: 1.0, green: 0.584, blue: 0.0)
+            case 4...5: return Color(red: 1.0, green: 0.8, blue: 0.0)
+            case 6...: return Color(red: 0.204, green: 0.78, blue: 0.349)
+            default: return Color(red: 1.0, green: 0.231, blue: 0.188)
             }
-            Text(info.formatted)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
-        }
+        } ?? info.color
+        Text(info.formatted)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .frame(width: 76)
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(info.color.opacity(0.85), in: Capsule())
+        .background {
+            ZStack(alignment: .leading) {
+                Capsule().fill(color.opacity(0.35))
+                GeometryReader { geo in
+                    Capsule()
+                        .fill(color.opacity(0.9))
+                        .frame(width: geo.size.width * (refreshing ? max(progress, 0.08) : 1))
+                }
+            }
+            .clipShape(Capsule())
+            .animation(.easeInOut(duration: 0.4), value: progress)
+        }
+    }
+
+    /// Drives the capsule fill while a refresh runs: quick to most of the
+    /// way, then creeping until the real work finishes.
+    private func _driveRefreshProgress(_ key: String) {
+        _refreshProgress[key] = 0
+        Task {
+            let start = Date()
+            while _refreshing.contains(key) {
+                let elapsed = Date().timeIntervalSince(start)
+                _refreshProgress[key] = min(0.92, 1 - exp(-elapsed / 3.5))
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            _refreshProgress[key] = 1
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            _refreshProgress[key] = nil
+        }
     }
 
     private func _renewDeviceApp(_ app: RustEngine.SideloadedApp) {
         _refreshing.insert(app.bundleID)
+        _driveRefreshProgress(app.bundleID)
         // SideStore-style: fresh profile, no re-signing, no local copy.
         Task {
             do {
@@ -633,6 +673,7 @@ struct LibraryView: View {
     private func _renewLocalApp(_ app: Signed) {
         guard let id = app.identifier else { return }
         _refreshing.insert(id)
+        _driveRefreshProgress(id)
         let team = AppleAccountStore.selected?.teamID
         let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
         Task {

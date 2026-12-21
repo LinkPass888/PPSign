@@ -34,27 +34,6 @@ extension RustEngine {
 	/// Returns the bundle IDs actually refreshed.
 	func refreshProfiles(bundleIDs: [String]) async throws -> [String] {
 		guard !bundleIDs.isEmpty else { return [] }
-		// Like SideStore, refresh every profile on the device under this
-		// team too, so app extensions don't expire before their app.
-		let bundleIDs = await Task.detached(priority: .userInitiated) {
-			var ids = bundleIDs
-			let teams = AppleAccountStore.accounts.compactMap(\.teamID)
-			if let profiles = try? Self._provisioningProfiles(HeartbeatManager.shared) {
-				for data in profiles {
-					guard let plist = Self._profilePlist(data),
-					      let entitlements = plist["Entitlements"] as? [String: Any],
-					      let appID = entitlements["application-identifier"] as? String,
-					      !appID.hasSuffix(".*")
-					else { continue }
-					let team = (plist["TeamIdentifier"] as? [String])?.first
-						?? appID.split(separator: ".").first.map(String.init)
-					guard let team, teams.contains(team) else { continue }
-					let bundleID = String(appID.dropFirst(team.count + 1))
-					if !ids.contains(bundleID) { ids.append(bundleID) }
-				}
-			}
-			return ids
-		}.value
 		try await _ensureSession()
 		guard let session else {
 			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
@@ -83,6 +62,7 @@ extension RustEngine {
 			   let plist = Self._profilePlist(data),
 			   let expiry = plist["ExpirationDate"] as? Date {
 				ProfileExpiryStore.record(bundleID: bundleID, expiry: expiry)
+				FileLogger.log("\(bundleID) new profile expires \(expiry)", category: "refresh")
 			}
 		}
 		try await Task.detached(priority: .userInitiated) {

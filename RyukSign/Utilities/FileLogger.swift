@@ -83,6 +83,7 @@ enum FileLogger {
 	private static func _timestamp() -> String {
 		let f = ISO8601DateFormatter()
 		f.formatOptions = [.withInternetDateTime]
+		f.timeZone = .current
 		return f.string(from: Date())
 	}
 }
