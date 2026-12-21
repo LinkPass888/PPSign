@@ -67,8 +67,6 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				throw IDeviceSwiftError(afc_make_directory_result)
 			}
 			
-			print("1")
-			
 			let remoteDir = "/\(stagingDir)/\(self._uuid).ipa"
 			
 			let afc_file_open_result = afc_file_open(afcClient, remoteDir, AfcWrOnly, &fileHandle)
@@ -76,40 +74,50 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				throw IDeviceSwiftError(afc_file_open_result)
 			}
 			
-			print("2")
-			
 			try await self._updateStatus(with: .sendingPayload)
 			
 			guard let fileHandle = fileHandle else {
 				throw IDeviceSwiftError(message: "Missing File Handle")
 			}
 			
-			let data = try Data(contentsOf: url)
-			let totalSize = data.count
-			let chunkSize = 64 * 1024 * 1024 // 67mb
-			var totalBytesWritten = 0
-			
-			guard let rawBuffer = data.withUnsafeBytes({ $0.baseAddress })?.assumingMemoryBound(to: UInt8.self) else {
-				throw IDeviceSwiftError(message: "Error writing to AFC")
+			// Stream the IPA in fixed-size chunks instead of reading it all into memory.
+			let totalSize = Int64(
+				((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value ?? 0
+			)
+			guard totalSize > 0 else {
+				throw IDeviceSwiftError(message: .localized("The IPA file is empty or unreadable"))
 			}
 			
-			while totalBytesWritten < totalSize {
-				let bytesLeft = totalSize - totalBytesWritten
-				let bytesToWrite = min(chunkSize, bytesLeft)
-				let writePtr = rawBuffer.advanced(by: totalBytesWritten)
+			let sourceHandle = try FileHandle(forReadingFrom: url)
+			defer { try? sourceHandle.close() }
+			
+			let chunkSize = 8 * 1024 * 1024 // 8 MB
+			var totalBytesWritten: Int64 = 0
+			var lastReportedProgress = -1.0
+			var lastReportTime = Date.distantPast
+			
+			while true {
+				try Task.checkCancellation()
+				guard let chunk = try sourceHandle.read(upToCount: chunkSize), !chunk.isEmpty else { break }
 				
-				let result = afc_file_write(fileHandle, writePtr, bytesToWrite)
-				if result != nil {
-					throw IDeviceSwiftError(result)
+				let writeError: UnsafeMutablePointer<IdeviceFfiError>? = chunk.withUnsafeBytes { raw in
+					guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return nil }
+					return afc_file_write(fileHandle, base, chunk.count)
+				}
+				if let writeError {
+					throw IDeviceSwiftError(writeError)
 				}
 				
-				totalBytesWritten += bytesToWrite
+				totalBytesWritten += Int64(chunk.count)
 				
 				let progress = Double(totalBytesWritten) / Double(totalSize)
-				try await self._updateUploadProgress(with: progress)
+				let now = Date()
+				if progress >= 1 || progress - lastReportedProgress >= 0.005 || now.timeIntervalSince(lastReportTime) >= 0.1 {
+					lastReportedProgress = progress
+					lastReportTime = now
+					try await self._updateUploadProgress(with: progress)
+				}
 			}
-			
-			print(2)
 			
 			let afc_file_close_result = afc_file_close(fileHandle)
 			guard afc_file_close_result == nil else {
@@ -130,8 +138,6 @@ public class InstallationProxy: Identifiable, ObservableObject {
 					throw IDeviceSwiftError(installation_proxy_connect_result)
 				}
 			}
-			
-			print(4)
 			
 			let installError: UnsafeMutablePointer<IdeviceFfiError>? = remoteDir.withCString { cString in
 				let context = Unmanaged.passUnretained(self).toOpaque()

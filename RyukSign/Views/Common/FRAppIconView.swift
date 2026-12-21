@@ -169,3 +169,120 @@ struct FRAppIconView: View {
 		)
 	}
 }
+
+/// Generates an installed (device) app's icon from its on-disk bundle so the
+/// Dynamic Icons / Tinted Icons settings apply, with the registry's rendered
+/// icon as the fallback.
+@MainActor
+final class FRInstalledAppIconLoader: ObservableObject {
+	@Published private(set) var image: UIImage?
+	private var task: Task<Void, Never>?
+	private var bundleURL: URL?
+
+	func load(bundleID: String, appearance: FRIconAppearance, tint: String, isTinted: Bool, dynamic: Bool) {
+		let url = InstalledAppState.installedBundleURL(for: bundleID)
+		if self.bundleURL != url {
+			self.bundleURL = url
+			image = nil
+		}
+		task?.cancel()
+
+		if let url, let cached = FRIconCache.shared.image(for: url, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic) {
+			image = cached
+			return
+		}
+
+		// The registry's rendered icon shows immediately; the IconServices pass
+		// below upgrades it to the dynamic/tinted variant when available.
+		if let fallback = InstalledAppState.icon(for: bundleID) {
+			image = fallback
+		}
+
+		guard let url else { return }
+
+		task = Task {
+			let generated: UIImage? = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+				return iconTest(url)
+			}.value
+
+			guard !Task.isCancelled, let generated else { return }
+			FRIconCache.shared.insert(generated, for: url, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic)
+			self.image = generated
+		}
+	}
+
+	func cancel() {
+		task?.cancel()
+	}
+}
+
+/// Icon for a sideloaded device row: the local record's icon when PPSign signed
+/// it here, otherwise the installed bundle's icon (dynamic/tinted aware) with
+/// the device registry / source icon as fallbacks.
+struct FRInstalledAppIconView: View {
+	let bundleID: String
+	let localApp: AppInfoPresentable?
+	let sourceIconURL: URL?
+	let size: CGFloat
+
+	@ViewBuilder
+	var body: some View {
+		if let localApp {
+			FRAppIconView(app: localApp, size: size)
+		} else {
+			_InstalledDeviceIconBody(bundleID: bundleID, sourceIconURL: sourceIconURL, size: size)
+		}
+	}
+}
+
+private struct _InstalledDeviceIconBody: View {
+	let bundleID: String
+	let sourceIconURL: URL?
+	let size: CGFloat
+
+	@Environment(\.colorScheme) private var colorScheme
+	@StateObject private var loader = FRInstalledAppIconLoader()
+	@StateObject private var sourceLoader = SourceIconLoader()
+
+	@AppStorage("Feather.userTintColor") private var selectedColorHex: String = Color.defaultUserTintHex
+	@AppStorage("Feather.shouldTintIcons") private var shouldTintIcons: Bool = false
+	@AppStorage("Feather.shouldChangeIconsBasedOffStyle") private var shouldChangeIconsBasedOffStyle: Bool = false
+
+	private var appearance: FRIconAppearance {
+		colorScheme == .dark ? .dark : .light
+	}
+
+	var body: some View {
+		Group {
+			if let image = loader.image ?? sourceLoader.image {
+				Image(uiImage: image)
+					.appIconStyle(size: size)
+			} else {
+				RoundedRectangle(cornerRadius: size * 0.2337, style: .continuous)
+					.fill(Color(.quaternarySystemFill))
+					.frame(width: size, height: size)
+					.overlay {
+						Image(systemName: "app.dashed")
+							.font(.title2)
+							.foregroundStyle(.secondary)
+					}
+			}
+		}
+		.task(id: "\(bundleID)|\(appearance.rawValue)|\(selectedColorHex)|\(shouldTintIcons)|\(shouldChangeIconsBasedOffStyle)") {
+			loader.load(
+				bundleID: bundleID,
+				appearance: appearance,
+				tint: selectedColorHex,
+				isTinted: shouldTintIcons,
+				dynamic: shouldChangeIconsBasedOffStyle
+			)
+			if loader.image == nil, let sourceIconURL {
+				sourceLoader.load(bundleID: bundleID, url: sourceIconURL)
+			}
+		}
+		.onDisappear {
+			loader.cancel()
+			sourceLoader.cancel()
+		}
+	}
+}

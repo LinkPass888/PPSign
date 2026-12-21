@@ -7,6 +7,7 @@
 
 import Foundation
 import UIKit
+import Combine
 
 struct InstalledAppState: Equatable, CustomStringConvertible {
 	let version: String?
@@ -123,19 +124,30 @@ extension InstalledAppState {
 		return apps.compactMap { $0.read("applicationIdentifier") as? String }
 	}
 
-	private static var _sourceIconCache: [String: UIImage] = [:]
-	private static var _sourceIconLoading: Set<String> = []
+	@MainActor private static var _sourceIconCache: [String: UIImage] = [:]
 
-	/// Source icon, downloaded once and kept for the session.
-	static func sourceIcon(for bundleID: String, url: URL) -> UIImage? {
-		if let cached = _sourceIconCache[bundleID] { return cached }
-		guard _sourceIconLoading.insert(bundleID).inserted else { return nil }
-		Task.detached(priority: .utility) {
-			if let data = try? Data(contentsOf: url), let image = UIImage(data: data) {
-				await MainActor.run { _sourceIconCache[bundleID] = image; NotificationCenter.default.post(name: .init("PPSign.sourceIconLoaded"), object: nil) }
-			}
-		}
-		return nil
+	/// Source icon already loaded this session, if any.
+	@MainActor
+	static func cachedSourceIcon(for bundleID: String) -> UIImage? {
+		_sourceIconCache[bundleID]
+	}
+
+	@MainActor
+	static func storeSourceIcon(_ image: UIImage, for bundleID: String) {
+		_sourceIconCache[bundleID] = image
+	}
+
+	/// The installed app's bundle on disk, so its icon can be rendered through
+	/// the same IconServices path (dynamic/tinted aware) as library icons.
+	static func installedBundleURL(for bundleID: String) -> URL? {
+		guard
+			let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvblByb3h5")!, encoding: .utf8),
+			let selectorName = String(data: Data(base64Encoded: "YXBwbGljYXRpb25Qcm94eUZvcklkZW50aWZpZXI6")!, encoding: .utf8),
+			let proxyClass = NSClassFromString(className) as? NSObject.Type,
+			proxyClass.responds(to: NSSelectorFromString(selectorName)),
+			let proxy = proxyClass.perform(NSSelectorFromString(selectorName), with: bundleID)?.takeUnretainedValue() as? NSObject
+		else { return nil }
+		return proxy.read("bundleURL") as? URL
 	}
 
 	/// Opens an installed app by bundle ID.
@@ -180,6 +192,38 @@ extension InstalledAppState {
 			}
 		}
 		return nil
+	}
+}
+
+/// Loads a source's icon for one row and publishes it only to that row.
+@MainActor
+final class SourceIconLoader: ObservableObject {
+	@Published private(set) var image: UIImage?
+	private var _task: Task<Void, Never>?
+	private var _loadedBundleID: String?
+
+	func load(bundleID: String, url: URL) {
+		if _loadedBundleID == bundleID, image != nil { return }
+		_loadedBundleID = bundleID
+		if let cached = InstalledAppState.cachedSourceIcon(for: bundleID) {
+			image = cached
+			return
+		}
+		image = nil
+		_task?.cancel()
+		_task = Task { [weak self] in
+			let loaded = await Task.detached(priority: .utility) { () -> UIImage? in
+				guard let data = try? Data(contentsOf: url) else { return nil }
+				return UIImage(data: data)
+			}.value
+			guard !Task.isCancelled, let loaded else { return }
+			InstalledAppState.storeSourceIcon(loaded, for: bundleID)
+			self?.image = loaded
+		}
+	}
+
+	func cancel() {
+		_task?.cancel()
 	}
 }
 

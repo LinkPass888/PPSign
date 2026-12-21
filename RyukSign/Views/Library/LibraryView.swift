@@ -13,7 +13,7 @@ import NimbleExtensions
 
 // MARK: - View
 struct LibraryView: View {
-    @StateObject var downloadManager = DownloadManager.shared
+    private let downloadManager = DownloadManager.shared
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
     @ObservedObject private var _updateChecker = AppUpdateChecker.shared
     @ObservedObject private var _sources = SourcesViewModel.shared
@@ -24,7 +24,6 @@ struct LibraryView: View {
     @State private var _selectedInfoAppPresenting: AnyApp?
     @State private var _sideloadedDetail: SideloadedDetailRoute?
     @State private var _refreshing: Set<String> = []
-    @State private var _refreshProgress: [String: Double] = [:]
     @State private var _selectedSigningAppPresenting: AnyApp?
     @State private var _isDownloadingPresenting = false
     @State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
@@ -43,18 +42,7 @@ struct LibraryView: View {
         .flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
     @State private var _isPaired = false
     @State private var _deviceAppsLoaded = false
-    @State private var _iconTick = 0
     @State private var _sourceIconIndex: [String: URL] = [:]
-
-    /// Reused across every expiry capsule render instead of allocating a new
-    /// DateComponentsFormatter for each row.
-    private static let _expiryFormatter: DateComponentsFormatter = {
-        let formatter = DateComponentsFormatter()
-        formatter.unitsStyle = .full
-        formatter.allowedUnits = [.day, .hour, .minute]
-        formatter.maximumUnitCount = 1
-        return formatter
-    }()
 
     @State private var scrollProxy: ScrollViewProxy?
     
@@ -277,9 +265,6 @@ struct LibraryView: View {
             .onReceive(_sources.$sources) { sources in
                 _sourceIconIndex = Self._makeSourceIconIndex(sources)
             }
-            .onReceive(NotificationCenter.default.publisher(for: .init("PPSign.sourceIconLoaded"))) { _ in
-                _iconTick += 1
-            }
             .onChange(of: _signedApps.count) { _ in
                 _refreshInstalledStates()
             }
@@ -409,6 +394,7 @@ struct LibraryView: View {
     }
 
     private func _refreshInstalledStates() {
+        let start = CFAbsoluteTimeGetCurrent()
         var states: [String: InstalledAppState] = [:]
         // One registry snapshot + index per refresh instead of one per app.
         let bundleIndex = InstalledAppState.bundleIndex()
@@ -442,6 +428,10 @@ struct LibraryView: View {
             UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
             AppUpdateChecker.shared.recompute()
         }
+        FileLogger.log(
+            "perf library.refreshInstalledStates \(String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - start) * 1000))ms signed=\(_signedApps.count) installed=\(states.count) patched=\(patched)",
+            category: "perf"
+        )
         _isPaired = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
         if _isPaired {
             Task { await _loadDeviceApps() }
@@ -525,39 +515,7 @@ struct LibraryView: View {
             secondary: (_displayDeviceApps.count + _extraLocalApps.count).description
         ) {
             ForEach(_displayDeviceApps) { app in
-                HStack(spacing: NBSpacing.row) {
-                    _deviceAppIcon(for: app)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        NBTitleWithSubtitleView(
-                            title: app.name ?? app.bundleID,
-                            subtitle: "\(app.version ?? .localized("Unknown")) • \(app.bundleID)",
-                            linelimit: 0
-                        )
-                    }
-
-                    Spacer()
-
-                    if let expiry = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
-                        .compactMap({ $0 }).max() {
-                        let info = expiry.expirationInfo()
-                        Button {
-                            _renewDeviceApp(app)
-                        } label: {
-                            _expiryCapsule(info, refreshing: _refreshing.contains(app.bundleID), progress: _refreshProgress[app.bundleID] ?? 0, expiry: _isAppleIDSigned(app) ? expiry : nil)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(_refreshing.contains(app.bundleID))
-                    }
-                }
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    _sideloadedDetail = SideloadedDetailRoute(
-                        deviceApp: app,
-                        localApp: _signedApps.first { $0.identifier == app.bundleID }
-                    )
-                }
+                _deviceRow(app)
             }
             ForEach(_extraLocalApps, id: \.uuid) { app in
                 HStack(spacing: NBSpacing.row) {
@@ -581,7 +539,7 @@ struct LibraryView: View {
                                 _selectedSigningAppPresenting = AnyApp(base: app)
                             }
                         } label: {
-                            _expiryCapsule(info, refreshing: app.identifier.map { _refreshing.contains($0) } ?? false, progress: app.identifier.flatMap { _refreshProgress[$0] } ?? 0, expiry: app.certificate == nil ? expiry : nil)
+                            ExpiryCapsuleView(info: info, refreshing: app.identifier.map { _refreshing.contains($0) } ?? false, expiry: app.certificate == nil ? expiry : nil)
                         }
                         .buttonStyle(.borderless)
                     }
@@ -602,36 +560,93 @@ struct LibraryView: View {
         }
     }
 
-    /// Device rows have no icon in installation_proxy data; reuse the local
-    /// library icon when the same bundle ID is signed here.
+    /// Local "Signed" record matching a device bundle ID (exact or team-suffixed).
+    private func _localRecord(for app: RustEngine.SideloadedApp) -> Signed? {
+        _signedApps.first { $0.identifier == app.bundleID }
+            ?? _signedApps.first { signed in
+                guard let id = signed.identifier else { return false }
+                return app.bundleID.hasPrefix(id + ".")
+            }
+    }
+
     @ViewBuilder
-    private func _deviceAppIcon(for app: RustEngine.SideloadedApp) -> some View {
-        let _ = _iconTick
-        if let icon = InstalledAppState.icon(for: app.bundleID) {
-            Image(uiImage: icon)
-                .resizable()
-                .frame(width: 57, height: 57)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-        } else if let local = _signedApps.first(where: { signed in
-            guard let id = signed.identifier else { return false }
-            return id == app.bundleID || app.bundleID.hasPrefix(id + ".")
-        }) {
-            FRAppIconView(app: local, size: 57)
-        } else if let iconURL = _sourceIconURL(for: app.bundleID),
-                  let icon = InstalledAppState.sourceIcon(for: app.bundleID, url: iconURL) {
-            Image(uiImage: icon)
-                .resizable()
-                .frame(width: 57, height: 57)
-                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .fill(Color(.quaternarySystemFill))
-                .frame(width: 57, height: 57)
-                .overlay {
-                    Image(systemName: "app.dashed")
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
+    private func _deviceRow(_ app: RustEngine.SideloadedApp) -> some View {
+        let local = _localRecord(for: app)
+        HStack(spacing: NBSpacing.row) {
+            FRInstalledAppIconView(
+                bundleID: app.bundleID,
+                localApp: local,
+                sourceIconURL: _sourceIconURL(for: app.bundleID),
+                size: 57
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                NBTitleWithSubtitleView(
+                    title: app.name ?? app.bundleID,
+                    subtitle: "\(app.version ?? .localized("Unknown")) • \(app.bundleID)",
+                    linelimit: 0
+                )
+            }
+
+            Spacer()
+
+            if let expiry = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
+                .compactMap({ $0 }).max() {
+                let info = expiry.expirationInfo()
+                Button {
+                    _renewDeviceApp(app)
+                } label: {
+                    ExpiryCapsuleView(
+                        info: info,
+                        refreshing: _refreshing.contains(app.bundleID),
+                        expiry: _isAppleIDSigned(app) ? expiry : nil
+                    )
                 }
+                .buttonStyle(.plain)
+                .disabled(_refreshing.contains(app.bundleID))
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            _sideloadedDetail = SideloadedDetailRoute(deviceApp: app, localApp: local)
+        }
+        .contextMenu {
+            Button {
+                InstalledAppState.open(bundleID: app.bundleID)
+            } label: {
+                Label(.localized("Open"), systemImage: "arrow.up.forward.app")
+            }
+            if let local {
+                Button {
+                    _selectedSigningAppPresenting = AnyApp(base: local)
+                } label: {
+                    Label(.localized("Re-sign"), systemImage: "signature")
+                }
+            }
+            Button {
+                UIPasteboard.general.string = app.bundleID
+            } label: {
+                Label(.localized("Copy Bundle ID"), systemImage: "doc.on.doc")
+            }
+            if let local {
+                Button(role: .destructive) {
+                    // Local record only; the installed app stays.
+                    Storage.shared.trashApps([local])
+                    _refreshInstalledStates()
+                } label: {
+                    Label(.localized("Delete Local Record"), systemImage: "trash")
+                }
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if let local {
+                Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+                    // Local record only; the installed app stays.
+                    Storage.shared.trashApps([local])
+                    _refreshInstalledStates()
+                }
+            }
         }
     }
 
@@ -674,69 +689,8 @@ struct LibraryView: View {
         return nil
     }
 
-    /// SideStore-style expiry capsule: while refreshing, a fill sweeps
-    /// across the capsule showing progress.
-    @ViewBuilder
-    private func _expiryCapsule(_ info: Date.ExpirationInfo, refreshing: Bool, progress: Double = 0, expiry: Date? = nil) -> some View {
-        // SideStore's PillButton scale for self-signed apps, by calendar
-        // days remaining: 6+ green, 4-5 yellow, 2-3 orange, 0-1 and
-        // expired red. Colors are SideStore's Refresh* asset values.
-        let color: Color = expiry.map { date in
-            let days = Calendar.current.dateComponents([.day], from: Date(), to: date).day ?? 0
-            switch days {
-            case 2...3: return Color(red: 1.0, green: 0.584, blue: 0.0)
-            case 4...5: return Color(red: 1.0, green: 0.8, blue: 0.0)
-            case 6...: return Color(red: 0.204, green: 0.78, blue: 0.349)
-            default: return Color(red: 1.0, green: 0.231, blue: 0.188)
-            }
-        } ?? info.color
-        // SideStore's PillButton title: DateComponentsFormatter over
-        // day/hour/minute, one unit — a fresh 7-day profile reads
-        // "7 days" instead of truncating to 6.
-        Text(expiry.map { date in
-            if date <= Date() { return info.formatted }
-            return Self._expiryFormatter.string(from: Date(), to: date) ?? info.formatted
-        } ?? info.formatted)
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(1)
-            .frame(width: 76)
-        .foregroundStyle(.white)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background {
-            ZStack(alignment: .leading) {
-                Capsule().fill(color.opacity(0.35))
-                GeometryReader { geo in
-                    Capsule()
-                        .fill(color.opacity(0.9))
-                        .frame(width: geo.size.width * (refreshing ? max(progress, 0.08) : 1))
-                }
-            }
-            .clipShape(Capsule())
-            .animation(.easeInOut(duration: 0.4), value: progress)
-        }
-    }
-
-    /// Drives the capsule fill while a refresh runs: quick to most of the
-    /// way, then creeping until the real work finishes.
-    private func _driveRefreshProgress(_ key: String) {
-        _refreshProgress[key] = 0
-        Task {
-            let start = Date()
-            while _refreshing.contains(key) {
-                let elapsed = Date().timeIntervalSince(start)
-                _refreshProgress[key] = min(0.92, 1 - exp(-elapsed / 3.5))
-                try? await Task.sleep(nanoseconds: 100_000_000)
-            }
-            _refreshProgress[key] = 1
-            try? await Task.sleep(nanoseconds: 350_000_000)
-            _refreshProgress[key] = nil
-        }
-    }
-
     private func _renewDeviceApp(_ app: RustEngine.SideloadedApp) {
         _refreshing.insert(app.bundleID)
-        _driveRefreshProgress(app.bundleID)
         // SideStore-style: fresh profile, no re-signing, no local copy.
         Task {
             do {
@@ -757,7 +711,6 @@ struct LibraryView: View {
     private func _renewLocalApp(_ app: Signed) {
         guard let id = app.identifier else { return }
         _refreshing.insert(id)
-        _driveRefreshProgress(id)
         let team = AppleAccountStore.selected?.teamID
         let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
         Task {
@@ -1122,4 +1075,86 @@ struct SideloadedDetailRoute: Identifiable {
     var deviceApp: RustEngine.SideloadedApp?
     var localApp: Signed?
     var id: String { deviceApp?.bundleID ?? localApp?.uuid ?? "" }
+}
+
+/// SideStore-style expiry capsule: while refreshing, a fill sweeps across the
+/// capsule showing progress. Progress lives in this subview so a refresh only
+/// redraws one capsule instead of the whole library list.
+private struct ExpiryCapsuleView: View {
+    let info: Date.ExpirationInfo
+    let refreshing: Bool
+    let expiry: Date?
+
+    @State private var _progress: Double = 0
+
+    // Reused across capsule renders instead of allocating a formatter per row.
+    private static let _expiryFormatter: DateComponentsFormatter = {
+        let formatter = DateComponentsFormatter()
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = [.day, .hour, .minute]
+        formatter.maximumUnitCount = 1
+        return formatter
+    }()
+
+    // SideStore's PillButton scale for self-signed apps, by calendar
+    // days remaining: 6+ green, 4-5 yellow, 2-3 orange, 0-1 and
+    // expired red. Colors are SideStore's Refresh* asset values.
+    private var _color: Color {
+        expiry.map { date in
+            let days = Calendar.current.dateComponents([.day], from: Date(), to: date).day ?? 0
+            switch days {
+            case 2...3: return Color(red: 1.0, green: 0.584, blue: 0.0)
+            case 4...5: return Color(red: 1.0, green: 0.8, blue: 0.0)
+            case 6...: return Color(red: 0.204, green: 0.78, blue: 0.349)
+            default: return Color(red: 1.0, green: 0.231, blue: 0.188)
+            }
+        } ?? info.color
+    }
+
+    // SideStore's PillButton title: DateComponentsFormatter over
+    // day/hour/minute, one unit — a fresh 7-day profile reads
+    // "7 days" instead of truncating to 6.
+    private var _title: String {
+        expiry.map { date in
+            if date <= Date() { return info.formatted }
+            return Self._expiryFormatter.string(from: Date(), to: date) ?? info.formatted
+        } ?? info.formatted
+    }
+
+    private var _fill: Double {
+        refreshing ? max(_progress, 0.08) : 1
+    }
+
+    var body: some View {
+        Text(_title)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background {
+                ZStack(alignment: .leading) {
+                    Capsule().fill(_color.opacity(0.35))
+                    Capsule()
+                        .fill(_color.opacity(0.9))
+                        .scaleEffect(x: _fill, anchor: .leading)
+                }
+            }
+            .clipShape(Capsule())
+            .animation(.easeInOut(duration: 0.4), value: _fill)
+            .task(id: refreshing) {
+                guard refreshing else {
+                    _progress = 0
+                    return
+                }
+                let start = Date()
+                _progress = 0
+                while !Task.isCancelled {
+                    let elapsed = Date().timeIntervalSince(start)
+                    _progress = min(0.92, 1 - exp(-elapsed / 3.5))
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+            }
+    }
 }

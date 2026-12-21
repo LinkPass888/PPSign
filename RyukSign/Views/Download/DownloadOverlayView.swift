@@ -15,7 +15,6 @@ struct DownloadOverlaySheetContent: View {
     @Binding var isPresented: Bool
     @StateObject private var model = DownloadsSummaryModel()
     @State private var currentSpeed: Int64 = 0
-    @State private var speedObserver: AnyCancellable?
     @AppStorage("Feather.downloadOverlayTheme") private var overlayTheme: String = "default"
     @Environment(\.colorScheme) private var colorScheme
 
@@ -203,9 +202,9 @@ struct DownloadOverlaySheetContent: View {
         .background(overlayBackgroundColor)
         .onAppear {
             model.bind(to: activeDownloads)
-            speedObserver = downloadManager.$currentDownloadSpeed
-                .receive(on: DispatchQueue.main)
-                .sink { currentSpeed = $0 }
+        }
+        .onReceive(downloadManager.speedModel.$bytesPerSecond) { speed in
+            currentSpeed = speed
         }
         .onChange(of: activeDownloads.map { $0.id }) { _ in
             model.bind(to: activeDownloads)
@@ -276,16 +275,19 @@ struct DownloadOverlaySheetContent: View {
             : "\(percent) • \(formatSpeed(currentSpeed))"
     }
 
-    private func formatSpeed(_ bytesPerSecond: Int64) -> String {
-        guard bytesPerSecond > 0 else {
-            return "0 KB/s"
-        }
-
+    private static let _speedFormatter: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .binary
         formatter.allowedUnits = [.useKB, .useMB, .useGB]
         formatter.includesUnit = true
         formatter.isAdaptive = true
-        return formatter.string(fromByteCount: bytesPerSecond) + "/s"
+        return formatter
+    }()
+
+    private func formatSpeed(_ bytesPerSecond: Int64) -> String {
+        guard bytesPerSecond > 0 else {
+            return "0 KB/s"
+        }
+        return Self._speedFormatter.string(fromByteCount: bytesPerSecond) + "/s"
     }
 }

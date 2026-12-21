@@ -55,7 +55,7 @@ final class SigningHandler: NSObject {
 
 		let movedAppURL = _uniqueWorkDir.appendingPathComponent(appUrl.lastPathComponent)
 
-		try _fileManager.copyItem(at: appUrl, to: movedAppURL)
+		try _fileManager.cloneOrCopyItem(at: appUrl, to: movedAppURL)
 		_movedAppPath = movedAppURL
 		SigningLog.shared.info(.localized("Copied app bundle"))
 
@@ -177,12 +177,14 @@ final class SigningHandler: NSObject {
 			throw SigningFileHandlerError.missingCertifcate
 		}
 		
-		try await self.move()
-		try await self.addToDatabase()
-		
+		// Signing failed: stop before moving the bundle into Signed/ or
+		// recording a broken entry in the library.
 		if let error = handler.hadError {
 			throw error
 		}
+		
+		try await self.move()
+		try await self.addToDatabase()
 	}
 	
 	func move() async throws {

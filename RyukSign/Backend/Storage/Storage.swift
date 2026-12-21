@@ -72,7 +72,10 @@ final class Storage: ObservableObject {
 	}
 
 	private func _loadPersistentStoreAggressively() {
+		let start = CFAbsoluteTimeGetCurrent()
 		container.loadPersistentStores { description, error in
+			let loadMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+			FileLogger.log("perf coredata.open \(String(format: "%.1f", loadMs))ms failed=\(error != nil)", category: "perf")
 			guard let error = error as NSError? else { return }
 			Logger.misc.error("CoreData load failed: \(error)")
 

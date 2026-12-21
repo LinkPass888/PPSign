@@ -38,9 +38,11 @@ final class ArchiveHandler: NSObject {
 		let payloadUrl = _uniqueWorkDir.appendingPathComponent("Payload")
 		let movedAppURL = payloadUrl.appendingPathComponent(appUrl.lastPathComponent)
 
-		try _fileManager.createDirectoryIfNeeded(at: payloadUrl)
-		
-		try _fileManager.copyItem(at: appUrl, to: movedAppURL)
+		try await Task.detached(priority: .userInitiated) {
+			let fm = FileManager.default
+			try fm.createDirectoryIfNeeded(at: payloadUrl)
+			try fm.cloneOrCopyItem(at: appUrl, to: movedAppURL)
+		}.value
 		_payloadUrl = payloadUrl
 	}
 	

@@ -13,6 +13,12 @@ import BackgroundTasks
 import ActivityKit
 import AltSourceKit
 
+/// Isolated speed publisher: written once a second while downloading, so only
+/// views that show speed observe it instead of every DownloadManager observer.
+final class DownloadSpeedModel: ObservableObject {
+	@Published var bytesPerSecond: Int64 = 0
+}
+
 class DownloadManager: NSObject, ObservableObject {
 	static let shared = DownloadManager()
 
@@ -24,7 +30,8 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	@Published var downloads: [Download] = []
 	@Published var recent: [DownloadRecord] = []
-	@Published var currentDownloadSpeed: Int64 = 0
+	let speedModel = DownloadSpeedModel()
+	var currentDownloadSpeed: Int64 { speedModel.bytesPerSecond }
 
 	var manualDownloads: [Download] {
 		downloads.filter { isManualDownload($0.id) }
@@ -86,6 +93,7 @@ class DownloadManager: NSObject, ObservableObject {
 	var finishedDownloadingIDs: Set<String> = []
 
 	override init() {
+		let start = CFAbsoluteTimeGetCurrent()
 		super.init()
 
 		let foregroundConfig = URLSessionConfiguration.default
@@ -151,6 +159,11 @@ class DownloadManager: NSObject, ObservableObject {
 			selector: #selector(handleResumeDownloadsNotification),
 			name: NSNotification.Name("ResumeDownloads"),
 			object: nil
+		)
+
+		FileLogger.log(
+			"perf downloadManager.init \(String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - start) * 1000))ms",
+			category: "perf"
 		)
 	}
 
@@ -373,14 +386,14 @@ class DownloadManager: NSObject, ObservableObject {
 	private func sampleDownloadSpeed() {
 		guard !activeNetworkDownloads.isEmpty else {
 			speedTracker.reset()
-			if currentDownloadSpeed != 0 { currentDownloadSpeed = 0 }
+			if speedModel.bytesPerSecond != 0 { speedModel.bytesPerSecond = 0 }
 			return
 		}
 
 		// Finished downloads stay in the sum to keep the total monotonic.
 		let totalBytes = downloads.reduce(Int64(0)) { $0 + ($1.onlyArchiving ? 0 : $1.bytesDownloaded) }
 		let speed = speedTracker.sample(totalBytes: totalBytes)
-		if currentDownloadSpeed != speed { currentDownloadSpeed = speed }
+		if speedModel.bytesPerSecond != speed { speedModel.bytesPerSecond = speed }
 	}
 	
 	private func processPendingDownloads() {

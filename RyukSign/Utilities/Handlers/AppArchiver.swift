@@ -37,7 +37,7 @@ enum AppArchiver {
 		defer { try? fm.removeItem(at: work) }
 
 		try fm.createDirectoryIfNeeded(at: payload)
-		try fm.copyItem(at: appDir, to: payload.appendingPathComponent(appDir.lastPathComponent))
+		try fm.cloneOrCopyItem(at: appDir, to: payload.appendingPathComponent(appDir.lastPathComponent))
 		try zip(payload: payload, to: ipaURL, compression: compression, progress: progress)
 	}
 }

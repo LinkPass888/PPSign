@@ -192,6 +192,7 @@ extension StorageManager {
 	}
 
 	nonisolated static func purgeStaleTemporary() {
+		let start = CFAbsoluteTimeGetCurrent()
 		let fm = FileManager.default
 		guard let items = try? fm.contentsOfDirectory(
 			at: fm.temporaryDirectory,
@@ -209,6 +210,10 @@ extension StorageManager {
 				try? fm.removeItem(at: item)
 			}
 		}
+		FileLogger.log(
+			"perf purgeStaleTemporary \(String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - start) * 1000))ms items=\(items.count)",
+			category: "perf"
+		)
 	}
 }
 

@@ -61,6 +61,7 @@ final class AppUpdateChecker: ObservableObject {
 	@Published private(set) var pins: [String: AppOrigin]
 
 	private(set) var libraryKeys: Set<String> = []
+	private var _candidateUniqueIDs: Set<String> = []
 	private var _byLibraryUUID: [String: AppUpdate] = [:]
 	private var _sourceIDs: [String: String] = [:]
 	private var _didPrune = false
@@ -97,6 +98,10 @@ final class AppUpdateChecker: ObservableObject {
 
 	func update(for app: AppInfoPresentable) -> AppUpdate? {
 		app.uuid.flatMap { _byLibraryUUID[$0] }
+	}
+
+	func hasUpdate(forUniqueID uniqueID: String) -> Bool {
+		_candidateUniqueIDs.contains(uniqueID)
 	}
 
 	func updates(in sourceIDs: Set<String>) -> [AppUpdate] {
@@ -147,6 +152,7 @@ final class AppUpdateChecker: ObservableObject {
 	func recompute() { _recompute() }
 
 	private func _recompute() {
+		let start = CFAbsoluteTimeGetCurrent()
 		let sources = SourcesViewModel.shared.sources.compactMap { source, repo in
 			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
 		}
@@ -191,17 +197,28 @@ final class AppUpdateChecker: ObservableObject {
 			pins: pins
 		)
 
+		let mainMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+
 		_task?.cancel()
 		_task = Task {
+			let computeStart = CFAbsoluteTimeGetCurrent()
 			let result = await Task.detached(priority: .utility) { Self._compute(input) }.value
+			let computeMs = (CFAbsoluteTimeGetCurrent() - computeStart) * 1000
 			guard !Task.isCancelled else { return }
 
 			_sourceIDs = result.sourceIDs
 			libraryKeys = result.libraryKeys
+			_candidateUniqueIDs = Set(result.updates.flatMap { update in
+				update.candidates.map { $0.app.currentUniqueId }
+			})
 			_byLibraryUUID = result.updates.reduce(into: [:]) { map, update in
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
 			updates = result.updates
+			FileLogger.log(
+				"perf updateChecker.recompute main=\(String(format: "%.1f", mainMs))ms compute=\(String(format: "%.1f", computeMs))ms updates=\(result.updates.count)",
+				category: "perf"
+			)
 		}
 	}
 

@@ -114,7 +114,6 @@ struct SigningView: View {
 					.overlay { _signBar }
 				}
 			}
-			.animation(.smooth, value: _isSigning)
 			.toolbar {
 				NBToolbarButton(role: .dismiss)
 				ToolbarItem(placement: .principal) {
@@ -211,6 +210,7 @@ extension SigningView {
 							.padding()
 					}
 					.buttonStyle(.plain)
+					.animation(.smooth, value: _isSigning)
 					.offset(y: UIDevice.current.userInterfaceIdiom == .pad ? -20 : -40)
 				}
 		}

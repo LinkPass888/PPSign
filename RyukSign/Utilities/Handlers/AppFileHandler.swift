@@ -62,7 +62,10 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 			// Preflight storage: fail clearly instead of mid-write on a huge IPA.
 			try _checkDiskSpace()
 
-			try _fileManager.copyItem(at: _ipa, to: destinationURL)
+			let sourceURL = _ipa
+			try await Task.detached(priority: .userInitiated) {
+				try FileManager.default.cloneOrCopyItem(at: sourceURL, to: destinationURL)
+			}.value
 			_ipa = destinationURL
 			Logger.misc.info("[\(self._uuid)] File copied to: \(self._ipa.path)")
 		} catch let error as ImportError {

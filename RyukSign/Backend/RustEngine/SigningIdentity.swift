@@ -59,6 +59,28 @@ enum SigningIdentityStore {
 // MARK: - Apple ID signing pipeline
 
 enum AppleIDSigner {
+	// Developer certificate list cache, keyed by account + team. Avoids a
+	// network round-trip (and possibly a certificate session sign-in) before
+	// every Apple ID signing.
+	@MainActor private static var _devCertCache: [String: (certs: [RustEngine.DevCertificate], date: Date)] = [:]
+	private static let _devCertTTL: TimeInterval = 300
+	private static let _devCertNoSigningTTL: TimeInterval = 15
+
+	@MainActor
+	private static func _cachedDevCertificates(_ engine: RustEngine) async -> [RustEngine.DevCertificate]? {
+		let account = AppleAccountStore.selected
+		let key = "\(account?.email.lowercased() ?? "")|\(account?.teamID ?? "")"
+		if let entry = _devCertCache[key] {
+			let ttl = entry.certs.contains(where: \.isSigning) ? _devCertTTL : _devCertNoSigningTTL
+			if Date().timeIntervalSince(entry.date) < ttl {
+				return entry.certs
+			}
+		}
+		guard let certs = try? await engine.devCertificates() else { return nil }
+		_devCertCache[key] = (certs, Date())
+		return certs
+	}
+
 	/// Device UDID for developer-team registration: MobileGestalt first,
 	/// then the pairing file.
 	static var deviceUDID: String? {
@@ -100,8 +122,10 @@ enum AppleIDSigner {
 			// Like SideInstaller: when the team already has a certificate but
 			// its key isn't here, get it from SideStore instead of asking
 			// Apple for another certificate.
-			if let certs = try? await engine.devCertificates(),
+			if let certs = await _cachedDevCertificates(engine),
 			   !certs.isEmpty, !certs.contains(where: \.isSigning) {
+				// Re-check next time so the certificate shared from SideStore is picked up.
+				_devCertCache.removeAll()
 				let template = "ppsign://certificate?data=$(BASE64_CERT)&password=$(PASSWORD)"
 					.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
 				if let url = URL(string: "sidestore://certificate?callback_template=\(template)"),
@@ -113,19 +137,33 @@ enum AppleIDSigner {
 			let uuid = UUID().uuidString
 			let workDir = FileManager.default.temporaryDirectory
 				.appendingPathComponent("PPSignAppleID_\(uuid)", isDirectory: true)
-			try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: true)
-			defer { try? FileManager.default.removeItem(at: workDir) }
-
 			let copied = workDir.appendingPathComponent(sourceURL.lastPathComponent)
-			try FileManager.default.copyItem(at: sourceURL, to: copied)
-			log.info(.localized("Copied app bundle"))
+			let removeWatch = options.removeWatchApp
+			defer {
+				Task.detached(priority: .utility) {
+					try? FileManager.default.removeItem(at: workDir)
+				}
+			}
 
-			let watch = copied.appendingPathComponent("Watch")
-			watchLeft = FileManager.default.fileExists(atPath: watch.path)
-			if options.removeWatchApp, watchLeft {
+			// Copying and Watch removal touch the whole bundle; keep them off the main actor.
+			let watchResult = try await Task.detached(priority: .userInitiated) { () -> (left: Bool, removed: Bool) in
+				let fm = FileManager.default
+				try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+				try fm.cloneOrCopyItem(at: sourceURL, to: copied)
+				let watch = copied.appendingPathComponent("Watch")
+				var hadWatch = fm.fileExists(atPath: watch.path)
+				var removed = false
+				if removeWatch, hadWatch {
+					try fm.removeItem(at: watch)
+					hadWatch = false
+					removed = true
+				}
+				return (hadWatch, removed)
+			}.value
+			watchLeft = watchResult.left
+			log.info(.localized("Copied app bundle"))
+			if watchResult.removed {
 				log.info(.localized("Removing Watch app"))
-				try FileManager.default.removeItem(at: watch)
-				watchLeft = false
 			}
 
 			let signedPath = try await engine.signIPA(
@@ -136,20 +174,27 @@ enum AppleIDSigner {
 			log.success(.localized("Signed successfully"))
 
 			let destinationDir = FileManager.default.signed(uuid)
-			try FileManager.default.createDirectory(at: destinationDir, withIntermediateDirectories: true)
-			let destination = destinationDir.appendingPathComponent(URL(fileURLWithPath: signedPath).lastPathComponent)
-			try FileManager.default.moveItem(at: URL(fileURLWithPath: signedPath), to: destination)
+			let signedURL = URL(fileURLWithPath: signedPath)
+			let destination = destinationDir.appendingPathComponent(signedURL.lastPathComponent)
 
-			let bundle = Bundle(url: destination)
+			// Moving and reading the signed bundle are disk work too.
+			let bundleInfo = try await Task.detached(priority: .userInitiated) {
+				let fm = FileManager.default
+				try fm.createDirectory(at: destinationDir, withIntermediateDirectories: true)
+				try fm.moveItem(at: signedURL, to: destination)
+				let bundle = Bundle(url: destination)
+				return (bundle?.name, bundle?.bundleIdentifier, bundle?.version, bundle?.iconFileName)
+			}.value
+
 			let signed = await withCheckedContinuation { (continuation: CheckedContinuation<Signed, Never>) in
 				Storage.shared.addSigned(
 					uuid: uuid,
 					certificate: nil,
-					appName: bundle?.name,
-					appIdentifier: bundle?.bundleIdentifier,
+					appName: bundleInfo.0,
+					appIdentifier: bundleInfo.1,
 					originalAppIdentifier: app.originalIdentifier ?? app.identifier,
-					appVersion: bundle?.version,
-					appIcon: bundle?.iconFileName,
+					appVersion: bundleInfo.2,
+					appIcon: bundleInfo.3,
 					appDescription: app.appDescription
 				) { signed in
 					AppOrigins.shared.copy(from: app.uuid, to: uuid)

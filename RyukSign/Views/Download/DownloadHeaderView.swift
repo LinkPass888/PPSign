@@ -95,6 +95,8 @@ struct MinimizedDownloadHeader: View {
                     .accessibilityLabel(String.localized("Hide Details"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
         }
@@ -179,6 +181,8 @@ struct CollapsedDownloadHeader: View {
                         .accessibilityLabel(String.localized("Hide Details"))
                         .font(.title3)
                         .foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 
@@ -192,6 +196,8 @@ struct CollapsedDownloadHeader: View {
                         .accessibilityLabel(String.localized("Show Details"))
                         .font(.title3)
                         .foregroundStyle(.secondary)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
             }
@@ -261,6 +267,8 @@ struct ExpandedDownloadHeader: View {
 							.accessibilityLabel(String.localized(isPaused ? "Resume" : "Pause"))
 							.font(.title3)
 							.foregroundStyle(isPaused ? .green : .orange)
+							.frame(minWidth: 44, minHeight: 44)
+							.contentShape(Rectangle())
 					}
 					.buttonStyle(.borderless)
 
@@ -272,6 +280,8 @@ struct ExpandedDownloadHeader: View {
 							.accessibilityLabel(String.localized("Hide Details"))
 							.font(.title3)
 							.foregroundStyle(.secondary)
+							.frame(minWidth: 44, minHeight: 44)
+							.contentShape(Rectangle())
 					}
 					.buttonStyle(.borderless)
 				}

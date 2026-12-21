@@ -40,53 +40,57 @@ class TabSelectionObserver: ObservableObject {
 struct DownloadButtonView: View {
 	let app: ASRepository.App
 	let source: ASRepository
-	@ObservedObject private var downloadManager = DownloadManager.shared
 	@ObservedObject private var _updateChecker = AppUpdateChecker.shared
 
 	@State private var installedApp: InstalledAppInfo? = nil
 	@State private var isCheckingInstalled = true
 	@State private var hasAppeared = false
+	@State private var activeDownload: Download? = nil
 
 	private let tabSelection = TabSelectionObserver.shared
-	
-	@FetchRequest(
-		entity: Signed.entity(),
-		sortDescriptors: []
-	) private var signedApps: FetchedResults<Signed>
-	
-	@FetchRequest(
-		entity: Imported.entity(),
-		sortDescriptors: []
-	) private var importedApps: FetchedResults<Imported>
-	
-	struct InstalledAppInfo {
+
+	struct InstalledAppInfo: Equatable {
 		let bundleID: String
 		let uuid: String
 		let name: String
 		let version: String?
 		let type: AppType
-		let sourceApp: ASRepository.App
+		let sourceVersion: String?
 
-		enum AppType {
+		enum AppType: Equatable {
 			case signed
 			case imported
 		}
 
 		var isDowngrade: Bool {
-			guard let version, let sourceVersion = sourceApp.currentVersion else { return false }
+			guard let version, let sourceVersion else { return false }
 			return AppUpdateChecker.isNewerVersion(version, than: sourceVersion)
 		}
 	}
 
 	private var _hasUpdate: Bool {
-		_updateChecker.updates.contains { update in
-			update.candidates.contains { $0.app.currentUniqueId == app.currentUniqueId }
+		_updateChecker.hasUpdate(forUniqueID: app.currentUniqueId)
+	}
+
+	/// Signed records changed: re-check whether this row's app is installed.
+	private var _signedLibraryChanges: AnyPublisher<Void, Never> {
+		NotificationCenter.default.publisher(
+			for: .NSManagedObjectContextObjectsDidChange,
+			object: Storage.shared.context
+		)
+		.filter { note in
+			[NSInsertedObjectsKey, NSDeletedObjectsKey, NSUpdatedObjectsKey].contains { key in
+				(note.userInfo?[key] as? Set<NSManagedObject>)?.contains { $0 is Signed } == true
+			}
 		}
+		.map { _ in () }
+		.debounce(for: .milliseconds(200), scheduler: RunLoop.main)
+		.eraseToAnyPublisher()
 	}
 
 	var body: some View {
 		ZStack {
-			if let currentDownload = downloadManager.getDownload(by: app.currentUniqueId) {
+			if let currentDownload = activeDownload {
 				DownloadProgressButton(download: currentDownload)
 					.transition(.scale.combined(with: .opacity))
 			} else if let installedApp = installedApp {
@@ -177,6 +181,22 @@ struct DownloadButtonView: View {
 				.transition(.scale.combined(with: .opacity))
 			}
 		}
+		.onReceive(DownloadManager.shared.$downloads) { downloads in
+			let current = downloads.first { $0.id == app.currentUniqueId }
+			if current?.id != activeDownload?.id {
+				activeDownload = current
+			}
+		}
+		.onReceive(_signedLibraryChanges) { _ in
+			checkIfInstalled()
+		}
+		.onChange(of: app.currentUniqueId) { _ in
+			let current = DownloadManager.shared.getDownload(by: app.currentUniqueId)
+			if current?.id != activeDownload?.id {
+				activeDownload = current
+			}
+			checkIfInstalled()
+		}
 		.onAppear {
 			checkIfInstalled()
 			// Delay setting hasAppeared to prevent initial animation
@@ -184,43 +204,46 @@ struct DownloadButtonView: View {
 				hasAppeared = true
 			}
 		}
-		.onChange(of: signedApps.count) { _ in
-			checkIfInstalled()
-		}
-		.onChange(of: importedApps.count) { _ in
-			checkIfInstalled()
-		}
-		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: downloadManager.getDownload(by: app.currentUniqueId) != nil)
+		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: activeDownload != nil)
 		.animation(hasAppeared ? .easeInOut(duration: 0.25) : nil, value: installedApp != nil)
 	}
 
 	private func _download() {
-		downloadManager.startDownload(for: app, from: SourcesViewModel.shared.sourceID(for: source))
+		DownloadManager.shared.startDownload(for: app, from: SourcesViewModel.shared.sourceID(for: source))
 	}
 
 	private func checkIfInstalled() {
-		isCheckingInstalled = true
 		let appBundleId = app.id ?? ""
+		var info: InstalledAppInfo? = nil
 
 		// Installed means on the device, by bundle ID as signed here.
 		// Local records alone don't count.
 		if !appBundleId.isEmpty,
 		   let installed = InstalledAppState.installedSourceApp(appBundleId) {
-			let local = signedApps.first { $0.identifier == installed.bundleID }
-			installedApp = InstalledAppInfo(
+			info = InstalledAppInfo(
 				bundleID: installed.bundleID,
-				uuid: local?.uuid ?? "",
+				uuid: Self._signedUUID(for: installed.bundleID) ?? "",
 				name: app.currentName,
 				version: installed.state.version,
 				type: .signed,
-				sourceApp: app
+				sourceVersion: app.currentVersion
 			)
-		} else {
-			installedApp = nil
 		}
-		isCheckingInstalled = false
+		if installedApp != info {
+			installedApp = info
+		}
+		if isCheckingInstalled {
+			isCheckingInstalled = false
+		}
 	}
 
+	/// Single indexed lookup instead of fetching both library tables for every row.
+	private static func _signedUUID(for bundleID: String) -> String? {
+		let request: NSFetchRequest<Signed> = Signed.fetchRequest()
+		request.predicate = NSPredicate(format: "identifier == %@", bundleID)
+		request.fetchLimit = 1
+		return (try? Storage.shared.context.fetch(request))?.first?.uuid
+	}
 }
 struct DownloadProgressButton: View {
 	let download: Download
@@ -236,6 +259,7 @@ struct DownloadProgressButton: View {
 			download.$isSigning.map { _ in }.eraseToAnyPublisher()
 		)
 		.receive(on: DispatchQueue.main)
+		.throttle(for: .seconds(0.1), scheduler: DispatchQueue.main, latest: true)
 		.eraseToAnyPublisher()
 	}
 

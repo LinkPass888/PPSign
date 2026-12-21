@@ -304,7 +304,7 @@ struct RyukSignApp: App {
 				coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinatorError) { sourceURL in
 					do {
 						try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-						try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+						try FileManager.default.cloneOrCopyItem(at: sourceURL, to: destinationURL)
 					} catch {
 						copyError = error
 					}
@@ -378,7 +378,7 @@ struct RyukSignApp: App {
 		coordinator.coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinatorError) { sourceURL in
 			do {
 				try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-				try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+				try FileManager.default.cloneOrCopyItem(at: sourceURL, to: destinationURL)
 			} catch {
 				DispatchQueue.main.async { Toast.error(.localized("Import Failed"), duration: .long) }
 			}
