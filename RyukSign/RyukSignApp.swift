@@ -109,7 +109,6 @@ struct RyukSignApp: App {
             .overlay(alignment: .bottom) {
                 InstallQueuePill()
             }
-            .signInPromptSheets()
             .onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
                 DispatchQueue.main.async {
                     UIAlertController.showAlertWithOk(
@@ -119,6 +118,8 @@ struct RyukSignApp: App {
                 }
             }
             .onAppear {
+                SignInPromptPresenter.shared.start()
+
                 if let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) {
                     UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
                 }
