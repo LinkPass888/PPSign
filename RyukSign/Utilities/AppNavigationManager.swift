@@ -27,7 +27,6 @@ class AppNavigationManager: ObservableObject {
         let sourceIdentifier: String?
         var opensDetail = false
         let navigationId: String = UUID().uuidString
-        let timestamp: Date = Date()
         
         static func == (lhs: PendingAppNavigation, rhs: PendingAppNavigation) -> Bool {
             return lhs.appId == rhs.appId
@@ -67,10 +66,5 @@ class AppNavigationManager: ObservableObject {
         pendingAppNavigation = nil
         navigationTimer?.invalidate()
         navigationTimer = nil
-    }
-    
-    func forceNavigateToApp(appId: String, appName: String, sourceIdentifier: String? = nil) {
-        clearPendingNavigation()
-        navigateToApp(appId: appId, appName: appName, sourceIdentifier: sourceIdentifier)
     }
 }

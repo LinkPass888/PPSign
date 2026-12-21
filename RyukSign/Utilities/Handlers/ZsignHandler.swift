@@ -8,7 +8,6 @@
 import Foundation
 import Zsign
 import SideInstallerFFI
-import UIKit
 
 final class ZsignHandler {
 	var hadError: Error?
@@ -87,22 +86,5 @@ final class ZsignHandler {
 			SigningLog.shared.error(error.localizedDescription)
 			self.hadError = error
 		}
-	}
-	
-	func adhocSign() async throws {
-		StdoutCapture.shared.start { SigningLog.shared.info($0) }
-		defer { StdoutCapture.shared.stop() }
-
-		let _ = Zsign.sign(
-			appPath: _appUrl.relativePath,
-			entitlementsPath: _options.appEntitlementsFile?.path ?? "",
-			adhoc: true,
-			removeProvision: _options.removeProvisioning,
-			completion: { success in
-				if !success {
-					self.hadError = SigningFileHandlerError.signFailed
-				}
-			}
-		)
 	}
 }

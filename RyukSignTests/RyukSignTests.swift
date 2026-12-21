@@ -101,7 +101,6 @@ final class RyukSignTests: XCTestCase {
 }
 
 let obfuscatedKUrl = "aHR0cHM6Ly9jZG4uYWx0c3RvcmUuaW8vZmlsZS9hbHRzdG9yZS9hcHBzLmpzb24="
-let obfEUrl = "source[5GHxhb1U7Lc5jIMpumASbN2teg9dyK5EAazzwnfm1/gPKQPTWzcz/Gq3Njt97KapLNMztZCR3sHbMw/AMSpBsztQijHaOP/HgNtFseMyB1U=]"
 
 let repoURLs: [URL] = [
 	"https://cdn.altstore.io/file/altstore/apps.json",

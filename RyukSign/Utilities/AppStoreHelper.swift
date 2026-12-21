@@ -18,7 +18,6 @@ struct AppStoreHelper {
 	}
 
 	struct AppStoreApp: Codable {
-		let trackName: String
 		let trackViewUrl: String
 		let bundleId: String
 	}

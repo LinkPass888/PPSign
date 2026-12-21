@@ -463,10 +463,6 @@ struct LibraryView: View {
     }
 
     /// Paired and enumeration succeeded: device rows. Otherwise local rows.
-    private var _showsDeviceApps: Bool {
-        _isPaired && _deviceAppsLoaded && !_dedupedDeviceApps.isEmpty
-    }
-
     @ViewBuilder
     private var updatesSection: some View {
         NBSection(

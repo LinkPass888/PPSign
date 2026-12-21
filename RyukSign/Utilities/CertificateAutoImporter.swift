@@ -204,18 +204,6 @@ class CertificateAutoImporter {
 		return combinedString.sha256() ?? combinedString
 	}
 
-	/// Reset all stored certificate hashes (useful for debugging or forcing re-import)
-	func resetCertificateHashes() {
-		let defaults = UserDefaults.standard
-		let allKeys = defaults.dictionaryRepresentation().keys
-
-		for key in allKeys where key.hasPrefix("Feather.certHash.") {
-			defaults.removeObject(forKey: key)
-		}
-
-		Logger.misc.info("Reset all certificate hashes")
-	}
-
 	/// Update an existing certificate without breaking relationships
 	private func updateCertificate(
 		cert: CertificatePair,

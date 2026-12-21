@@ -95,11 +95,6 @@ extension Storage {
 		completion(nil)
 	}
 
-	func deleteSource(for source: AltSource) {
-		context.delete(source)
-		saveContext()
-	}
-
 	func sourceExists(_ identifier: String) -> Bool {
 		let fetchRequest: NSFetchRequest<AltSource> = AltSource.fetchRequest()
 		fetchRequest.predicate = NSPredicate(format: "identifier == %@", identifier)

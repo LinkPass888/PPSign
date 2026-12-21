@@ -19,7 +19,6 @@ public class HeartbeatManager {
 	typealias RpPairingFileHandle = OpaquePointer
 	typealias TcpProviderHandle = OpaquePointer
 	typealias AdapterHandle = OpaquePointer
-	typealias RemoteServerHandle = OpaquePointer
 	typealias RsdHandshakeHandle = OpaquePointer
 	typealias HeartbeatClientHandle = OpaquePointer
 	

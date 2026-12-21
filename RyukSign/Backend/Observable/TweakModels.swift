@@ -162,7 +162,6 @@ struct TweakVersion: Codable, Identifiable, Equatable {
 	/// Drives the row icon.
 	var fileType: TweakFileType { primaryComponent?.fileType ?? .other }
 	var fileSize: Int64 { components.reduce(0) { $0 + $1.fileSize } }
-	var enabledComponents: [TweakComponent] { components.filter { $0.isEnabled } }
 	/// Single file name, or "N files".
 	var displaySummary: String {
 		switch components.count {

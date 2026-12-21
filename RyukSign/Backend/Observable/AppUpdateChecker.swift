@@ -152,9 +152,6 @@ final class AppUpdateChecker: ObservableObject {
 		}
 		let origins = AppOrigins.shared.all
 		var library = Storage.shared.getAllApps().compactMap { LibraryEntry($0, origins: origins) }
-		// Installed on the device but with no local record still counts:
-		// check every source app against the device registry.
-		let knownKeys = Set(library.map(\.key))
 		// Match installed bundle IDs against source IDs directly, with
 		// any team suffix stripped — the signing team may not be one of
 		// the saved accounts (SideStore, a certificate, another ID).

@@ -617,7 +617,6 @@ enum SigningFileHandlerError: Error, LocalizedError {
 	case infoPlistNotFound
 	case missingCertifcate
 	case disinjectFailed
-	case signFailed
 	
 	var errorDescription: String? {
 		switch self {
@@ -625,7 +624,6 @@ enum SigningFileHandlerError: Error, LocalizedError {
 		case .infoPlistNotFound: .localized("Unable to locate info.plist path.")
 		case .missingCertifcate: .localized("No certificate was specified.")
 		case .disinjectFailed: .localized("Removing mach-O load paths failed.")
-		case .signFailed: .localized("Signing failed.")
 		}
 	}
 }

@@ -480,29 +480,6 @@ final class RustEngine: ObservableObject {
 		return try result.get()
 	}
 
-	/// App ID quota cost of signing `bundleID`, as the JSON si_appid_quota
-	/// returns: {new_ids, available, max, next_expiry}.
-	func appIDQuota(bundleID: String) async throws -> [String: Any] {
-		guard let session else {
-			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
-		}
-		let result: Result<[String: Any], Error> = await Task.detached(priority: .userInitiated) {
-			var json: UnsafeMutablePointer<CChar>?
-			var error: UnsafeMutablePointer<CChar>?
-			let rc = si_appid_quota(session, bundleID, &json, &error)
-			if rc == 0, let json {
-				let data = Data(String(cString: json).utf8)
-				si_string_free(json)
-				let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-				return .success(object)
-			}
-			let message = error.map { String(cString: $0) } ?? "rc=\(rc)"
-			if let error { si_string_free(error) }
-			return .failure(RustEngineError(message: message))
-		}.value
-		return try result.get()
-	}
-
 	// MARK: Sideloaded apps
 
 	struct SideloadedApp: Identifiable, Equatable, Codable {

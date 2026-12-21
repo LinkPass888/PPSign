@@ -34,12 +34,6 @@ class OptionsManager: ObservableObject {
 			objectWillChange.send()
 		}
 	}
-	
-	/// Resets options to default
-	func resetToDefaults() {
-		options = Options.defaultOptions
-		saveOptions()
-	}
 }
 
 // MARK: - Options
