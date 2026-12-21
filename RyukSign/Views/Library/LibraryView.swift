@@ -409,9 +409,6 @@ struct LibraryView: View {
         _isPaired = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
         if _isPaired {
             Task { await _loadDeviceApps() }
-        } else {
-            _deviceApps = []
-            _deviceAppsLoaded = false
         }
     }
 
