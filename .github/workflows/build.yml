@@ -34,10 +34,21 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             RustCore/target
-          key: cargo-${{ hashFiles('RustCore/Cargo.lock') }}
-          restore-keys: cargo-
+          key: cargo-${{ runner.os }}-${{ hashFiles('RustCore/Cargo.lock', 'RustCore/Cargo.toml', 'scripts/build-rust.sh') }}
+          restore-keys: cargo-${{ runner.os }}-
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/PPSign/SourcePackages
+            ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ hashFiles('**/Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
 
       - name: Compile PPSign
+        env:
+          TMPDIR: ${{ runner.temp }}
         run: make
 
       - name: Upload IPA
