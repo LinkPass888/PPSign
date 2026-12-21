@@ -160,27 +160,64 @@ pub fn zip_dir(
         Ok::<_, String>(all)
     })?;
 
-    let out_file = File::create(dest).map_err(|e| format!("create {}: {e}", dest.display()))?;
-    let mut writer = zip::ZipWriter::new(out_file);
-    for (rel, body, crc, size) in compressed {
-        if store {
-            let options = zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Stored);
-            writer
-                .start_file(&rel, options)
-                .map_err(|e| e.to_string())?;
-            writer.write_all(&body).map_err(|e| e.to_string())?;
-        } else {
-            // Already deflated above; write the raw stream as-is.
-            let options = zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Deflated);
-            writer
-                .start_file_raw(&rel, options, crc, size)
-                .map_err(|e| e.to_string())?;
-            writer.write_all(&body).map_err(|e| e.to_string())?;
-        }
+    // Assemble the archive by hand: bodies are already deflated in
+    // parallel above, so only headers are written here.
+    let mut out = std::io::BufWriter::new(
+        File::create(dest).map_err(|e| format!("create {}: {e}", dest.display()))?,
+    );
+    let method: u16 = if store { 0 } else { 8 };
+    let mut central: Vec<u8> = Vec::new();
+    let mut offset: u64 = 0;
+    for (rel, body, crc, size) in &compressed {
+        let name = rel.as_bytes();
+        let mut header = Vec::with_capacity(30 + name.len());
+        header.extend_from_slice(&0x0403_4b50u32.to_le_bytes());
+        header.extend_from_slice(&20u16.to_le_bytes());
+        header.extend_from_slice(&0x0800u16.to_le_bytes());
+        header.extend_from_slice(&method.to_le_bytes());
+        header.extend_from_slice(&0u16.to_le_bytes());
+        header.extend_from_slice(&0x21u16.to_le_bytes());
+        header.extend_from_slice(&crc.to_le_bytes());
+        header.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        header.extend_from_slice(&(*size as u32).to_le_bytes());
+        header.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        header.extend_from_slice(&0u16.to_le_bytes());
+        header.extend_from_slice(name);
+        out.write_all(&header).map_err(|e| e.to_string())?;
+        out.write_all(body).map_err(|e| e.to_string())?;
+
+        central.extend_from_slice(&0x0201_4b50u32.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&20u16.to_le_bytes());
+        central.extend_from_slice(&0x0800u16.to_le_bytes());
+        central.extend_from_slice(&method.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0x21u16.to_le_bytes());
+        central.extend_from_slice(&crc.to_le_bytes());
+        central.extend_from_slice(&(body.len() as u32).to_le_bytes());
+        central.extend_from_slice(&(*size as u32).to_le_bytes());
+        central.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u16.to_le_bytes());
+        central.extend_from_slice(&0u32.to_le_bytes());
+        central.extend_from_slice(&(offset as u32).to_le_bytes());
+        central.extend_from_slice(name);
+        offset += (header.len() + body.len()) as u64;
     }
-    writer.finish().map_err(|e| e.to_string())?;
+    out.write_all(&central).map_err(|e| e.to_string())?;
+    let mut end = Vec::with_capacity(22);
+    end.extend_from_slice(&0x0605_4b50u32.to_le_bytes());
+    end.extend_from_slice(&0u16.to_le_bytes());
+    end.extend_from_slice(&0u16.to_le_bytes());
+    end.extend_from_slice(&(compressed.len() as u16).to_le_bytes());
+    end.extend_from_slice(&(compressed.len() as u16).to_le_bytes());
+    end.extend_from_slice(&(central.len() as u32).to_le_bytes());
+    end.extend_from_slice(&(offset as u32).to_le_bytes());
+    end.extend_from_slice(&0u16.to_le_bytes());
+    out.write_all(&end).map_err(|e| e.to_string())?;
+    out.flush().map_err(|e| e.to_string())?;
     Ok(())
 }
 
