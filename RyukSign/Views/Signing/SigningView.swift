@@ -56,8 +56,15 @@ struct SigningView: View {
 		self.app = app
 		let storedCertificate = UserDefaults.standard.string(forKey: Storage.selectedCertificateKey) ?? ""
 		__temporaryCertificate = State(initialValue: storedCertificate)
-		// Same bundle ID defaults to the identity it was last signed with.
-		let remembered = SigningIdentityStore.choice(for: app.originalIdentifier ?? app.identifier)
+		// Same bundle ID defaults to the identity it was last signed
+		// with, read from the signed records themselves.
+		let historyID = app.originalIdentifier ?? app.identifier
+		let remembered: SigningIdentityChoice? = Storage.shared.getAllApps()
+			.compactMap { $0 as? Signed }
+			.filter { ($0.originalIdentifier ?? $0.identifier) == historyID }
+			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+			.first
+			.map { $0.certificate == nil ? .appleID(email: AppleAccountStore.selected?.email ?? "") : .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate) }
 		__identityChoice = State(initialValue: remembered ?? .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate))
 	}
 		
@@ -247,9 +254,12 @@ extension SigningView {
 
 	@ViewBuilder
 	private var _appleIDRow: some View {
-		if let account = RustEngine.shared.signedInAccount {
+		if let account = RustEngine.shared.signedInAccount ?? AppleAccountStore.selected {
 			NavigationLink {
-				AppleIDSettingsView()
+				AppleIDPickerView(selectedEmail: account.email) { picked in
+					AppleAccountStore.select(picked)
+					_identityChoice = .appleID(email: picked.email)
+				}
 			} label: {
 				HStack {
 					Label(account.email, systemImage: "person.crop.circle.fill.badge.checkmark")
@@ -353,7 +363,7 @@ extension SigningView {
 	}
 
 	private func _startAppleID() {
-		guard RustEngine.shared.hasSession, let account = RustEngine.shared.signedInAccount else {
+		guard AppleAccountStore.selected != nil else {
 			_isAppleIDSignInPresenting = true
 			return
 		}
@@ -364,6 +374,13 @@ extension SigningView {
 
 		Task {
 			do {
+				// Session doesn't survive relaunch; sign in silently
+				// with the stored account instead of bouncing to the
+				// Apple ID page.
+				try await RustEngine.shared._ensureSession()
+				guard let account = RustEngine.shared.signedInAccount ?? AppleAccountStore.selected else {
+					throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
+				}
 				let signed = try await AppleIDSigner.sign(app)
 				_isSigning = false
 				SigningIdentityStore.record(
@@ -391,5 +408,39 @@ extension SigningView {
 				Toast.error(error.localizedDescription, duration: .sticky)
 			}
 		}
+	}
+}
+
+// MARK: - Apple ID picker (switchable accounts only, like certificates)
+struct AppleIDPickerView: View {
+	@Environment(\.dismiss) private var dismiss
+	let selectedEmail: String
+	let onPick: (AppleAccount) -> Void
+
+	var body: some View {
+		Form {
+			Section {
+				ForEach(AppleAccountStore.accounts) { account in
+					Button {
+						onPick(account)
+						dismiss()
+					} label: {
+						HStack {
+							VStack(alignment: .leading, spacing: 2) {
+								Text(account.email).foregroundStyle(.primary)
+								if let teamName = account.teamName {
+									Text(teamName).font(.footnote).foregroundStyle(.secondary)
+								}
+							}
+							Spacer()
+							if account.email == selectedEmail {
+								Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+							}
+						}
+					}
+				}
+			}
+		}
+		.navigationTitle(.localized("Apple ID"))
 	}
 }
