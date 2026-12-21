@@ -68,7 +68,23 @@ struct SigningView: View {
 			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
 			.first
 			.map { $0.certificate == nil ? .appleID(email: AppleAccountStore.selected?.email ?? "") : .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate) }
-		__identityChoice = State(initialValue: remembered ?? .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate))
+		// No local record (signed by SideStore/SideInstaller): if the
+		// device already has it under our team suffix, it was ID-signed.
+		let deviceIDSigned: Bool = {
+			guard let historyID,
+			      let data = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps"),
+			      let apps = try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: data)
+			else { return false }
+			let teams = AppleAccountStore.accounts.compactMap(\.teamID)
+			return apps.contains { app in
+				(app.bundleID == historyID || app.bundleID.hasPrefix(historyID + "."))
+					&& (teams.contains(where: { app.bundleID.hasSuffix("." + $0) })
+						|| (app.teamID.map(teams.contains) ?? false))
+			}
+		}()
+		__identityChoice = State(initialValue: remembered ?? (deviceIDSigned
+			? .appleID(email: AppleAccountStore.selected?.email ?? "")
+			: .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate)))
 	}
 		
 	// MARK: Body

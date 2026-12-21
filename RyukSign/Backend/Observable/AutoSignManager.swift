@@ -56,6 +56,18 @@ final class AutoSignManager {
 			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
 			.first
 			.map { $0.certificate == nil ? .appleID(email: AppleAccountStore.selected?.email ?? "") : .certificate(uuid: nil) }
+		if choice == nil, let historyID,
+		   let data = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps"),
+		   let apps = try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: data) {
+			let teams = AppleAccountStore.accounts.compactMap(\.teamID)
+			if apps.contains(where: { app in
+				(app.bundleID == historyID || app.bundleID.hasPrefix(historyID + "."))
+					&& (teams.contains(where: { app.bundleID.hasSuffix("." + $0) })
+						|| (app.teamID.map(teams.contains) ?? false))
+			}) {
+				choice = .appleID(email: AppleAccountStore.selected?.email ?? "")
+			}
+		}
 		if choice == nil {
 			choice = await _askIdentity(app)
 			guard let choice else { return .failure(AutoSignError.cancelled) }

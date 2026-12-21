@@ -109,6 +109,7 @@ struct RyukSignApp: App {
             .overlay(alignment: .bottom) {
                 InstallQueuePill()
             }
+            .signInPromptSheets()
             .onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
                 DispatchQueue.main.async {
                     UIAlertController.showAlertWithOk(

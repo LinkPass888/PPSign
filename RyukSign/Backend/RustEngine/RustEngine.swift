@@ -94,33 +94,14 @@ enum AppleAccountStore {
 	private static let accountsKey = "PPSign.appleAccounts"
 	static let selectedKey = "PPSign.selectedAppleAccount"
 
-	private static let _lock = NSLock()
-	private static var _cachedAccounts: [AppleAccount]?
-
 	static var accounts: [AppleAccount] {
 		get {
-			_lock.lock()
-			if let cached = _cachedAccounts {
-				_lock.unlock()
-				return cached
-			}
-			_lock.unlock()
-			let decoded: [AppleAccount]
-			if let data = UserDefaults.standard.data(forKey: accountsKey),
-			   let stored = try? JSONDecoder().decode([AppleAccount].self, from: data) {
-				decoded = stored
-			} else {
-				decoded = []
-			}
-			_lock.lock()
-			_cachedAccounts = decoded
-			_lock.unlock()
+			guard let data = UserDefaults.standard.data(forKey: accountsKey),
+				  let decoded = try? JSONDecoder().decode([AppleAccount].self, from: data)
+			else { return [] }
 			return decoded
 		}
 		set {
-			_lock.lock()
-			_cachedAccounts = newValue
-			_lock.unlock()
 			UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: accountsKey)
 		}
 	}
@@ -220,7 +201,9 @@ final class SignInPromptBridge {
 
 	func ask(_ publish: @escaping () -> Void) -> String? {
 		DispatchQueue.main.async(execute: publish)
-		semaphore.wait()
+		// Never hang forever: an unanswered prompt (sheet not shown)
+		// must not wedge sign-in for the rest of the session.
+		_ = semaphore.wait(timeout: .now() + 300)
 		lock.lock()
 		defer { lock.unlock() }
 		return answer
@@ -266,7 +249,15 @@ final class RustEngine: ObservableObject {
 	/// and team selection through the published properties. On success the
 	/// account and password are saved and the session is kept for signing.
 	func signIn(email: String, password: String, teamID: String?, servers: [AnisetteServer]) async throws -> AppleAccount {
-		guard !isSigningIn else { throw RustEngineError(message: .localized("Sign-in already in progress")) }
+		if isSigningIn {
+			// Previous attempt may be wedged on an unanswered prompt;
+			// cancel it and give it a moment to unwind.
+			cancelPrompts()
+			for _ in 0..<50 where isSigningIn {
+				try await Task.sleep(nanoseconds: 100_000_000)
+			}
+			guard !isSigningIn else { throw RustEngineError(message: .localized("Sign-in already in progress")) }
+		}
 		isSigningIn = true
 		defer { isSigningIn = false }
 
@@ -472,6 +463,29 @@ final class RustEngine: ObservableObject {
 				let text = String(cString: signed)
 				si_string_free(signed)
 				return .success(text)
+			}
+			let message = error.map { String(cString: $0) } ?? "rc=\(rc)"
+			if let error { si_string_free(error) }
+			return .failure(RustEngineError(message: message))
+		}.value
+		return try result.get()
+	}
+
+	/// App ID quota cost of signing `bundleID`, as the JSON si_appid_quota
+	/// returns: {new_ids, available, max, next_expiry}.
+	func appIDQuota(bundleID: String) async throws -> [String: Any] {
+		guard let session else {
+			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
+		}
+		let result: Result<[String: Any], Error> = await Task.detached(priority: .userInitiated) {
+			var json: UnsafeMutablePointer<CChar>?
+			var error: UnsafeMutablePointer<CChar>?
+			let rc = si_appid_quota(session, bundleID, &json, &error)
+			if rc == 0, let json {
+				let data = Data(String(cString: json).utf8)
+				si_string_free(json)
+				let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+				return .success(object)
 			}
 			let message = error.map { String(cString: $0) } ?? "rc=\(rc)"
 			if let error { si_string_free(error) }

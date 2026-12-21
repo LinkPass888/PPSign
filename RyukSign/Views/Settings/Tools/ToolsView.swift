@@ -505,11 +505,6 @@ struct DevCertificatesView: View {
 			}
 		}
 		.onAppear(perform: _load)
-		.sheet(item: $_engine.twoFactorRequest) { request in
-			// Reuse login sheet prompts via Apple ID page if needed.
-			Text(.localized("Two-Factor Authentication"))
-				.presentationDetents([.medium])
-		}
 		.confirmationDialog(
 			.localized("Revoke Certificate"),
 			isPresented: Binding(get: { _revoking != nil }, set: { if !$0 { _revoking = nil } }),

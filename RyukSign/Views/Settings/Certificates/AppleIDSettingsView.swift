@@ -279,19 +279,6 @@ struct AppleIDLoginSheet: View {
 					_servers = fetched
 				}
 			}
-			.sheet(item: $_engine.twoFactorRequest) { request in
-				_twoFactorSheet(request)
-					.presentationDetents([.medium])
-					.interactiveDismissDisabled()
-			}
-			.sheet(isPresented: Binding(
-				get: { _engine.teamChoices != nil },
-				set: { if !$0 { _engine.answerTeam(nil) } }
-			)) {
-				_teamSheet
-					.presentationDetents([.medium])
-					.interactiveDismissDisabled()
-			}
 		}
 		.presentationDetents([.medium, .large])
 	}
