@@ -458,6 +458,9 @@ struct DevCertificatesView: View {
 						}
 					}
 				}
+				Button(.localized("Use SideStore's Certificate"), systemImage: "arrow.triangle.2.circlepath") {
+					_requestSideStoreCertificate()
+				}
 				Button(.localized("Import Certificate (.p12)"), systemImage: "square.and.arrow.down") {
 					_importing = true
 				}
@@ -547,6 +550,21 @@ struct DevCertificatesView: View {
 				_load()
 			} catch {
 				_error = error.localizedDescription
+			}
+		}
+	}
+
+	/// Asks SideStore for its certificate; it confirms, then sends it back
+	/// through the ppsign://certificate link handled in RyukSignApp.
+	private func _requestSideStoreCertificate() {
+		let template = "ppsign://certificate?data=$(BASE64_CERT)&password=$(PASSWORD)"
+			.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+		guard let url = URL(string: "sidestore://certificate?callback_template=\(template)") else { return }
+		UIApplication.shared.open(url) { opened in
+			if !opened {
+				DispatchQueue.main.async {
+					_error = .localized("SideStore isn't installed, so there's no certificate to get from it.")
+				}
 			}
 		}
 	}

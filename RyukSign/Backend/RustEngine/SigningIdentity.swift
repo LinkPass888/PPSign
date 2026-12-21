@@ -88,6 +88,19 @@ enum AppleIDSigner {
 			throw RustEngineError(message: .localized("App bundle not found"))
 		}
 
+		// Like SideInstaller: when the team already has a certificate but
+		// its key isn't here, get it from SideStore instead of asking
+		// Apple for another certificate.
+		if let certs = try? await engine.devCertificates(),
+		   !certs.isEmpty, !certs.contains(where: \.isSigning) {
+			let template = "ppsign://certificate?data=$(BASE64_CERT)&password=$(PASSWORD)"
+				.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+			if let url = URL(string: "sidestore://certificate?callback_template=\(template)"),
+			   await UIApplication.shared.open(url) {
+				throw RustEngineError(message: .localized("This Apple ID already has a certificate. Confirm in SideStore to share it, then sign again — PPSign will use that certificate instead of creating a new one."))
+			}
+		}
+
 		let log = SigningLog.shared
 		log.reset()
 		log.info(.localized("Preparing to sign %@", arguments: app.name ?? .localized("app")))

@@ -142,12 +142,14 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>ryuksign</string>
+				<string>ppsign</string>
 			</array>
 		</dict>
 	</array>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>localdevvpn</string>
+		<string>sidestore</string>
 		<string>tg</string>
 	</array>
 	<key>NSAppTransportSecurity</key>

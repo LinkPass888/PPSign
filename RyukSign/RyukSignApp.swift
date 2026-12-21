@@ -172,6 +172,30 @@ struct RyukSignApp: App {
     }
 	
 	private func _handleURL(_ url: URL) {
+		// ppsign://certificate?data=<base64 p12>&password=… — SideStore
+		// answering our request for its certificate.
+		if url.scheme == "ppsign", url.host == "certificate" {
+			let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+			let query = components?.queryItems?.reduce(into: [String: String]()) {
+				$0[$1.name.lowercased()] = $1.value
+			} ?? [:]
+			guard let encoded = query["data"]?.removingPercentEncoding,
+			      let data = Data(base64Encoded: encoded)
+			else { return }
+			let password = query["password"] ?? ""
+			Task {
+				do {
+					try await RustEngine.shared.importCertificate(data: data, password: password)
+					Toast.success(.localized("Certificate imported"))
+				} catch {
+					UIAlertController.showAlertWithOk(
+						title: .localized("Import Failed"),
+						message: error.localizedDescription
+					)
+				}
+			}
+			return
+		}
 		if url.scheme == "feather" {
 			/// feather://import-certificate?p12=<base64>&mobileprovision=<base64>&password=<base64>
 			if url.host == "import-certificate" {
