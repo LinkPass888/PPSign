@@ -8,6 +8,7 @@
 extern crate idevice_ffi as _;
 
 mod account;
+mod archive;
 mod apple_session;
 mod certs;
 mod deb;
@@ -645,4 +646,91 @@ pub unsafe extern "C" fn si_appid_enable(
     out_error: *mut *mut c_char,
 ) -> i32 {
     entitlements::appid_enable(session, app_id_id, capabilities, out_json, out_error)
+}
+
+// ---------------------------------------------------------------------------
+// Archive — parallel zip extraction / creation
+// ---------------------------------------------------------------------------
+
+/// Progress callback for archive work: fraction 0.0–1.0.
+pub type ArchiveProgress = extern "C" fn(*mut c_void, f64);
+
+fn archive_progress(
+    cb: Option<ArchiveProgress>,
+    ctx: *mut c_void,
+) -> Option<std::sync::Arc<dyn Fn(f64) + Send + Sync>> {
+    cb.map(|cb| {
+        let ctx = ctx as usize;
+        std::sync::Arc::new(move |fraction: f64| cb(ctx as *mut c_void, fraction))
+            as std::sync::Arc<dyn Fn(f64) + Send + Sync>
+    })
+}
+
+/// Extract the zip/IPA at `zip_path` into `dest_dir`, entries in parallel.
+/// Blocks. Returns 0 on success, non-zero on error (`*out_error` set).
+///
+/// # Safety
+/// Arguments must be valid C strings / out pointers; `ctx` must stay valid
+/// for the call.
+#[no_mangle]
+pub unsafe extern "C" fn si_archive_extract(
+    zip_path: *const c_char,
+    dest_dir: *const c_char,
+    progress: Option<ArchiveProgress>,
+    ctx: *mut c_void,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        archive::extract(
+            std::path::Path::new(&ffi_util::opt_str(zip_path, "")),
+            std::path::Path::new(&ffi_util::opt_str(dest_dir, "")),
+            archive_progress(progress, ctx),
+        )
+    }));
+    match result {
+        Ok(Ok(())) => 0,
+        Ok(Err(e)) => {
+            *out_error = ffi_util::cstr(e);
+            1
+        }
+        Err(_) => {
+            *out_error = ffi_util::cstr("panic during extraction");
+            2
+        }
+    }
+}
+
+/// Zip `dir` (kept as top-level folder) into `dest_path`, deflating in
+/// parallel; `store` non-zero skips compression. Blocks.
+///
+/// # Safety
+/// As `si_archive_extract`.
+#[no_mangle]
+pub unsafe extern "C" fn si_archive_zip(
+    dir: *const c_char,
+    dest_path: *const c_char,
+    store: i32,
+    progress: Option<ArchiveProgress>,
+    ctx: *mut c_void,
+    out_error: *mut *mut c_char,
+) -> i32 {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        archive::zip_dir(
+            std::path::Path::new(&ffi_util::opt_str(dir, "")),
+            std::path::Path::new(&ffi_util::opt_str(dest_path, "")),
+            store != 0,
+            archive_progress(progress, ctx),
+        )
+    }));
+    match result {
+        Ok(Ok(())) => 0,
+        Ok(Err(e)) => {
+            *out_error = ffi_util::cstr(e);
+            1
+        }
+        Err(_) => {
+            *out_error = ffi_util::cstr("panic during zipping");
+            2
+        }
+    }
 }

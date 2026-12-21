@@ -60,6 +60,7 @@ struct DownloadButtonView: View {
 	) private var importedApps: FetchedResults<Imported>
 	
 	struct InstalledAppInfo {
+		let bundleID: String
 		let uuid: String
 		let name: String
 		let version: String?
@@ -198,108 +199,26 @@ struct DownloadButtonView: View {
 	}
 
 	private func checkIfInstalled() {
-        isCheckingInstalled = true
+		isCheckingInstalled = true
+		let appBundleId = app.id ?? ""
 
-        let appBundleId = app.id ?? ""
-        let appNameLower = app.currentName.lowercased()
-
-        func compareVersions(_ lhs: String?, _ rhs: String?) -> Bool {
-            guard let l = lhs, let r = rhs else { return false }
-            let lParts = l.split(separator: ".").compactMap { Int($0) }
-            let rParts = r.split(separator: ".").compactMap { Int($0) }
-            for i in 0..<max(lParts.count, rParts.count) {
-                let lv = i < lParts.count ? lParts[i] : 0
-                let rv = i < rParts.count ? rParts[i] : 0
-                if lv != rv { return lv > rv }
-            }
-            return false
-        }
-
-        func identifiersMatch(_ sourceId: String, _ storedId: String?, _ originalId: String?) -> Bool {
-            if let originalId = originalId, sourceId == originalId { return true }
-            if let storedId = storedId, sourceId == storedId { return true }
-            return false
-        }
-
-        var candidates: [(uuid: String, name: String, version: String?, type: InstalledAppInfo.AppType)] = []
-
-        for s in signedApps {
-            let identifierMatch = !appBundleId.isEmpty &&
-                identifiersMatch(appBundleId, s.identifier, s.originalIdentifier)
-            let nameMatch = (s.name ?? "").lowercased() == appNameLower
-
-            if identifierMatch || nameMatch {
-                candidates.append((s.uuid ?? "", s.name ?? "", s.version, .signed))
-            }
-        }
-
-        for i in importedApps {
-            let identifierMatch = !appBundleId.isEmpty &&
-                identifiersMatch(appBundleId, i.identifier, i.originalIdentifier)
-            let nameMatch = (i.name ?? "").lowercased() == appNameLower
-
-            if identifierMatch || nameMatch {
-                candidates.append((i.uuid ?? "", i.name ?? "", i.version, .imported))
-            }
-        }
-
-        if let best = candidates.max(by: { !compareVersions($0.version, $1.version) }) {
-            installedApp = InstalledAppInfo(
-                uuid: best.uuid,
-                name: best.name,
-                version: best.version,
-                type: best.type,
-                sourceApp: app
-            )
-        } else {
-            installedApp = nil
-        }
-
-        isCheckingInstalled = false
-    }
-}
-
-struct DownloadProgressButton: View {
-	let download: Download
-	@State private var _phase: DownloadPhase = .queued
-	@State private var _progress: Double = 0
-
-	private var _changes: AnyPublisher<Void, Never> {
-		Publishers.MergeMany(
-			download.$progress.map { _ in }.eraseToAnyPublisher(),
-			download.$unpackageProgress.map { _ in }.eraseToAnyPublisher(),
-			download.$isPaused.map { _ in }.eraseToAnyPublisher(),
-			download.$isImporting.map { _ in }.eraseToAnyPublisher(),
-			download.$isSigning.map { _ in }.eraseToAnyPublisher()
-		)
-		.receive(on: DispatchQueue.main)
-		.eraseToAnyPublisher()
+		// Installed means on the device, by bundle ID as signed here.
+		// Local records alone don't count.
+		if !appBundleId.isEmpty,
+		   let installed = InstalledAppState.installedSourceApp(appBundleId) {
+			let local = signedApps.first { $0.identifier == installed.bundleID }
+			installedApp = InstalledAppInfo(
+				bundleID: installed.bundleID,
+				uuid: local?.uuid ?? "",
+				name: app.currentName,
+				version: installed.state.version,
+				type: .signed,
+				sourceApp: app
+			)
+		} else {
+			installedApp = nil
+		}
+		isCheckingInstalled = false
 	}
 
-	private var _symbol: String {
-		switch _phase {
-		case .importing: "archivebox"
-		case .signing: "signature"
-		default: "square.fill"
-		}
-	}
-
-	var body: some View {
-		ZStack {
-			DownloadPhaseRing(phase: _phase, progress: _progress, size: 31, lineWidth: 2.3)
-			Image(systemName: _symbol)
-				.foregroundStyle(_phase.tint)
-				.font(.footnote.bold())
-		}
-		.contentShape(Circle())
-		.onTapGesture {
-			if download.canCancel {
-				DownloadManager.shared.cancelDownload(download)
-			}
-		}
-		.onReceive(_changes) {
-			_phase = download.phase
-			_progress = download.phaseProgress
-		}
-	}
 }

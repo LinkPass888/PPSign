@@ -11,10 +11,8 @@ import UIKit
 // MARK: - Representable
 // Plain text console, not a row-based list - no cell reuse or insert animations to race.
 struct LogConsoleView: UIViewRepresentable {
-	// .console: fixed dark surface regardless of system appearance. .transparent: no background, adaptive text.
+	// .console: system background, adaptive text. .transparent: no background, adaptive text.
 	enum Style: Equatable { case console, transparent }
-
-	static let consoleBackgroundColor = UIColor(white: 0.095, alpha: 1)
 
 	let entries: [LogEntry]
 	var showCategory = false
@@ -24,16 +22,15 @@ struct LogConsoleView: UIViewRepresentable {
 	func makeUIView(context: Context) -> UITextView {
 		let textView = UITextView()
 		textView.isEditable = false
-		textView.backgroundColor = style == .console ? Self.consoleBackgroundColor : .clear
+		textView.backgroundColor = style == .console ? .systemBackground : .clear
 		textView.alwaysBounceVertical = true
 		textView.textContainerInset = UIEdgeInsets(top: 14, left: 14, bottom: 14, right: 14)
 		textView.textContainer.lineFragmentPadding = 0
 		textView.dataDetectorTypes = []
-		textView.indicatorStyle = style == .console ? .white : .default
+		textView.indicatorStyle = .default
 
 		if onRefresh != nil {
 			let control = UIRefreshControl()
-			if style == .console { control.tintColor = .white }
 			control.addTarget(context.coordinator, action: #selector(Coordinator.refresh), for: .valueChanged)
 			textView.refreshControl = control
 		}
@@ -123,15 +120,15 @@ extension LogConsoleView {
 		}
 
 		private static let _consolePalette = _Palette(
-			info: UIColor(red: 0.90, green: 0.91, blue: 0.96, alpha: 1),
-			dim: UIColor(red: 0.62, green: 0.65, blue: 0.72, alpha: 1),
-			meta: UIColor(red: 0.56, green: 0.60, blue: 0.72, alpha: 1),
-			success: UIColor(red: 0.34, green: 0.86, blue: 0.60, alpha: 1),
-			error: UIColor(red: 1.00, green: 0.45, blue: 0.47, alpha: 1)
+			info: .label,
+			dim: .secondaryLabel,
+			meta: .secondaryLabel,
+			success: .systemGreen,
+			error: .systemRed
 		)
 		private static let _transparentPalette = _Palette(
 			info: .label,
-			dim: _consolePalette.dim,
+			dim: .secondaryLabel,
 			meta: .secondaryLabel,
 			success: .systemGreen,
 			error: .systemRed

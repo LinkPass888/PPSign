@@ -10,19 +10,21 @@ import Zip
 import ZIPFoundation
 
 enum ArchiveBackend: Int, CaseIterable {
-	case zip
-	case zipFoundation
+	case rust = 0
+	case zip = 1
+	case zipFoundation = 2
 
 	static let storageKey = "RyukSign.archiveBackend"
 
 	static var current: ArchiveBackend {
-		ArchiveBackend(rawValue: UserDefaults.standard.integer(forKey: storageKey)) ?? .zip
+		ArchiveBackend(rawValue: UserDefaults.standard.integer(forKey: storageKey)) ?? .rust
 	}
 
 	var label: String {
 		switch self {
 		case .zip: "Zip"
 		case .zipFoundation: "ZIPFoundation"
+		case .rust: "Rust"
 		}
 	}
 
@@ -30,6 +32,7 @@ enum ArchiveBackend: Int, CaseIterable {
 		switch self {
 		case .zip: ZipArchiveEngine()
 		case .zipFoundation: ZipFoundationArchiveEngine()
+		case .rust: RustArchiveEngine()
 		}
 	}
 }
@@ -65,6 +68,17 @@ struct ZipFoundationArchiveEngine: ArchiveEngine {
 			shouldKeepParent: true,
 			compressionMethod: method,
 			progress: reported
+		)
+	}
+}
+
+struct RustArchiveEngine: ArchiveEngine {
+	func zip(directory: URL, to destination: URL, compression: ZipCompression, progress: ((Double) -> Void)?) throws {
+		try RustArchive.zip(
+			directory,
+			to: destination,
+			store: compression == .NoCompression,
+			progress: progress
 		)
 	}
 }

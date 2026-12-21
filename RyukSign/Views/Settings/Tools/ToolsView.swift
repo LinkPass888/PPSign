@@ -86,7 +86,7 @@ struct JITView: View {
 		_error = nil
 		Task {
 			do {
-				try await JITEnabler.enable(bundleID: app.bundleID)
+				try await JITEnabler.enable(bundleID: app.bundleID, name: app.name ?? app.bundleID)
 				Toast.success(.localized("JIT enabled"), systemImage: "bolt.horizontal.circle.fill")
 			} catch {
 				_error = error.localizedDescription
@@ -97,9 +97,11 @@ struct JITView: View {
 }
 
 enum JITEnabler {
-	static func enable(bundleID: String) async throws {
+	static func enable(bundleID: String, name: String) async throws {
+		let mode = JITMode.mode(for: bundleID)
+		let proto = JITApps.resolve(mode, appName: name)
 		try await Task.detached(priority: .userInitiated) {
-			try _enable(bundleID: bundleID)
+			try _enable(bundleID: bundleID, proto: proto)
 		}.value
 	}
 
@@ -110,8 +112,7 @@ enum JITEnabler {
 		}
 	}
 
-	private nonisolated static func _enable(bundleID: String) throws {
-		// Launch suspended via DVT process control.
+	private nonisolated static func _enable(bundleID: String, proto: JITProtocol) throws {
 		var server: OpaquePointer?
 		try HeartbeatManager.shared.connectRSD { remote_server_connect_rsd($0, $1, &server) }
 		guard let server else { throw RustEngineError(message: "remote server was null") }
@@ -127,15 +128,259 @@ enum JITEnabler {
 			control, bundleID, nil, 0, nil, 0, true, true, &pid
 		))
 
-		// Attach debugserver, then detach: being debugged enables W+X.
 		var proxy: OpaquePointer?
 		try HeartbeatManager.shared.connectRSD { debug_proxy_connect_rsd($0, $1, &proxy) }
 		guard let proxy else { throw RustEngineError(message: "debug proxy was null") }
 		defer { debug_proxy_free(proxy) }
 
 		_ = try _command(proxy, "QStartNoAckMode")
-		_ = try _command(proxy, String(format: "vAttach;%llx", pid))
-		_ = try? _command(proxy, "D")
+		var answer = try _command(proxy, String(format: "vAttach;%llx", pid))
+		while answer.hasPrefix("O"), answer != "OK" {
+			answer = try _command(proxy, "")
+		}
+		guard proto.staysAttached else {
+			_ = try? _command(proxy, "D")
+			return
+		}
+		try _serve(proxy, proto: proto)
+	}
+
+	/// Stay attached answering the app's breakpoint calls until it lets
+	/// go or ends, as SideInstaller does.
+	private nonisolated static func _serve(_ proxy: OpaquePointer, proto: JITProtocol) throws {
+		var regionsLeft = Int.max
+		if case .legacy(let regions) = proto { regionsLeft = regions }
+		var answer = try _resume(proxy, "c")
+		while true {
+			guard let stop = _StopReply(answer) else {
+				answer = try _resume(proxy, "c")
+				continue
+			}
+			switch stop.reason {
+			case .exited, .killed:
+				return
+			case .signal(let signal):
+				switch try _act(proxy, stop: stop, signal: signal, proto: proto, regionsLeft: &regionsLeft) {
+				case .resume:
+					answer = try _resume(proxy, "c")
+				case .pass(let sig, let thread):
+					answer = try _resume(proxy, "vCont;S\(String(format: "%02x", sig)):\(thread)")
+				case .detach:
+					_ = try? _command(proxy, "D")
+					return
+				}
+			}
+		}
+	}
+
+	private enum _Action {
+		case resume
+		case pass(UInt8, String)
+		case detach
+	}
+
+	private nonisolated static func _act(
+		_ proxy: OpaquePointer, stop: _StopReply, signal: UInt8,
+		proto: JITProtocol, regionsLeft: inout Int
+	) throws -> _Action {
+		guard let thread = stop.thread,
+		      let pc = try _register(proxy, stop: stop, thread: thread, number: 32),
+		      let immediate = try _brkImmediate(proxy, pc: pc)
+		else { return _pass(signal, thread: stop.thread ?? "") }
+		switch proto {
+		case .detach:
+			return .detach
+		case .universal:
+			return try _universal(proxy, stop: stop, thread: thread, immediate: immediate, pc: pc, signal: signal)
+		case .legacy:
+			guard immediate == 0x69 else { return _pass(signal, thread: thread) }
+			let address = try _register(proxy, stop: stop, thread: thread, number: 0) ?? 0
+			let size = try _register(proxy, stop: stop, thread: thread, number: 1) ?? 0
+			if address != 0 { try _prepareRegion(proxy, address: address, size: size) }
+			try _setRegister(proxy, thread: thread, number: 32, value: pc &+ 4)
+			regionsLeft -= 1
+			return regionsLeft > 0 ? .resume : .detach
+		case .geode:
+			return try _geode(proxy, stop: stop, thread: thread, immediate: immediate, pc: pc, signal: signal)
+		}
+	}
+
+	private nonisolated static func _pass(_ signal: UInt8, thread: String) -> _Action {
+		if signal == 0 || signal == UInt8(SIGINT) || signal == UInt8(SIGSTOP) || thread.isEmpty {
+			return .resume
+		}
+		return .pass(signal, thread)
+	}
+
+	private nonisolated static func _universal(
+		_ proxy: OpaquePointer, stop: _StopReply, thread: String,
+		immediate: UInt16, pc: UInt64, signal: UInt8
+	) throws -> _Action {
+		switch immediate {
+		case 0xf00d:
+			try _setRegister(proxy, thread: thread, number: 32, value: pc &+ 4)
+			let call = try _register(proxy, stop: stop, thread: thread, number: 16) ?? .max
+			switch call {
+			case 0:
+				return .detach
+			case 1:
+				let requested = try _register(proxy, stop: stop, thread: thread, number: 0) ?? 0
+				let size = try _register(proxy, stop: stop, thread: thread, number: 1) ?? 0
+				guard requested != 0 || size != 0 else { return .resume }
+				var address = requested
+				if address == 0 {
+					let answer = try _command(proxy, "_M\(String(size, radix: 16)),rx")
+					guard let allocated = UInt64(answer, radix: 16), allocated != 0 else { return .resume }
+					address = allocated
+				}
+				try _prepareRegion(proxy, address: address, size: size)
+				try _setRegister(proxy, thread: thread, number: 0, value: address)
+				return .resume
+			default:
+				return .resume
+			}
+		case 0x68:
+			try _setRegister(proxy, thread: thread, number: 32, value: pc &+ 4)
+			return .resume
+		case 0x69:
+			try _setRegister(proxy, thread: thread, number: 32, value: pc &+ 4)
+			try _setRegister(proxy, thread: thread, number: 0, value: 0xE000_0069)
+			return .resume
+		default:
+			return _pass(signal, thread: thread)
+		}
+	}
+
+	private nonisolated static func _geode(
+		_ proxy: OpaquePointer, stop: _StopReply, thread: String,
+		immediate: UInt16, pc: UInt64, signal: UInt8
+	) throws -> _Action {
+		switch immediate {
+		case 0x69:
+			let address = try _register(proxy, stop: stop, thread: thread, number: 0) ?? 0
+			let size = try _register(proxy, stop: stop, thread: thread, number: 1) ?? 0
+			try _prepareRegion(proxy, address: address, size: size > 0 ? size : 0x10000)
+			try _setRegister(proxy, thread: thread, number: 32, value: pc &+ 4)
+			return .resume
+		case 0x70:
+			let destination = try _register(proxy, stop: stop, thread: thread, number: 0) ?? 0
+			let source = try _register(proxy, stop: stop, thread: thread, number: 1) ?? 0
+			let size = try _register(proxy, stop: stop, thread: thread, number: 2) ?? 0
+			if size <= 0x1000_0000 {
+				var offset: UInt64 = 0
+				while offset < size {
+					let length = min(UInt64(0x4000), size - offset)
+					let bytes = try _command(proxy, "m\(String(source &+ offset, radix: 16)),\(String(length, radix: 16))")
+					guard bytes.utf8.count == Int(length) * 2 else { break }
+					_ = try _command(proxy, "M\(String(destination &+ offset, radix: 16)),\(String(length, radix: 16)):\(bytes)")
+					offset += length
+				}
+			}
+			try _setRegister(proxy, thread: thread, number: 32, value: pc &+ 4)
+			return .resume
+		case 0x71:
+			try _setRegister(proxy, thread: thread, number: 32, value: pc &+ 4)
+			return .detach
+		default:
+			return _pass(signal, thread: thread)
+		}
+	}
+
+	private nonisolated static func _prepareRegion(_ proxy: OpaquePointer, address: UInt64, size: UInt64) throws {
+		guard size > 0, size <= 0x4000_0000 else { return }
+		let pageSize: UInt64 = 16_384
+		let pages = (size + pageSize - 1) / pageSize
+		for page in 0..<pages {
+			_ = try _command(proxy, "M\(String(address + page * pageSize, radix: 16)),1:00")
+		}
+	}
+
+	private nonisolated static func _brkImmediate(_ proxy: OpaquePointer, pc: UInt64) throws -> UInt16? {
+		let answer = try _command(proxy, "m\(String(pc, radix: 16)),4")
+		guard answer.utf8.count == 8, let value = _littleEndian(answer) else { return nil }
+		let instruction = UInt32(truncatingIfNeeded: value)
+		guard instruction & 0xFFE0_001F == 0xD420_0000 else { return nil }
+		return UInt16((instruction >> 5) & 0xFFFF)
+	}
+
+	private nonisolated static func _register(
+		_ proxy: OpaquePointer, stop: _StopReply, thread: String, number: Int
+	) throws -> UInt64? {
+		if let value = stop.registers[number] { return value }
+		let answer = try _command(proxy, "p\(String(number, radix: 16));thread:\(thread);")
+		return _littleEndian(answer)
+	}
+
+	private nonisolated static func _setRegister(
+		_ proxy: OpaquePointer, thread: String, number: Int, value: UInt64
+	) throws {
+		var hex = ""
+		for i in 0..<8 {
+			hex += String(format: "%02x", UInt8(truncatingIfNeeded: value >> (i * 8)))
+		}
+		_ = try _command(proxy, "P\(String(number, radix: 16))=\(hex);thread:\(thread);")
+	}
+
+	private nonisolated static func _littleEndian(_ hex: String) -> UInt64? {
+		guard hex.utf8.count % 2 == 0, hex.allSatisfy(\.isHexDigit) else { return nil }
+		var value: UInt64 = 0
+		var index = hex.startIndex
+		var shift: UInt64 = 0
+		while index < hex.endIndex {
+			let next = hex.index(index, offsetBy: 2)
+			guard let byte = UInt64(hex[index..<next], radix: 16) else { return nil }
+			value |= byte << shift
+			shift += 8
+			index = next
+		}
+		return value
+	}
+
+	private struct _StopReply {
+		enum Reason {
+			case signal(UInt8)
+			case exited
+			case killed
+		}
+		let reason: Reason
+		let thread: String?
+		let registers: [Int: UInt64]
+
+		init?(_ answer: String) {
+			guard let first = answer.first else { return nil }
+			switch first {
+			case "W": reason = .exited
+			case "X": reason = .killed
+			case "S", "T":
+				guard answer.count >= 3,
+				      let signal = UInt8(answer.dropFirst().prefix(2), radix: 16)
+				else { return nil }
+				reason = .signal(signal)
+			default:
+				return nil
+			}
+			var thread: String?
+			var registers: [Int: UInt64] = [:]
+			for field in answer.dropFirst(3).split(separator: ";") {
+				if field.hasPrefix("thread:") {
+					thread = String(field.dropFirst(7))
+				} else if let colon = field.firstIndex(of: ":"),
+				          let number = Int(field[..<colon], radix: 16),
+				          let value = JITEnabler._littleEndian(String(field[field.index(after: colon)...])) {
+					registers[number] = value
+				}
+			}
+			self.thread = thread
+			self.registers = registers
+		}
+	}
+
+	private nonisolated static func _resume(_ proxy: OpaquePointer, _ command: String) throws -> String {
+		var answer = try _command(proxy, command)
+		while answer.hasPrefix("O"), answer != "OK" {
+			answer = try _command(proxy, "")
+		}
+		return answer
 	}
 
 	private nonisolated static func _command(_ proxy: OpaquePointer, _ name: String) throws -> String {

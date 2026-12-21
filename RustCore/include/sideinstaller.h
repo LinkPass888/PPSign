@@ -512,3 +512,26 @@ int32_t si_appid_enable(CertSession *session,
 #endif
 
 #endif // SIDEINSTALLER_H
+
+// ---------------------------------------------------------------------------
+// Archive — parallel zip extraction / creation
+// ---------------------------------------------------------------------------
+
+typedef void (*ArchiveProgress)(void *ctx, double fraction);
+
+// Extract the zip/IPA at `zip_path` into `dest_dir`, entries in parallel.
+// BLOCKS. Returns 0 on success, non-zero on error (*out_error set).
+int32_t si_archive_extract(const char *zip_path,
+                           const char *dest_dir,
+                           ArchiveProgress progress,
+                           void *ctx,
+                           char **out_error);
+
+// Zip `dir` (kept as top-level folder) into `dest_path`, deflating in
+// parallel; `store` non-zero skips compression. BLOCKS.
+int32_t si_archive_zip(const char *dir,
+                       const char *dest_path,
+                       int32_t store,
+                       ArchiveProgress progress,
+                       void *ctx,
+                       char **out_error);

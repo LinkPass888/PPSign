@@ -125,14 +125,6 @@ struct AppleIDSettingsView: View {
 			} label: {
 				Label(.localized("Add Apple ID"), systemImage: "plus.circle")
 			}
-			if let account = _engine.signedInAccount {
-				Button(.localized("Sign Out"), role: .destructive) {
-					_engine.signOut()
-				}
-				Label(String.localized("Signed in as %@", arguments: account.email), systemImage: "checkmark.circle.fill")
-					.font(.footnote)
-					.foregroundStyle(.green)
-			}
 		} footer: {
 			Text(.localized("Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple."))
 		}

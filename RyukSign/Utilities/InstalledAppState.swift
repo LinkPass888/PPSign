@@ -44,8 +44,44 @@ struct InstalledAppState: Equatable, CustomStringConvertible {
 }
 
 extension InstalledAppState {
+	/// The installed copy of a source app, by bundle ID as signed here:
+	/// the source ID itself (certificate signing) or with the team suffix
+	/// (Apple ID signing). Device registry only, no local-record guessing.
+	static func installedSourceApp(_ sourceID: String) -> (bundleID: String, state: InstalledAppState)? {
+		var candidates = [sourceID]
+		for team in AppleAccountStore.accounts.compactMap(\.teamID) {
+			candidates.append(sourceID + "." + team)
+		}
+		for candidate in candidates {
+			if let state = current(for: candidate) {
+				return (candidate, state)
+			}
+		}
+		return nil
+	}
+
+	/// Opens an installed app by bundle ID.
+	static func open(bundleID: String) {
+		guard let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==")!, encoding: .utf8),
+		      let workspaceClass = NSClassFromString(className) as? NSObject.Type,
+		      let workspace = workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject
+		else { return }
+		_ = workspace.perform(NSSelectorFromString("openApplicationWithBundleID:"), with: bundleID)
+	}
+
 	/// The installed app's icon, from the same system registry.
+	private static let _iconCache = NSCache<NSString, UIImage>()
+
 	static func icon(for bundleID: String) -> UIImage? {
+		if let cached = _iconCache.object(forKey: bundleID as NSString) {
+			return cached
+		}
+		guard let icon = _iconUncached(for: bundleID) else { return nil }
+		_iconCache.setObject(icon, forKey: bundleID as NSString)
+		return icon
+	}
+
+	private static func _iconUncached(for bundleID: String) -> UIImage? {
 		guard
 			let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvblByb3h5")!, encoding: .utf8),
 			let selectorName = String(data: Data(base64Encoded: "YXBwbGljYXRpb25Qcm94eUZvcklkZW50aWZpZXI6")!, encoding: .utf8),

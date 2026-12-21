@@ -149,7 +149,25 @@ final class AppUpdateChecker: ObservableObject {
 			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
 		}
 		let origins = AppOrigins.shared.all
-		let library = Storage.shared.getAllApps().compactMap { LibraryEntry($0, origins: origins) }
+		var library = Storage.shared.getAllApps().compactMap { LibraryEntry($0, origins: origins) }
+		// Installed on the device but with no local record still counts:
+		// check every source app against the device registry.
+		let knownKeys = Set(library.map(\.key))
+		for source in sources {
+			for app in source.repository.apps {
+				guard let id = app.id, !knownKeys.contains(id),
+				      let installed = InstalledAppState.installedSourceApp(id),
+				      let version = installed.state.version
+				else { continue }
+				library.append(LibraryEntry(
+					uuid: "device:\(installed.bundleID)",
+					key: id,
+					name: app.currentName,
+					version: version,
+					origin: nil
+				))
+			}
+		}
 
 		if !_didPrune, !library.isEmpty {
 			_didPrune = true
@@ -198,6 +216,14 @@ final class AppUpdateChecker: ObservableObject {
 
 		// Tweaked builds misreport their bundle version.
 		var installedVersion: String { origin?.version ?? version }
+
+		init(uuid: String, key: String, name: String, version: String, origin: AppOrigin?) {
+			self.uuid = uuid
+			self.key = key
+			self.name = name
+			self.version = version
+			self.origin = origin
+		}
 
 		init?(_ app: AppInfoPresentable, origins: [String: AppOrigin]) {
 			guard

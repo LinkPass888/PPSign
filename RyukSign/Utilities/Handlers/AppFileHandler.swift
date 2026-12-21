@@ -115,11 +115,9 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 					try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
 						DispatchQueue.global(qos: .utility).async {
 							do {
-								try Zip.unzipFile(
+								try RustArchive.extract(
 									self._ipa,
-									destination: self._uniqueWorkDir,
-									overwrite: true,
-									password: nil,
+									to: self._uniqueWorkDir,
 									progress: { progress in
 										if let download = download {
 											DispatchQueue.main.async {

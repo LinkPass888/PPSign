@@ -21,6 +21,7 @@ struct LibraryView: View {
     
     @State private var _selectedInfoAppPresenting: AnyApp?
     @State private var _sideloadedDetail: SideloadedDetailRoute?
+    @State private var _refreshing: Set<String> = []
     @State private var _selectedSigningAppPresenting: AnyApp?
     @State private var _isDownloadingPresenting = false
     @State private var _alertDownloadString: String = "" // for _isDownloadingPresenting
@@ -87,7 +88,7 @@ struct LibraryView: View {
     }
     
     private var hasNoContent: Bool {
-        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty && !_showsSideloadedSection
+        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty && _selectedScope != .all
     }
 
     // MARK: Body
@@ -284,8 +285,7 @@ struct LibraryView: View {
             signedAppsSection
         }
 
-        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active,
-           _showsSideloadedSection {
+        if _searchText.isEmpty, _selectedScope == .all, _editMode != .active {
             sideloadedSection
         }
     }
@@ -453,7 +453,13 @@ struct LibraryView: View {
 
     @ViewBuilder
     private var sideloadedSection: some View {
-        if _showsDeviceApps {
+        if !_showsSideloadedSection {
+            NBSection(.localized("Sideloaded"), secondary: "0") {
+                Text(.localized("No sideloaded apps yet. Apps signed with your Apple ID or a certificate show here."))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        } else if _showsDeviceApps {
             NBSection(
                 .localized("Sideloaded"),
                 secondary: _dedupedDeviceApps.count.description
@@ -477,12 +483,10 @@ struct LibraryView: View {
                             Button {
                                 _renewDeviceApp(app)
                             } label: {
-                                Label(info.formatted, systemImage: info.icon)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(info.color)
-                                    .lineLimit(1)
+                                _expiryCapsule(info, refreshing: _refreshing.contains(app.bundleID))
                             }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.plain)
+                            .disabled(_refreshing.contains(app.bundleID))
                         }
                     }
                     .padding(.vertical, 4)
@@ -522,10 +526,7 @@ struct LibraryView: View {
                                     _selectedSigningAppPresenting = AnyApp(base: app)
                                 }
                             } label: {
-                                Label(info.formatted, systemImage: info.icon)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(info.color)
-                                    .lineLimit(1)
+                                _expiryCapsule(info, refreshing: app.identifier.map { _refreshing.contains($0) } ?? false)
                             }
                             .buttonStyle(.borderless)
                         }
@@ -588,7 +589,30 @@ struct LibraryView: View {
         return nil
     }
 
+    /// SideStore-style expiry capsule; a spinner while refreshing.
+    @ViewBuilder
+    private func _expiryCapsule(_ info: Date.ExpirationInfo, refreshing: Bool) -> some View {
+        HStack(spacing: 4) {
+            if refreshing {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(.white)
+            } else {
+                Image(systemName: "arrow.clockwise")
+                    .font(.caption.weight(.bold))
+            }
+            Text(info.formatted)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(info.color.opacity(0.85), in: Capsule())
+    }
+
     private func _renewDeviceApp(_ app: RustEngine.SideloadedApp) {
+        _refreshing.insert(app.bundleID)
         // SideStore-style: fresh profile, no re-signing, no local copy.
         Task {
             do {
@@ -602,11 +626,13 @@ struct LibraryView: View {
             } catch {
                 Toast.error(error.localizedDescription, duration: .sticky)
             }
+            _refreshing.remove(app.bundleID)
         }
     }
 
     private func _renewLocalApp(_ app: Signed) {
         guard let id = app.identifier else { return }
+        _refreshing.insert(id)
         let team = AppleAccountStore.selected?.teamID
         let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
         Task {
@@ -620,6 +646,8 @@ struct LibraryView: View {
             } catch {
                 Toast.error(error.localizedDescription, duration: .sticky)
             }
+            _refreshing.remove(id)
+            _refreshInstalledStates()
         }
     }
 

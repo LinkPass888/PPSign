@@ -13,7 +13,7 @@ import NimbleViews
 struct FilesCompressionView: View {
 	@AppStorage(ArchiveHandler.compressionKey) private var _compressionLevel: Int = ZipCompression.DefaultCompression.rawValue
 	@AppStorage("Feather.useShareSheetForArchiving") private var _useShareSheet: Bool = false
-	@AppStorage(ArchiveBackend.storageKey) private var _backend: Int = ArchiveBackend.zip.rawValue
+	@AppStorage(ArchiveBackend.storageKey) private var _backend: Int = ArchiveBackend.rust.rawValue
 	@AppStorage("RyukSign.useLastExportLocation") private var _useLastExportLocation: Bool = false
 
 	// MARK: Body
