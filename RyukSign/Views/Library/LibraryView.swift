@@ -584,6 +584,14 @@ struct LibraryView: View {
             return id == app.bundleID || app.bundleID.hasPrefix(id + ".")
         }) {
             FRAppIconView(app: local, size: 57)
+        } else if let iconURL = _sourceIconURL(for: app.bundleID) {
+            AsyncImage(url: iconURL) { image in
+                image.resizable().frame(width: 57, height: 57)
+                    .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+            } placeholder: {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(Color(.quaternarySystemFill)).frame(width: 57, height: 57)
+            }
         } else {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
                 .fill(Color(.quaternarySystemFill))
@@ -594,6 +602,15 @@ struct LibraryView: View {
                         .foregroundStyle(.secondary)
                 }
         }
+    }
+
+    private func _sourceIconURL(for bundleID: String) -> URL? {
+        for (_, repo) in SourcesViewModel.shared.sources {
+            for app in repo.apps where app.id == bundleID || bundleID.hasPrefix((app.id ?? "") + ".") {
+                if let iconURL = app.iconURL { return iconURL }
+            }
+        }
+        return nil
     }
 
     private func _expiryInfo(for app: Signed) -> (Date.ExpirationInfo, Date)? {

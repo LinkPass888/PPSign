@@ -43,6 +43,25 @@ final class AutoSignManager {
 		let options = Options.batchBase.resolved(for: app)
 		let certificate = _certificate()
 
+		// No signing history for this app: ask which identity to use.
+		var choice = SigningIdentityStore.choice(for: app.originalIdentifier ?? app.identifier)
+		if choice == nil {
+			choice = await _askIdentity(app)
+			guard let choice else { return .failure(AutoSignError.cancelled) }
+			SigningIdentityStore.record(choice, for: app.originalIdentifier ?? app.identifier)
+		}
+
+		if choice?.isAppleID == true {
+			do {
+				let signed = try await AppleIDSigner.sign(app)
+				Storage.shared.deleteApp(for: app)
+				if installs { InstallQueue.shared.enqueue(signed) }
+				return .success(signed)
+			} catch {
+				return .failure(error)
+			}
+		}
+
 		guard options.signingOption != .default || certificate != nil else {
 			return .failure(AutoSignError.noCertificate)
 		}
@@ -63,6 +82,31 @@ final class AutoSignManager {
 		}
 
 		return result
+	}
+
+	@MainActor
+	private static func _askIdentity(_ app: AppInfoPresentable) async -> SigningIdentityChoice? {
+		await withCheckedContinuation { continuation in
+			let alert = UIAlertController(
+				title: app.name ?? .localized("app"),
+				message: .localized("No signing history for this app. Sign with your Apple ID or a certificate?"),
+				preferredStyle: .alert
+			)
+			alert.addAction(UIAlertAction(title: .localized("Apple ID"), style: .default) { _ in
+				continuation.resume(returning: .appleID(email: AppleAccountStore.selected?.email ?? ""))
+			})
+			alert.addAction(UIAlertAction(title: .localized("Certificate"), style: .default) { _ in
+				continuation.resume(returning: .certificate(uuid: nil))
+			})
+			alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in
+				continuation.resume(returning: nil)
+			})
+			var top = UIApplication.shared.connectedScenes
+				.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+			while let presented = top?.presentedViewController { top = presented }
+			guard let top else { continuation.resume(returning: nil); return }
+			top.present(alert, animated: true)
+		}
 	}
 
 	nonisolated private static func _certificate() -> CertificatePair? {
@@ -98,11 +142,12 @@ extension AutoSignManager {
 }
 
 enum AutoSignError: LocalizedError {
-	case noCertificate
+	case noCertificate, cancelled
 
 	var errorDescription: String? {
 		switch self {
 		case .noCertificate: return .localized("Auto sign needs a certificate. Import one in Settings, or turn auto sign off.")
+		case .cancelled: return .localized("Cancelled")
 		}
 	}
 }

@@ -1,6 +1,13 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "No signing history for this app. Sign with your Apple ID or a certificate?" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No signing history for this app. Sign with your Apple ID or a certificate?" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "このアプリの署名履歴がありません。Apple ID と証明書のどちらで署名しますか？" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "这个应用没有签名历史，用 Apple ID 还是证书签名？" } }
+      }
+    },
     "Refresh failed: %@" : {
       "localizations" : {
         "ar" : {
