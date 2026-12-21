@@ -144,6 +144,8 @@ final class AppUpdateChecker: ObservableObject {
 
 	// MARK: Compute
 
+	func recompute() { _recompute() }
+
 	private func _recompute() {
 		let sources = SourcesViewModel.shared.sources.compactMap { source, repo in
 			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }

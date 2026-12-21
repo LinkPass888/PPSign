@@ -406,6 +406,7 @@ struct LibraryView: View {
             _deviceApps = try await RustEngine.shared.sideloadedApps()
             _deviceAppsLoaded = true
             UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
+            AppUpdateChecker.shared.recompute()
         } catch {}
     }
 
