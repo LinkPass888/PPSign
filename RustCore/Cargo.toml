@@ -179,5 +179,10 @@ isideload = { path = "vendor/isideload" }
 apple-codesign-quick = { path = "vendor/apple-codesign-quick" }
 
 [profile.release]
-opt-level = 3
-lto = "thin"
+# Size-oriented release build: the staticlib is linked into the app binary,
+# so shrinking code here directly shrinks the IPA.
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+# Keep the archive symbol table for the linker; drop DWARF only.
+strip = "debuginfo"

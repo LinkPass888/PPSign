@@ -39,8 +39,8 @@ struct AppLibraryPicker: View {
 
 	// MARK: Body
 	var body: some View {
-		NBNavigationView(title) {
-			NBList(title) {
+		NBNavigationView(title, displayMode: .inline) {
+			NBList(title, displayMode: .inline) {
 				if !_signedResults.isEmpty {
 					NBSection(.localized("Signed")) { _rows(_signedResults) }
 				}

@@ -243,7 +243,7 @@ private struct SigningLibraryTweakPicker: View {
 	private var _allIds: Set<UUID> { Set(_available.map { $0.id }) }
 
 	var body: some View {
-		NBNavigationView(.localized("Add From Library")) {
+		NBNavigationView(.localized("Add From Library"), displayMode: .inline) {
 			Group {
 				if manager.injectableTweaks.allSatisfy({ existingIds.contains($0.id) }) {
 					NBContentUnavailable(
@@ -254,7 +254,7 @@ private struct SigningLibraryTweakPicker: View {
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 					.background(Color(.systemGroupedBackground).ignoresSafeArea())
 				} else {
-					NBList(.localized("Add From Library")) {
+					NBList(.localized("Add From Library"), displayMode: .inline) {
 						_pickerContent
 					}
 					.searchable(text: $_query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Text(.localized("Search tweaks")))
@@ -268,7 +268,7 @@ private struct SigningLibraryTweakPicker: View {
 					Button(_selection.isEmpty ? .localized("Add") : String.localized("Add %lld", arguments: _selection.count)) {
 						_addSelected()
 					}
-					.fontWeight(.semibold)
+					.appToolbarAction()
 					.disabled(_selection.isEmpty)
 				}
 				ToolbarItem(placement: .bottomBar) {

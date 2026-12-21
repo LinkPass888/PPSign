@@ -126,12 +126,13 @@ struct GitHubTokenView: View {
 				_save()
 			} label: {
 				Text(.localized("Save Token"))
-					.font(.body.weight(.semibold))
 					.frame(maxWidth: .infinity)
 			}
-			.buttonStyle(.borderedProminent)
+			.buttonStyle(.appProminent)
 			.disabled(_trimmedInput.isEmpty)
-			.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+			.listRowBackground(Color.clear)
+			.listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+			.listRowSeparator(.hidden)
 		} footer: {
 			Text(.localized("Used only for GitHub repository sources and update checks. It raises the GitHub API limit from 60 to 5,000 requests per hour and allows private repositories your token can access."))
 		}
@@ -158,9 +159,9 @@ struct GitHubTokenView: View {
 		HStack(alignment: .top, spacing: 12) {
 			Text("\(number)")
 				.font(.footnote.weight(.bold))
-				.foregroundStyle(.white)
+				.foregroundStyle(Color.userTintOnProminent)
 				.frame(width: 22, height: 22)
-				.background(Color.accentColor, in: Circle())
+				.background(Color.userTintProminent, in: Circle())
 
 			Text(text)
 				.font(.subheadline)

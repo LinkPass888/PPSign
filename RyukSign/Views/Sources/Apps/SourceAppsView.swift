@@ -414,9 +414,9 @@ struct SourceAppsView: View {
                 }
             } label: {
                 Text(.localized("Retry"))
-                    .fontWeight(.medium)
+                    .frame(minWidth: 64)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.appProminent)
             .padding(.top, 4)
         }
         .padding(40)

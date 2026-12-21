@@ -39,7 +39,7 @@ struct BatchProgressView: View {
 			}
 			.toolbar {
 				if runner.isFinished || runner.isCancelled {
-					NBToolbarButton(.localized("Done"), style: .text, placement: .topBarTrailing) {
+					NBToolbarButton(.localized("Done"), style: .text, placement: .confirmationAction) {
 						dismiss()
 					}
 				} else {

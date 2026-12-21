@@ -283,6 +283,7 @@ private struct TwoFactorPromptView: View {
 				}
 			}
 			.navigationTitle(.localized("Two-Factor Authentication"))
+			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					Button(.localized("Cancel")) { _engine.cancelPrompts() }
@@ -293,6 +294,7 @@ private struct TwoFactorPromptView: View {
 						_code = ""
 						_engine.answerTwoFactor(code: code)
 					}
+					.appToolbarAction()
 					.disabled(_code.trimmingCharacters(in: .whitespaces).isEmpty)
 				}
 			}
@@ -336,6 +338,7 @@ private struct TeamPromptView: View {
 				}
 			}
 			.navigationTitle(.localized("Choose Team"))
+			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					Button(.localized("Cancel")) { _engine.answerTeam(nil) }

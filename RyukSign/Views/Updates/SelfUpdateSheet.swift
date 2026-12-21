@@ -31,7 +31,7 @@ struct SelfUpdateSheet: View {
 	}
 
 	var body: some View {
-		NBNavigationView(release.isInstalled ? .localized("Reinstall") : .localized("Update Available")) {
+		NBNavigationView(release.isInstalled ? .localized("Reinstall") : .localized("Update Available"), displayMode: .inline) {
 			ZStack {
 				if _isWorking {
 					_busy
@@ -55,6 +55,7 @@ struct SelfUpdateSheet: View {
 			.toolbar {
 				ToolbarItem(placement: .topBarTrailing) {
 					Button(.localized("Close")) { dismiss() }
+						.appToolbarAction()
 						.disabled(_locksDismiss)
 				}
 			}
@@ -158,8 +159,7 @@ struct SelfUpdateSheet: View {
 					_manager.phase = .idle
 					dismiss()
 				}
-				.buttonStyle(.bordered)
-				.controlSize(.large)
+				.buttonStyle(.appSecondary)
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -194,23 +194,22 @@ struct SelfUpdateSheet: View {
 				Text(verbatim: release.isInstalled ? .localized("Reinstall %@", arguments: release.version) : .localized("Update Now"))
 					.frame(maxWidth: .infinity)
 			}
-			.buttonStyle(.borderedProminent)
-			.controlSize(.large)
+			.buttonStyle(.appProminent)
 
 			if offersReminders {
 				HStack(spacing: 10) {
 					Button { dismiss() } label: {
 						Text(.localized("Remind Me Later")).frame(maxWidth: .infinity)
 					}
+					.buttonStyle(.appSecondary)
 					Button(role: .destructive) {
 						_manager.ignore(release.version)
 						dismiss()
 					} label: {
 						Text(.localized("Ignore This Version")).frame(maxWidth: .infinity)
 					}
+					.buttonStyle(.appSecondary(foregroundColor: .red))
 				}
-				.buttonStyle(.bordered)
-				.controlSize(.large)
 			}
 		}
 	}
@@ -236,8 +235,7 @@ struct SelfUpdateSheet: View {
 					Label(.localized("Connect to LocalDevVPN"), systemImage: "link")
 						.frame(maxWidth: .infinity)
 				}
-				.buttonStyle(.borderedProminent)
-				.controlSize(.large)
+				.buttonStyle(.appProminent)
 			}
 			HStack(spacing: 10) {
 				Button {
@@ -252,8 +250,7 @@ struct SelfUpdateSheet: View {
 					Text(.localized("Try Again")).frame(maxWidth: .infinity)
 				}
 			}
-			.buttonStyle(.bordered)
-			.controlSize(.large)
+			.buttonStyle(.appSecondary)
 		}
 	}
 

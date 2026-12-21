@@ -124,7 +124,7 @@ struct RyukSignApp: App {
                     UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
                 }
 
-                UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTint)
+                UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTintProminent)
                 ToastWindowManager.shared.ensure()
 
                 if storage.loadError == nil {

@@ -190,8 +190,9 @@ struct LibraryView: View {
                     NavigationStack {
                         UpdatePickerView(route: route)
                             .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
+                                ToolbarItem(placement: .confirmationAction) {
                                     Button(.localized("Done")) { _updateRoute = nil }
+                                        .appToolbarAction()
                                 }
                             }
                     }
@@ -200,8 +201,9 @@ struct LibraryView: View {
                     NavigationStack {
                         InstallHistoryView()
                             .toolbar {
-                                ToolbarItem(placement: .cancellationAction) {
+                                ToolbarItem(placement: .confirmationAction) {
                                     Button(.localized("Done")) { _isHistoryPresenting = false }
+                                        .appToolbarAction()
                                 }
                             }
                     }
@@ -223,8 +225,9 @@ struct LibraryView: View {
                             }
                         )
                         .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
+                            ToolbarItem(placement: .confirmationAction) {
                                 Button(.localized("Done")) { _sideloadedDetail = nil }
+                                    .appToolbarAction()
                             }
                         }
                     }
@@ -886,12 +889,9 @@ struct LibraryView: View {
             } label: {
                 Image(systemName: "trash")
                     .accessibilityLabel(String.localized("Delete"))
-                    .font(.body.weight(.medium))
                     .frame(height: 34)
-                    .padding(.horizontal, 14)
             }
-            .buttonStyle(.bordered)
-            .tint(.red)
+            .buttonStyle(.appSecondary(height: 34, cornerRadius: 10, horizontalPadding: 14, foregroundColor: .red))
             .disabled(_selectedAppUUIDs.isEmpty)
         }
         .padding(.horizontal)
@@ -915,7 +915,7 @@ struct LibraryView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.appProminent(height: 34, cornerRadius: 10, horizontalPadding: 12))
         .disabled(isDisabled || _selectedAppUUIDs.isEmpty)
     }
 

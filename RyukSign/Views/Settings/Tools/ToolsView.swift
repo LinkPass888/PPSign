@@ -790,6 +790,7 @@ struct CapabilityPickerView: View {
 				}
 				ToolbarItem(placement: .confirmationAction) {
 					Button(.localized("Enable")) { _enable() }
+						.appToolbarAction()
 						.disabled(_chosen.isEmpty || _isWorking)
 				}
 			}

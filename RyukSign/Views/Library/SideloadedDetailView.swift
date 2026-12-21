@@ -65,7 +65,7 @@ struct SideloadedDetailView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("Sideloaded App")) {
+		NBList(.localized("Sideloaded App"), displayMode: .inline) {
 			Section {
 				HStack(spacing: 16) {
 					if let localApp {

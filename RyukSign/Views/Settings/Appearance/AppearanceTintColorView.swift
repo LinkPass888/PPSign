@@ -10,7 +10,7 @@ import NimbleViews
 
 // MARK: - View
 struct AppearanceTintColorView: View {
-	@AppStorage("Feather.userTintColor") private var _selectedColorHex: String = "#848ef9"
+	@AppStorage("Feather.userTintColor") private var _selectedColorHex: String = Color.defaultUserTintHex
 	private let _tintOptions: [(name: String, hex: String)] = [
 		("Default", 		"#848ef9"),
 		("V2", 				"#B496DC"),
@@ -59,8 +59,8 @@ struct AppearanceTintColorView: View {
 				}
 			}
 		}
-		.onChange(of: _selectedColorHex) { value in
-			UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color(hex: value))
+		.onChange(of: _selectedColorHex) { _ in
+			UIApplication.topViewController()?.view.window?.tintColor = UIColor(Color.userTintProminent)
 		}
 	}
 }

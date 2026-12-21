@@ -55,6 +55,8 @@ struct ToastSettingsView: View {
 								.frame(width: 28, height: 22)
 						}
 						.buttonStyle(.borderedProminent)
+						.tint(Color.userTintProminent)
+						.foregroundStyle(Color.userTintOnProminent)
 						.buttonBorderShape(.capsule)
 					}
 				}

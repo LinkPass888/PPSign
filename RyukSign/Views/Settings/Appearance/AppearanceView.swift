@@ -22,7 +22,7 @@ struct AppearanceView: View {
 	private var _shouldChangeIconsBasedOffStyle: Bool = false
 
 	@AppStorage("Feather.userTintColor")
-	private var _selectedColorHex: String = "#848ef9"
+	private var _selectedColorHex: String = Color.defaultUserTintHex
 
 	private var _tintColorBinding: Binding<Color> {
 		Binding(

@@ -112,10 +112,12 @@ struct EscapeScanView: View {
 			}
 			ToolbarItem(placement: .confirmationAction) {
 				Button(.localized("Sign Anyway")) { _finish(decide, true) }
+					.appToolbarAction()
 			}
 		} else if !isPushed {
 			ToolbarItem(placement: .confirmationAction) {
 				Button(.localized("Done")) { _dismiss() }
+					.appToolbarAction()
 			}
 		}
 	}

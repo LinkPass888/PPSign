@@ -192,8 +192,8 @@ struct TweakFolderPickerView: View {
 	@State private var _newFolderName = ""
 
 	var body: some View {
-		NBNavigationView(.localized("Move to Folder")) {
-			NBList(.localized("Move to Folder")) {
+		NBNavigationView(.localized("Move to Folder"), displayMode: .inline) {
+			NBList(.localized("Move to Folder"), displayMode: .inline) {
 				Section {
 					_pickRow(title: .localized("Uncategorized"), systemImage: "tray", folderId: nil)
 					ForEach(manager.folders) { folder in

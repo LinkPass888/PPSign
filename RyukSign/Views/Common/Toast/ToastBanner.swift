@@ -221,7 +221,7 @@ final class ToastWindowManager {
 		window.windowLevel = .alert + 1
 		window.backgroundColor = .clear
 		window.isOpaque = false
-		window.tintColor = UIColor(Color.userTint)
+		window.tintColor = UIColor(Color.userTintProminent)
 		window.rootViewController = host
 		window.isHidden = false
 

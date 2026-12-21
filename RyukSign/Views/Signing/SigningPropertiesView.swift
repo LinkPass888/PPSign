@@ -71,7 +71,7 @@ struct SigningPropertiesView: View {
 			NBToolbarButton(
 				.localized("Save"),
 				style: .text,
-				placement: .topBarTrailing,
+				placement: .confirmationAction,
 				isDisabled: saveButtonDisabled
 			) {
 				if !saveButtonDisabled {

@@ -249,20 +249,22 @@ struct AppleIDLoginSheet: View {
 					Button {
 						_signIn()
 					} label: {
-						HStack {
+						HStack(spacing: 8) {
 							Text(.localized("Sign In"))
-								.font(.body.weight(.semibold))
-							if _engine.isSigningIn { ProgressView() }
+							if _engine.isSigningIn {
+								ProgressView()
+									.controlSize(.small)
+									.tint(Color.userTintOnProminent)
+							}
 						}
 						.frame(maxWidth: .infinity)
-						.padding(.vertical, 4)
 					}
-					.buttonStyle(.borderedProminent)
-					.tint(.primary)
-					.foregroundStyle(Color(.systemBackground))
-					.disabled(_engine.isSigningIn
-						|| _email.trimmingCharacters(in: .whitespaces).isEmpty
-						|| _password.isEmpty)
+					.buttonStyle(.appProminent)
+					.disabled(!_canSignIn)
+					.animation(.easeOut(duration: 0.2), value: _canSignIn)
+					.listRowBackground(Color.clear)
+					.listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+					.listRowSeparator(.hidden)
 				}
 			}
 			.navigationTitle(.localized("Add Apple ID"))
@@ -280,6 +282,12 @@ struct AppleIDLoginSheet: View {
 			}
 		}
 		.presentationDetents([.medium, .large])
+	}
+
+	private var _canSignIn: Bool {
+		!_engine.isSigningIn
+			&& !_email.trimmingCharacters(in: .whitespaces).isEmpty
+			&& !_password.isEmpty
 	}
 
 	private func _signIn() {

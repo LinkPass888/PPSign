@@ -53,6 +53,7 @@ struct InstallHistoryView: View {
 		}
 		.listStyle(.insetGrouped)
 		.navigationTitle(.localized("History"))
+		.navigationBarTitleDisplayMode(.inline)
 		.searchable(text: $_search)
 		.compatSearchScopes($_scope) {
 			ForEach(Scope.allCases, id: \.self) { Text($0.title).tag($0) }

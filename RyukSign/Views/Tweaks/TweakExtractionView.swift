@@ -53,7 +53,7 @@ struct TweakExtractionView: View {
 	}
 
 	var body: some View {
-		NBNavigationView(.localized("Extract Tweaks")) {
+		NBNavigationView(.localized("Extract Tweaks"), displayMode: .inline) {
 			Group {
 				if candidates.isEmpty {
 					NBContentUnavailable(
@@ -64,7 +64,7 @@ struct TweakExtractionView: View {
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 					.background(Color(.systemGroupedBackground).ignoresSafeArea())
 				} else {
-					NBList(.localized("Extract Tweaks")) {
+					NBList(.localized("Extract Tweaks"), displayMode: .inline) {
 						if _isSearching {
 							_searchResults
 						} else {
