@@ -205,7 +205,6 @@ final class AppUpdateChecker: ObservableObject {
 				for uuid in update.libraryUUIDs { map[uuid] = update }
 			}
 			updates = result.updates
-			FileLogger.log("sources \(sources.count) apps \(sources.reduce(0) { $0 + $1.repository.apps.count }) installedIDs \(installedIDs.count) library \(library.count) entries, \(result.updates.count) updates: " + result.updates.map { "\($0.name) \($0.installedVersion)->\($0.best.version)" }.joined(separator: ", "), category: "updates")
 		}
 	}
 
