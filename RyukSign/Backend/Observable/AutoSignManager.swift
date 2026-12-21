@@ -44,7 +44,15 @@ final class AutoSignManager {
 		let certificate = _certificate()
 
 		// No signing history for this app: ask which identity to use.
-		var choice = SigningIdentityStore.choice(for: app.originalIdentifier ?? app.identifier)
+		// Signing history is the Signed records themselves: no
+		// certificate on the record means it was Apple ID signed.
+		let historyID = app.originalIdentifier ?? app.identifier
+		var choice: SigningIdentityChoice? = Storage.shared.getAllApps()
+			.compactMap { $0 as? Signed }
+			.filter { ($0.originalIdentifier ?? $0.identifier) == historyID }
+			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+			.first
+			.map { $0.certificate == nil ? .appleID(email: AppleAccountStore.selected?.email ?? "") : .certificate(uuid: nil) }
 		if choice == nil {
 			choice = await _askIdentity(app)
 			guard let choice else { return .failure(AutoSignError.cancelled) }
@@ -53,7 +61,6 @@ final class AutoSignManager {
 		if choice?.isAppleID == true {
 			do {
 				let signed = try await AppleIDSigner.sign(app)
-				SigningIdentityStore.record(choice!, for: app.originalIdentifier ?? app.identifier)
 				Storage.shared.deleteApp(for: app)
 				if installs { InstallQueue.shared.enqueue(signed) }
 				return .success(signed)
@@ -73,7 +80,6 @@ final class AutoSignManager {
 		}
 
 		guard case .success(let signed) = result else { return result }
-		SigningIdentityStore.record(choice!, for: app.originalIdentifier ?? app.identifier)
 
 		// The unsigned copy only existed to feed the signer.
 		Storage.shared.deleteApp(for: app)
