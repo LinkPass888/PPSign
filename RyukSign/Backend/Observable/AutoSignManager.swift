@@ -49,7 +49,10 @@ final class AutoSignManager {
 		let historyID = app.originalIdentifier ?? app.identifier
 		var choice: SigningIdentityChoice? = Storage.shared.getAllApps()
 			.compactMap { $0 as? Signed }
-			.filter { ($0.originalIdentifier ?? $0.identifier) == historyID }
+			.filter { signed in
+				guard let historyID, let id = signed.originalIdentifier ?? signed.identifier else { return false }
+				return id == historyID || id.hasPrefix(historyID + ".") || historyID.hasPrefix(id + ".")
+			}
 			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
 			.first
 			.map { $0.certificate == nil ? .appleID(email: AppleAccountStore.selected?.email ?? "") : .certificate(uuid: nil) }

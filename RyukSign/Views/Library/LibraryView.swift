@@ -323,14 +323,20 @@ struct LibraryView: View {
 
     /// Paired: the device's own sideloaded list. Not paired: local install
     /// records. Either way one row per bundle ID, newest version wins.
+    /// Certificate-signed apps stay recorded for update detection but
+    /// don't show in the sideloaded section.
+    private var _displayDeviceApps: [RustEngine.SideloadedApp] {
+        _dedupedDeviceApps.filter { _isAppleIDSigned($0) }
+    }
+
     private var _showsSideloadedSection: Bool {
-        !_dedupedDeviceApps.isEmpty || !_localSideloadedApps.isEmpty
+        !_displayDeviceApps.isEmpty || !_extraLocalApps.isEmpty
     }
 
     private var _localSideloadedApps: [Signed] {
         // SideStore keeps an InstalledApp record per app and always shows
         // it; history here is every signed record, installed or not.
-        let history = _signedApps.filter { $0.identifier != nil }
+        let history = _signedApps.filter { $0.identifier != nil && $0.certificate == nil }
         return Self._deduped(history) { $0.identifier ?? "" } version: {
             $0.identifier.flatMap { _installedStates[$0]?.version } ?? $0.version
         } date: { $0.date }
@@ -349,7 +355,11 @@ struct LibraryView: View {
         let teams = AppleAccountStore.accounts.compactMap(\.teamID)
         if teams.contains(where: { app.bundleID.hasSuffix("." + $0) }) { return true }
         if let team = app.teamID, teams.contains(team) { return true }
-        return SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
+        if SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true { return true }
+        return _signedApps.contains { signed in
+            guard signed.certificate == nil, let id = signed.originalIdentifier ?? signed.identifier else { return false }
+            return app.bundleID == id || app.bundleID.hasPrefix(id + ".")
+        }
     }
 
     /// One entry per bundle ID: highest version, then latest date.
@@ -494,9 +504,9 @@ struct LibraryView: View {
     private var sideloadedSection: some View {
         NBSection(
             .localized("Sideloaded"),
-            secondary: (_dedupedDeviceApps.count + _extraLocalApps.count).description
+            secondary: (_displayDeviceApps.count + _extraLocalApps.count).description
         ) {
-            ForEach(_dedupedDeviceApps) { app in
+            ForEach(_displayDeviceApps) { app in
                 HStack(spacing: NBSpacing.row) {
                     _deviceAppIcon(for: app)
 
