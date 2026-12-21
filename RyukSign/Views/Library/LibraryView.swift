@@ -394,7 +394,6 @@ struct LibraryView: View {
     }
 
     private func _refreshInstalledStates() {
-        let start = CFAbsoluteTimeGetCurrent()
         var states: [String: InstalledAppState] = [:]
         // One registry snapshot + index per refresh instead of one per app.
         let bundleIndex = InstalledAppState.bundleIndex()
@@ -428,10 +427,6 @@ struct LibraryView: View {
             UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
             AppUpdateChecker.shared.recompute()
         }
-        FileLogger.log(
-            "perf library.refreshInstalledStates \(String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - start) * 1000))ms signed=\(_signedApps.count) installed=\(states.count) patched=\(patched)",
-            category: "perf"
-        )
         _isPaired = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
         if _isPaired {
             Task { await _loadDeviceApps() }

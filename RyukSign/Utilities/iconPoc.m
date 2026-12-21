@@ -38,9 +38,21 @@
 
 @interface ISIcon : NSObject
 - (CGImageRef)CGImageForImageDescriptor:(ISImageDescriptor *)imageDescriptor;
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier;
+- (id)prepareImageForDescriptor:(ISImageDescriptor *)descriptor;
 @end
 
 @interface ISConcreteIcon : ISIcon
+@end
+
+// Resolves the icon through LaunchServices / IconServices by bundle ID,
+// without reading the (sandbox-restricted) bundle at its on-disk path.
+@interface ISBundleIdentifierIcon : ISConcreteIcon
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier;
+@end
+
+@interface ISIconFactory : ISIcon
+- (instancetype)initWithBundleIdentifier:(NSString *)bundleIdentifier;
 @end
 
 @interface ISBundleIcon : ISIcon
@@ -190,7 +202,7 @@
 @end
 
 
-UIImage* iconTest(NSURL *bundleURL) {
+static void FRPrepareIconServices(void) {
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         void* handle = dlopen("/System/Library/PrivateFrameworks/IconServices.framework/IconServices", RTLD_LAZY|RTLD_GLOBAL);
@@ -200,12 +212,15 @@ UIImage* iconTest(NSURL *bundleURL) {
         // stop IFBundle from connecting to lsd database
         method_exchangeImplementations(class_getInstanceMethod(PrivClass(IFBundle), @selector(platform)), class_getInstanceMethod(IFBundleFake.class, @selector(platform)));
     });
+}
 
-//    NSBundle* bundle = [NSBundle bundleWithURL:[docPathUrl URLByAppendingPathComponent:@"me.oatmealdome.DolphiniOS-njb.app"]];
-//    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"com.aigch.OpenParsec1.app"]];
-    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:bundleURL];
-//    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"org.mozilla.ios.Firefox.app"]];
+// Shared Home Screen descriptor: appearance (light/dark), tinted variant and
+// user tint color, matching the library's icon rendering.
+static ISImageDescriptor *FRCreateIconDescriptor(void) {
     ISImageDescriptor *descriptor = [PrivClass(ISImageDescriptor) imageDescriptorNamed:@"com.apple.IconServices.ImageDescriptor.HomeScreen"];
+    if (!descriptor) {
+        return nil;
+    }
     descriptor.drawBorder = YES;
     descriptor.ignoreCache = YES;
     descriptor.scale = UIScreen.mainScreen.scale;
@@ -215,7 +230,6 @@ UIImage* iconTest(NSURL *bundleURL) {
 
     descriptor.variantOptions = 0;
     // 0 = light mode, 1 = dark mode
-//    descriptor.appearance = 0;
 	NSInteger style =
 		[NSUserDefaults.standardUserDefaults integerForKey:@"Feather.userInterfaceStyle"];
 	NSInteger variant =
@@ -242,14 +256,75 @@ UIImage* iconTest(NSURL *bundleURL) {
 		}
         descriptor.specialIconOptions = 2;
     }
+    return descriptor;
+}
 
-    ISGenerationRequest* request = [[PrivClass(ISGenerationRequest) alloc] init];
-    [request setIcon:(ISConcreteIcon*)icon];
-    [request setImageDescriptor:descriptor];
-    IFImage* ifImage = [request generateImageReturningRecordIdentifiers:nil];
+static UIImage *FRGenerateImageForIcon(id icon) {
+    if (!icon) {
+        return nil;
+    }
+    ISImageDescriptor *descriptor = FRCreateIconDescriptor();
+    if (!descriptor) {
+        return nil;
+    }
+
+    IFImage *ifImage = nil;
+    Class concreteClass = PrivClass(ISConcreteIcon);
+    if (concreteClass && [icon isKindOfClass:concreteClass]) {
+        ISGenerationRequest* request = [[PrivClass(ISGenerationRequest) alloc] init];
+        [request setIcon:(ISConcreteIcon*)icon];
+        [request setImageDescriptor:descriptor];
+        ifImage = [request generateImageReturningRecordIdentifiers:nil];
+    } else if ([icon respondsToSelector:@selector(prepareImageForDescriptor:)]) {
+        ifImage = [icon prepareImageForDescriptor:descriptor];
+    }
     CGImageRef imageRef = [ifImage CGImage];
+    if (!imageRef) {
+        return nil;
+    }
     return [UIImage imageWithCGImage:imageRef];
+}
 
+UIImage* iconTest(NSURL *bundleURL) {
+    FRPrepareIconServices();
+
+//    NSBundle* bundle = [NSBundle bundleWithURL:[docPathUrl URLByAppendingPathComponent:@"me.oatmealdome.DolphiniOS-njb.app"]];
+//    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"com.aigch.OpenParsec1.app"]];
+    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:bundleURL];
+//    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"org.mozilla.ios.Firefox.app"]];
+    return FRGenerateImageForIcon(icon);
+}
+
+UIImage* iconForBundleIdentifier(NSString *bundleID) {
+    if (bundleID.length == 0) {
+        return nil;
+    }
+    FRPrepareIconServices();
+
+    // ISBundleIdentifierIcon resolves through LaunchServices / the IconServices
+    // store by bundle ID instead of reading the app bundle on disk, which the
+    // sandbox forbids for other apps' containers.
+    id icon = nil;
+    Class bundleIdentifierIconClass = PrivClass(ISBundleIdentifierIcon);
+    if (bundleIdentifierIconClass) {
+        icon = [[bundleIdentifierIconClass alloc] initWithBundleIdentifier:bundleID];
+    }
+    if (!icon) {
+        Class iconClass = PrivClass(ISIcon);
+        if (iconClass && [iconClass instancesRespondToSelector:@selector(initWithBundleIdentifier:)]) {
+            icon = [[iconClass alloc] initWithBundleIdentifier:bundleID];
+        }
+    }
+    if (!icon) {
+        Class iconFactoryClass = PrivClass(ISIconFactory);
+        if (iconFactoryClass && [iconFactoryClass instancesRespondToSelector:@selector(initWithBundleIdentifier:)]) {
+            icon = [[iconFactoryClass alloc] initWithBundleIdentifier:bundleID];
+        }
+    }
+    if (!icon) {
+        return nil;
+    }
+    return FRGenerateImageForIcon(icon);
 }
 
 static CGColorRef FRCreateCGColorFromHex(void) {

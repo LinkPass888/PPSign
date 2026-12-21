@@ -93,7 +93,6 @@ class DownloadManager: NSObject, ObservableObject {
 	var finishedDownloadingIDs: Set<String> = []
 
 	override init() {
-		let start = CFAbsoluteTimeGetCurrent()
 		super.init()
 
 		let foregroundConfig = URLSessionConfiguration.default
@@ -159,11 +158,6 @@ class DownloadManager: NSObject, ObservableObject {
 			selector: #selector(handleResumeDownloadsNotification),
 			name: NSNotification.Name("ResumeDownloads"),
 			object: nil
-		)
-
-		FileLogger.log(
-			"perf downloadManager.init \(String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - start) * 1000))ms",
-			category: "perf"
 		)
 	}
 
