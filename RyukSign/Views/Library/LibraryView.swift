@@ -564,7 +564,10 @@ struct LibraryView: View {
                 .resizable()
                 .frame(width: 57, height: 57)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
-        } else if let local = _signedApps.first(where: { $0.identifier == app.bundleID }) {
+        } else if let local = _signedApps.first(where: { signed in
+            guard let id = signed.identifier else { return false }
+            return id == app.bundleID || app.bundleID.hasPrefix(id + ".")
+        }) {
             FRAppIconView(app: local, size: 57)
         } else {
             RoundedRectangle(cornerRadius: 13, style: .continuous)
@@ -613,7 +616,17 @@ struct LibraryView: View {
             default: return Color(red: 1.0, green: 0.231, blue: 0.188)
             }
         } ?? info.color
-        Text(info.formatted)
+        // SideStore's PillButton title: DateComponentsFormatter over
+        // day/hour/minute, one unit — a fresh 7-day profile reads
+        // "7 days" instead of truncating to 6.
+        Text(expiry.map { date in
+            if date <= Date() { return info.formatted }
+            let formatter = DateComponentsFormatter()
+            formatter.unitsStyle = .full
+            formatter.allowedUnits = [.day, .hour, .minute]
+            formatter.maximumUnitCount = 1
+            return formatter.string(from: Date(), to: date) ?? info.formatted
+        } ?? info.formatted)
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
             .frame(width: 76)

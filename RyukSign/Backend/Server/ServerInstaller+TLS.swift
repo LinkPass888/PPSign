@@ -194,7 +194,7 @@ extension ServerInstaller {
 				if addrFamily == UInt8(AF_INET) {
 					
 					let name = String(cString: interface.ifa_name)
-					if name == "en0" || name == "pdp_ip0" {
+					if name == "pdp_ip0" || (name.hasPrefix("en") && name.dropFirst(2).allSatisfy({ $0.isNumber })) {
 						
 						var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
 						if getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),

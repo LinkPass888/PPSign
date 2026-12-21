@@ -153,14 +153,27 @@ final class AppUpdateChecker: ObservableObject {
 		// Installed on the device but with no local record still counts:
 		// check every source app against the device registry.
 		let knownKeys = Set(library.map(\.key))
+		// Match installed bundle IDs against source IDs directly, with
+		// any team suffix stripped — the signing team may not be one of
+		// the saved accounts (SideStore, a certificate, another ID).
+		let installedIDs = InstalledAppState.allBundleIDs()
+		var installedBySourceID: [String: String] = [:]
 		for source in sources {
 			for app in source.repository.apps {
-				guard let id = app.id, !knownKeys.contains(id),
-				      let installed = InstalledAppState.installedSourceApp(id),
-				      let version = installed.state.version
+				guard let id = app.id, installedBySourceID[id] == nil else { continue }
+				if let match = installedIDs.first(where: { $0 == id || $0.hasPrefix(id + ".") }) {
+					installedBySourceID[id] = match
+				}
+			}
+		}
+		for source in sources {
+			for app in source.repository.apps {
+				guard let id = app.id,
+				      let bundleID = installedBySourceID[id],
+				      let version = InstalledAppState.current(for: bundleID)?.version
 				else { continue }
 				library.append(LibraryEntry(
-					uuid: "device:\(installed.bundleID)",
+					uuid: "device:\(bundleID)",
 					key: id,
 					name: app.currentName,
 					version: version,
@@ -263,7 +276,11 @@ final class AppUpdateChecker: ObservableObject {
 
 	nonisolated private static func _compute(_ input: Input) -> Output {
 		var groups: [String: Group] = Dictionary(grouping: input.library, by: \.key).mapValues { entries in
-			let top = entries.max { isNewerVersion($1.installedVersion, than: $0.installedVersion) }!
+			// The device copy decides: a newer imported-but-not-installed
+			// package must not hide the update, and cleaning the old
+			// package must not lose it.
+			let top = entries.first { $0.uuid.hasPrefix("device:") }
+				?? entries.max { isNewerVersion($1.installedVersion, than: $0.installedVersion) }!
 			return Group(key: top.key, entries: entries, top: top)
 		}
 

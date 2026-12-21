@@ -123,31 +123,37 @@ enum JITEnabler {
 		guard let control else { throw RustEngineError(message: "process control was null") }
 		defer { process_control_free(control) }
 
-		var pid: UInt64 = 0
-		try _check(process_control_launch_app(
-			control, bundleID, nil, 0, nil, 0, true, true, &pid
-		))
+		// LiveContainer relaunches itself (exit 45) to open a guest app;
+		// follow it, as SideInstaller does, up to three times.
+		for attempt in 0...3 {
+			var pid: UInt64 = 0
+			try _check(process_control_launch_app(
+				control, bundleID, nil, 0, nil, 0, true, true, &pid
+			))
 
-		var proxy: OpaquePointer?
-		try HeartbeatManager.shared.connectRSD { debug_proxy_connect_rsd($0, $1, &proxy) }
-		guard let proxy else { throw RustEngineError(message: "debug proxy was null") }
-		defer { debug_proxy_free(proxy) }
+			var proxy: OpaquePointer?
+			try HeartbeatManager.shared.connectRSD { debug_proxy_connect_rsd($0, $1, &proxy) }
+			guard let proxy else { throw RustEngineError(message: "debug proxy was null") }
+			defer { debug_proxy_free(proxy) }
 
-		_ = try _command(proxy, "QStartNoAckMode")
-		var answer = try _command(proxy, String(format: "vAttach;%llx", pid))
-		while answer.hasPrefix("O"), answer != "OK" {
-			answer = try _command(proxy, "")
+			_ = try _command(proxy, "QStartNoAckMode")
+			var answer = try _command(proxy, String(format: "vAttach;%llx", pid))
+			while answer.hasPrefix("O"), answer != "OK" {
+				answer = try _command(proxy, "")
+			}
+			guard proto.staysAttached else {
+				_ = try? _command(proxy, "D")
+				return
+			}
+			let exitCode = try _serve(proxy, proto: proto)
+			if exitCode != 45 || attempt == 3 { return }
+			Thread.sleep(forTimeInterval: 1)
 		}
-		guard proto.staysAttached else {
-			_ = try? _command(proxy, "D")
-			return
-		}
-		try _serve(proxy, proto: proto)
 	}
 
 	/// Stay attached answering the app's breakpoint calls until it lets
 	/// go or ends, as SideInstaller does.
-	private nonisolated static func _serve(_ proxy: OpaquePointer, proto: JITProtocol) throws {
+	private nonisolated static func _serve(_ proxy: OpaquePointer, proto: JITProtocol) throws -> UInt8? {
 		var regionsLeft = Int.max
 		if case .legacy(let regions) = proto { regionsLeft = regions }
 		var answer = try _resume(proxy, "c")
@@ -157,8 +163,10 @@ enum JITEnabler {
 				continue
 			}
 			switch stop.reason {
-			case .exited, .killed:
-				return
+			case .exited(let code):
+				return code
+			case .killed:
+				return nil
 			case .signal(let signal):
 				switch try _act(proxy, stop: stop, signal: signal, proto: proto, regionsLeft: &regionsLeft) {
 				case .resume:
@@ -339,7 +347,7 @@ enum JITEnabler {
 	private struct _StopReply {
 		enum Reason {
 			case signal(UInt8)
-			case exited
+			case exited(UInt8)
 			case killed
 		}
 		let reason: Reason
@@ -349,7 +357,7 @@ enum JITEnabler {
 		init?(_ answer: String) {
 			guard let first = answer.first else { return nil }
 			switch first {
-			case "W": reason = .exited
+			case "W": reason = .exited(UInt8(answer.dropFirst().prefix(2), radix: 16) ?? 0)
 			case "X": reason = .killed
 			case "S", "T":
 				guard answer.count >= 3,

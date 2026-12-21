@@ -39,6 +39,7 @@ struct AnisetteServer: Identifiable, Hashable, Decodable {
 		AnisetteServer(name: "StikStore (Mac ADI)", address: "https://ani3.stikstore.app"),
 		AnisetteServer(name: "StikStore 2 (Mac ADI)", address: "https://ani2.stikstore.app"),
 		AnisetteServer(name: "iLoader (Mac ADI)", address: "https://ani.iloader.app"),
+		AnisetteServer(name: "iLoader 2 (Mac ADI)", address: "https://ani2.iloader.app"),
 		AnisetteServer(name: "jkcoxson (Mac ADI)", address: "https://ani.jkcoxson.com"),
 	]
 

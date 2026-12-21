@@ -48,16 +48,25 @@ extension InstalledAppState {
 	/// the source ID itself (certificate signing) or with the team suffix
 	/// (Apple ID signing). Device registry only, no local-record guessing.
 	static func installedSourceApp(_ sourceID: String) -> (bundleID: String, state: InstalledAppState)? {
-		var candidates = [sourceID]
-		for team in AppleAccountStore.accounts.compactMap(\.teamID) {
-			candidates.append(sourceID + "." + team)
-		}
-		for candidate in candidates {
+		// Exact ID (certificate signing) or any team suffix (Apple ID
+		// signing, whoever's team it was).
+		let candidates = allBundleIDs().filter { $0 == sourceID || $0.hasPrefix(sourceID + ".") }
+		for candidate in candidates.sorted(by: { $0.count < $1.count }) {
 			if let state = current(for: candidate) {
 				return (candidate, state)
 			}
 		}
 		return nil
+	}
+
+	/// Every installed bundle ID, from the system registry.
+	static func allBundleIDs() -> [String] {
+		guard let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==")!, encoding: .utf8),
+		      let workspaceClass = NSClassFromString(className) as? NSObject.Type,
+		      let workspace = workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject,
+		      let apps = workspace.perform(NSSelectorFromString("allApplications"))?.takeUnretainedValue() as? [NSObject]
+		else { return [] }
+		return apps.compactMap { $0.read("applicationIdentifier") as? String }
 	}
 
 	/// Opens an installed app by bundle ID.
@@ -95,9 +104,13 @@ extension InstalledAppState {
 		      let method = class_getInstanceMethod(type(of: proxy), iconSelector) else { return nil }
 		typealias IconFn = @convention(c) (NSObject, Selector, Int, CGFloat) -> Unmanaged<NSData>?
 		let fn = unsafeBitCast(method_getImplementation(method), to: IconFn.self)
-		guard let data = fn(proxy, iconSelector, 2, UIScreen.main.scale)?.takeUnretainedValue() as Data?,
-		      !data.isEmpty else { return nil }
-		return UIImage(data: data)
+		for variant in [2, 1, 0] {
+			if let data = fn(proxy, iconSelector, variant, UIScreen.main.scale)?.takeUnretainedValue() as Data?,
+			   !data.isEmpty, let image = UIImage(data: data) {
+				return image
+			}
+		}
+		return nil
 	}
 }
 
