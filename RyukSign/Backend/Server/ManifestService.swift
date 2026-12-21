@@ -27,10 +27,10 @@ enum ManifestService {
 				}
 			}
 
-			var results: [Int: Bool] = [:]
+			var results: [Bool?] = Array(repeating: nil, count: candidates.count)
 			while let (index, ok) = await group.next() {
 				results[index] = ok
-				if ok, (0..<index).allSatisfy({ results[$0] == false }) {
+				if ok, (0..<index).allSatisfy({ results[$0] == .some(false) }) {
 					// Every earlier endpoint already failed: this is the best answer.
 					group.cancelAll()
 					return candidates[index]
@@ -40,7 +40,7 @@ enum ManifestService {
 				}
 			}
 
-			return candidates.first { results[$0] == true } ?? candidates.first
+			return candidates.first { results[$0] == .some(true) } ?? candidates.first
 		}
 	}
 	
