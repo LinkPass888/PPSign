@@ -17,6 +17,7 @@ struct JITView: View {
 	@State private var _isLoading = false
 	@State private var _enabling: String?
 	@State private var _error: String?
+	@State private var _modeTick = 0
 
 	var body: some View {
 		NBList(.localized("JIT")) {
@@ -38,6 +39,24 @@ struct JITView: View {
 								.foregroundStyle(.secondary)
 						}
 						Spacer()
+						Menu {
+							ForEach(JITMode.allCases) { mode in
+								Button {
+									JITMode.setMode(mode, for: app.bundleID)
+									_modeTick += 1
+								} label: {
+									if JITMode.mode(for: app.bundleID) == mode {
+										Label(mode.title, systemImage: "checkmark")
+									} else {
+										Text(mode.title)
+									}
+								}
+							}
+						} label: {
+							Text(JITMode.mode(for: app.bundleID).title)
+								.font(.footnote)
+								.foregroundStyle(.secondary)
+						}
 						Button(.localized("Enable JIT")) {
 							_enable(app)
 						}
