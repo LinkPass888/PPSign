@@ -384,6 +384,28 @@ struct LibraryView: View {
             }
         }
         _installedStates = states
+        // Just-signed version is newer than the cached enumeration:
+        // patch it now so the update banner clears without waiting
+        // for the device enumeration to finish.
+        var patched = false
+        for app in _signedApps {
+            guard let id = app.identifier, let version = app.version else { continue }
+            for index in _deviceApps.indices
+            where _deviceApps[index].bundleID == id || _deviceApps[index].bundleID.hasPrefix(id + ".") {
+                if SelfUpdateManager.compare(version, _deviceApps[index].version ?? "") == .orderedDescending {
+                    _deviceApps[index] = RustEngine.SideloadedApp(
+                        bundleID: _deviceApps[index].bundleID, name: _deviceApps[index].name,
+                        version: version, signerIdentity: _deviceApps[index].signerIdentity,
+                        profileExpiry: _deviceApps[index].profileExpiry,
+                        teamID: _deviceApps[index].teamID, profileName: _deviceApps[index].profileName)
+                    patched = true
+                }
+            }
+        }
+        if patched {
+            UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
+            AppUpdateChecker.shared.recompute()
+        }
         _isPaired = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
         if _isPaired {
             Task { await _loadDeviceApps() }
