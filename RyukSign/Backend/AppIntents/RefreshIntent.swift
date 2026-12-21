@@ -9,6 +9,8 @@
 
 import Foundation
 import AppIntents
+import UserNotifications
+import NimbleExtensions
 
 @available(iOS 16.0, *)
 struct RefreshSelfSignedIntent: AppIntent {
@@ -16,12 +18,27 @@ struct RefreshSelfSignedIntent: AppIntent {
 	static var description = IntentDescription("Re-signs and reinstalls every app signed with your Apple ID, resetting the 7-day expiry.")
 	static var openAppWhenRun: Bool = false
 
-	func perform() async throws -> some IntentResult & ProvidesDialog {
-		let refreshed = await SelfSignedRefresher.refreshAll()
-		if refreshed == 0 {
-			return .result(dialog: "No self-signed apps to refresh.")
+	func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+		let message: String
+		do {
+			let refreshed = try await SelfSignedRefresher.refreshAll()
+			message = refreshed == 0
+				? .localized("No self-signed apps to refresh.")
+				: .localized("Refreshed %lld app(s).", arguments: refreshed)
+		} catch {
+			message = .localized("Refresh failed: %@", arguments: error.localizedDescription)
 		}
-		return .result(dialog: "Refreshed \(refreshed) app(s).")
+		// Automations don't show the dialog; a notification does.
+		_ = try? await UNUserNotificationCenter.current()
+			.requestAuthorization(options: [.alert, .sound])
+		let content = UNMutableNotificationContent()
+		content.title = "PPSign"
+		content.body = message
+		content.sound = .default
+		try? await UNUserNotificationCenter.current().add(
+			UNNotificationRequest(identifier: "ppsign.refresh", content: content, trigger: nil)
+		)
+		return .result(value: message, dialog: IntentDialog(stringLiteral: message))
 	}
 }
 
@@ -44,15 +61,15 @@ enum SelfSignedRefresher {
 	/// Every self-signed app on the device, refreshed SideStore-style:
 	/// fresh provisioning profiles installed via misagent, no re-signing.
 	@MainActor
-	static func refreshAll() async -> Int {
+	static func refreshAll() async throws -> Int {
 		let teams = AppleAccountStore.accounts.compactMap(\.teamID)
-		guard let apps = try? await RustEngine.shared.sideloadedApps() else { return 0 }
+		let apps = try await RustEngine.shared.sideloadedApps()
 		let ids = apps.filter { app in
 			if let team = app.teamID, teams.contains(team) { return true }
 			if teams.contains(where: { app.bundleID.hasSuffix("." + $0) }) { return true }
 			return SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
 		}.map(\.bundleID)
 		guard !ids.isEmpty else { return 0 }
-		return (try? await RustEngine.shared.refreshProfiles(bundleIDs: ids).count) ?? 0
+		return try await RustEngine.shared.refreshProfiles(bundleIDs: ids).count
 	}
 }
