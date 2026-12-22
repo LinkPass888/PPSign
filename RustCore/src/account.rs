@@ -321,6 +321,7 @@ pub unsafe fn apple_signin(
             let summary = team::summary(&team);
             tracing::info!("Developer session OK; building sideloader ({summary})");
 
+            let cert_ctx = TwoFaCtx(team_ctx.0);
             let mut sideloader = SideloaderBuilder::new(dev_session, apple_id.clone())
                 .team_selection(TeamSelection::First)
                  .max_certs_behavior(MaxCertsBehavior::Prompt(Box::new(move |certs| {
@@ -334,8 +335,9 @@ pub unsafe fn apple_signin(
                     let request = serde_json::json!({"certs": list}).to_string();
                     let request = CString::new(request).ok()?;
                     let cb = team_cb?;
+                    let ctx = cert_ctx;
                     let mut buf = vec![0u8; 128];
-                    let rc = cb(team_ctx.0, request.as_ptr(), buf.as_mut_ptr() as *mut c_char, buf.len());
+                    let rc = cb(ctx.0, request.as_ptr(), buf.as_mut_ptr() as *mut c_char, buf.len());
                     if rc == 0 { return None; }
                     let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
                     let answer = String::from_utf8_lossy(&buf[..end]).trim().to_string();
