@@ -173,8 +173,8 @@ impl SignSession {
 unsafe impl Send for SignSession {}
 
 /// Wraps the 2FA callback context so it can cross thread boundaries.
-pub(crate) #[derive(Clone, Copy)]
-struct TwoFaCtx(pub(crate) *mut c_void);
+#[derive(Clone, Copy)]
+pub(crate) struct TwoFaCtx(pub(crate) *mut c_void);
 unsafe impl Send for TwoFaCtx {}
 unsafe impl Sync for TwoFaCtx {}
 
