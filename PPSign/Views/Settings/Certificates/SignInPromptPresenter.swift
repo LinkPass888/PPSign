@@ -135,6 +135,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 
 		let host = UIHostingController(rootView: _content(for: kind))
 		host.isModalInPresentation = true
+		host.overrideUserInterfaceStyle = presenter.view.window?.overrideUserInterfaceStyle ?? .unspecified
 		host.modalPresentationStyle = .pageSheet
 		host.presentationController?.delegate = self
 		if let sheet = host.sheetPresentationController {
