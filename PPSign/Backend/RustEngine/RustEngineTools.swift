@@ -40,9 +40,7 @@ extension RustEngine {
 			  let password = AppleAccountStore.password(for: account.email) else {
 			throw RustEngineError(message: .localized("Add an Apple ID first"))
 		}
-		let bridge = SignInPromptBridge()
-		self.bridge = bridge
-		defer { self.bridge = nil }
+		let bridge = self.bridge
 
 		let storage = Self.storageDirectory.path
 		let anisette = AnisetteSettings.url

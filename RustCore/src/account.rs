@@ -323,7 +323,24 @@ pub unsafe fn apple_signin(
 
             let mut sideloader = SideloaderBuilder::new(dev_session, apple_id.clone())
                 .team_selection(TeamSelection::First)
-                .max_certs_behavior(MaxCertsBehavior::Error)
+                 .max_certs_behavior(MaxCertsBehavior::Prompt(Box::new(move |certs| {
+                    let list: Vec<serde_json::Value> = certs.iter().filter_map(|c| {
+                        c.serial_number.as_ref().map(|serial| serde_json::json!({
+                            "serial": serial,
+                            "name": c.name.clone().unwrap_or_default(),
+                            "machine": c.machine_name.clone().unwrap_or_default(),
+                        }))
+                    }).collect();
+                    let request = serde_json::json!({"certs": list}).to_string();
+                    let request = CString::new(request).ok()?;
+                    let cb = team_cb?;
+                    let mut buf = vec![0u8; 128];
+                    let rc = cb(team_ctx.0, request.as_ptr(), buf.as_mut_ptr() as *mut c_char, buf.len());
+                    if rc == 0 { return None; }
+                    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+                    let answer = String::from_utf8_lossy(&buf[..end]).trim().to_string();
+                    (!answer.is_empty()).then(|| vec![answer])
+                })))
                 .storage(Box::new(FsStorage::new(PathBuf::from(&storage_dir))))
                 .machine_name(machine_name.clone())
                 .build();

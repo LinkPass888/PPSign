@@ -226,11 +226,12 @@ final class RustEngine: ObservableObject {
 	@Published private(set) var isSigningIn = false
 	@Published var twoFactorRequest: TwoFactorRequest?
 	@Published var teamChoices: [TeamChoice]?
+	@Published var certChoices: [(serial: String, name: String, machine: String)]?
 	@Published private(set) var signedInAccount: AppleAccount?
 	@Published private(set) var signInSummary: String?
 
 	var session: OpaquePointer?
-	var bridge: SignInPromptBridge?
+	let bridge = SignInPromptBridge()
 	var _certSession: OpaquePointer?
 	var _certSessionAccountID: String?
 
@@ -261,9 +262,7 @@ final class RustEngine: ObservableObject {
 		isSigningIn = true
 		defer { isSigningIn = false }
 
-		let bridge = SignInPromptBridge()
-		self.bridge = bridge
-		defer { self.bridge = nil }
+		let bridge = self.bridge
 
 		FileLogger.log("sign-in started", category: "appleid")
 		var lastError: Error?
@@ -380,6 +379,15 @@ final class RustEngine: ObservableObject {
 	}
 
 	private func _presentTeamsOnMain(_ json: String) {
+		if let data = json.data(using: .utf8),
+		   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+		   let certs = object["certs"] as? [[String: Any]] {
+			certChoices = certs.compactMap { entry in
+				guard let serial = entry["serial"] as? String else { return nil }
+				return (serial, entry["name"] as? String ?? "", entry["machine"] as? String ?? "")
+			}
+			return
+		}
 		var choices: [TeamChoice] = []
 		if let data = json.data(using: .utf8),
 		   let array = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
@@ -398,27 +406,33 @@ final class RustEngine: ObservableObject {
 
 	func answerTwoFactor(code: String) {
 		twoFactorRequest = nil
-		bridge?.respond("{\"action\":\"code\",\"code\":\"\(code)\"}")
+		bridge.respond("{\"action\":\"code\",\"code\":\"\(code)\"}")
 	}
 
 	func answerTwoFactor(action: String, numberID: Int? = nil) {
 		twoFactorRequest = nil
 		if let numberID {
-			bridge?.respond("{\"action\":\"\(action)\",\"id\":\(numberID)}")
+			bridge.respond("{\"action\":\"\(action)\",\"id\":\(numberID)}")
 		} else {
-			bridge?.respond("{\"action\":\"\(action)\"}")
+			bridge.respond("{\"action\":\"\(action)\"}")
 		}
 	}
 
 	func answerTeam(_ teamID: String?) {
 		teamChoices = nil
-		bridge?.respond(teamID)
+		bridge.respond(teamID)
+	}
+
+	func answerCert(_ serial: String?) {
+		certChoices = nil
+		bridge.respond(serial)
 	}
 
 	func cancelPrompts() {
 		twoFactorRequest = nil
 		teamChoices = nil
-		bridge?.respond(nil)
+		certChoices = nil
+		bridge.respond(nil)
 	}
 
 	static func team(fromSummary summary: String) -> (name: String, id: String)? {

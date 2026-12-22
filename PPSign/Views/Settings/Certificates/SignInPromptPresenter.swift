@@ -19,6 +19,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 	private enum Kind {
 		case twoFactor
 		case team
+		case certs
 	}
 
 	private static let _retryDelay: TimeInterval = 0.1
@@ -32,6 +33,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 	private var _kind: Kind?
 	private var _twoFactor: TwoFactorRequest?
 	private var _teams: [TeamChoice]?
+	private var _certs: [(serial: String, name: String, machine: String)]?
 	private var _isPresenting = false
 	private var _isDismissing = false
 	private var _retryGeneration = 0
@@ -48,9 +50,9 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 
 		let engine = RustEngine.shared
 		engine.$twoFactorRequest
-			.combineLatest(engine.$teamChoices)
-			.sink { [weak self] request, teams in
-				self?._apply(twoFactor: request, teams: teams)
+			.combineLatest(engine.$teamChoices, engine.$certChoices)
+			.sink { [weak self] request, teams, certs in
+				self?._apply(twoFactor: request, teams: teams, certs: certs)
 			}
 			.store(in: &_cancellables)
 	}
@@ -59,13 +61,15 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 
 	private var _desiredKind: Kind? {
 		if _twoFactor != nil { return .twoFactor }
+		if _certs != nil { return .certs }
 		if _teams != nil { return .team }
 		return nil
 	}
 
-	private func _apply(twoFactor: TwoFactorRequest?, teams: [TeamChoice]?) {
+	private func _apply(twoFactor: TwoFactorRequest?, teams: [TeamChoice]?, certs: [(serial: String, name: String, machine: String)]?) {
 		_twoFactor = twoFactor
 		_teams = teams
+		_certs = certs
 		_retryCount = 0
 		_reconcile()
 	}
@@ -89,6 +93,17 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 			if (_host != nil || _alert != nil), !_isDismissing {
 				_dismiss()
 			}
+			return
+		}
+
+		if kind == .certs, let certs = _certs {
+			if _alert != nil, _kind == .certs { return }
+			guard !_isPresenting, !_isDismissing else { return }
+			if _host != nil || _alert != nil {
+				_dismiss()
+				return
+			}
+			_presentCertAlert(certs)
 			return
 		}
 
@@ -183,6 +198,39 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 					self._host = nil
 					self._kind = nil
 				}
+				self._reconcile()
+			}
+		}
+	}
+
+	private func _presentCertAlert(_ certs: [(serial: String, name: String, machine: String)]) {
+		guard let presenter = _presenter() else { _scheduleRetry(); return }
+		guard !presenter.isBeingDismissed, !presenter.isBeingPresented,
+		      presenter.transitionCoordinator == nil, presenter.presentedViewController == nil
+		else { _scheduleRetry(); return }
+		let engine = RustEngine.shared
+		let alert = UIAlertController(
+			title: .localized("Certificate Limit Reached"),
+			message: .localized("Choose a certificate to revoke so a new one can be created."),
+			preferredStyle: .alert
+		)
+		alert.overrideUserInterfaceStyle = presenter.view.window?.overrideUserInterfaceStyle ?? .unspecified
+		for cert in certs {
+			let title = [cert.name, cert.machine].filter { !$0.isEmpty }.joined(separator: " · ")
+			alert.addAction(UIAlertAction(title: title.isEmpty ? cert.serial : title, style: .destructive) { _ in
+				engine.answerCert(cert.serial)
+			})
+		}
+		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in
+			engine.answerCert(nil)
+		})
+		_alert = alert
+		_kind = .certs
+		_isPresenting = true
+		presenter.present(alert, animated: true) { [weak self] in
+			MainActor.assumeIsolated {
+				guard let self else { return }
+				self._isPresenting = false
 				self._reconcile()
 			}
 		}
@@ -312,6 +360,8 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 			}
 		case .team:
 			inner = AnyView(TeamPromptView(choices: _teams ?? []))
+		case .certs:
+			inner = AnyView(EmptyView())
 		}
 		return AnyView(
 			ZStack {
