@@ -41,6 +41,7 @@ final class ShareViewController: UIViewController {
 	private var _lastError: String?
 	private var _batchDirectories: [URL] = []
 	private var _finished = false
+	private var _importStarted = false
 
 	override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
 		super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
@@ -102,8 +103,6 @@ final class ShareViewController: UIViewController {
 			label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 		])
 		_spinner.startAnimating()
-
-		_startImport()
 	}
 
 	override func viewWillAppear(_ animated: Bool) {
@@ -115,6 +114,12 @@ final class ShareViewController: UIViewController {
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
 		_applyChrome()
+		// Start here, not in viewDidLoad: after idle the extension's
+		// inputItems may not be populated yet at load time, which read as
+		// an instant "no file" failure on first use.
+		guard !_importStarted else { return }
+		_importStarted = true
+		_startImport(attempt: 0)
 	}
 
 	override func viewWillLayoutSubviews() {
@@ -130,10 +135,16 @@ final class ShareViewController: UIViewController {
 
 	// MARK: - Import
 
-	private func _startImport() {
+	private func _startImport(attempt: Int) {
 		let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? [])
 			.flatMap { $0.attachments ?? [] }
 		guard !providers.isEmpty else {
+			if attempt < 10 {
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+					self?._startImport(attempt: attempt + 1)
+				}
+				return
+			}
 			_showError(_t("没有找到要导入的文件。", "No file was provided to import."))
 			return
 		}
@@ -157,6 +168,12 @@ final class ShareViewController: UIViewController {
 			return
 		}
 
+		if attempt < 10 {
+			DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+				self?._startImport(attempt: attempt + 1)
+			}
+			return
+		}
 		NSLog("[PPSignShareExtension] No usable App Group container (candidates: %@)",
 		      AppGroupContainer.candidateIdentifiers().joined(separator: ", "))
 		_showError(_t("无法访问共享容器，请重新签名 PPSign 后再试。", "Could not access the shared container. Re-sign PPSign and try again."))
@@ -340,6 +357,12 @@ final class ShareViewController: UIViewController {
 				self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
 			})
 			self.present(alert, animated: true)
+			// Never leave the session open waiting for Close: if the sheet
+			// is covered or dismissed by the system, an open extension
+			// session wedges later installs of the host app.
+			DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+				self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+			}
 		}
 	}
 
