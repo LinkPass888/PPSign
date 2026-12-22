@@ -467,7 +467,13 @@ final class ShareViewController: UIViewController {
 			self._loopbackServer = nil
 			self._cleanupBatches()
 			// Wait for the extension's view to be in a window before presenting.
-			guard self.isViewLoaded, (self.view.window != nil || attempt >= 10) else {
+			guard self.isViewLoaded, self.view.window != nil else {
+				if attempt >= 10 {
+					// Host app already covers the sheet; the alert would
+					// never be reachable, so just end the session.
+					self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+					return
+				}
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
 					self?._showError(message, attempt: attempt + 1)
 				}

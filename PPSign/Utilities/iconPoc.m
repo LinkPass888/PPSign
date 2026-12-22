@@ -204,7 +204,7 @@ UIImage* iconTest(NSURL *bundleURL) {
     descriptor.appearance = 0; // plain default variant, always
     // Let IconServices serve its own cache. ignoreCache=YES here forced a
     // full re-render of every icon on every cold launch.
-    descriptor.ignoreCache = NO;
+    descriptor.ignoreCache = YES;
     descriptor.scale = UIScreen.mainScreen.scale;
     ISGenerationRequest* request = [[PrivClass(ISGenerationRequest) alloc] init];
     [request setIcon:(ISConcreteIcon*)icon];

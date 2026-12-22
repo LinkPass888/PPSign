@@ -46,6 +46,7 @@ final class LoopbackImportServer: @unchecked Sendable {
 	private var listener: NWListener?
 	private var connections: [NWConnection] = []
 	private var _didFinish = false
+	private var _servedIndices: Set<Int> = []
 	private var _stopped = false
 
 	/// Called once when the main app signals `/<token>/done`.
@@ -203,7 +204,7 @@ final class LoopbackImportServer: @unchecked Sendable {
 			sendSimpleResponse(connection, status: "405 Method Not Allowed", body: "Method Not Allowed")
 			return
 		}
-		serve(items[index], on: connection)
+		serve(items[index], index: index, on: connection)
 	}
 
 	private func finishFromClient(_ connection: NWConnection) {
@@ -234,7 +235,7 @@ final class LoopbackImportServer: @unchecked Sendable {
 
 	// MARK: - File streaming
 
-	private func serve(_ item: Item, on connection: NWConnection) {
+	private func serve(_ item: Item, index: Int, on connection: NWConnection) {
 		let fileHandle: FileHandle
 		let size: UInt64
 		do {
@@ -258,7 +259,7 @@ final class LoopbackImportServer: @unchecked Sendable {
 				connection.cancel()
 				return
 			}
-			self.sendNextChunk(fileHandle: fileHandle, remaining: size, on: connection)
+			self.sendNextChunk(fileHandle: fileHandle, remaining: size, index: index, on: connection)
 		})
 	}
 
@@ -267,8 +268,8 @@ final class LoopbackImportServer: @unchecked Sendable {
 	/// the next capped throughput at ~115 MB/s (a 1.27 GB IPA took ~11 s);
 	/// pipelining keeps the loopback pipe full while bounding memory to
 	/// ~16 MB.
-	private func sendNextChunk(fileHandle: FileHandle, remaining: UInt64, on connection: NWConnection) {
-		let state = SendState(fileHandle: fileHandle, remaining: remaining, connection: connection)
+	private func sendNextChunk(fileHandle: FileHandle, remaining: UInt64, index: Int, on connection: NWConnection) {
+		let state = SendState(fileHandle: fileHandle, remaining: remaining, index: index, connection: connection)
 		pump(state)
 	}
 
@@ -294,6 +295,7 @@ final class LoopbackImportServer: @unchecked Sendable {
 				if state.failed || (state.remaining == 0 && state.inFlight == 0) {
 					try? state.fileHandle.close()
 					state.connection.cancel()
+					if !state.failed { self?._markServed(state.index) }
 					return
 				}
 				self?.pump(state)
@@ -305,15 +307,35 @@ final class LoopbackImportServer: @unchecked Sendable {
 		}
 	}
 
+	/// Once every item has been fully sent, finish on our own after a short
+	/// grace period instead of depending solely on the main app's `/done`
+	/// callback. A lost callback used to leave this extension session open
+	/// indefinitely (the fallback timer freezes while the process is
+	/// suspended), which wedged later installs of the host app.
+	private func _markServed(_ index: Int) {
+		queue.async { [weak self] in
+			guard let self, !self._didFinish else { return }
+			self._servedIndices.insert(index)
+			guard self._servedIndices.count >= self.items.count else { return }
+			self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
+				guard let self, !self._didFinish else { return }
+				self._didFinish = true
+				self.onDone?()
+			}
+		}
+	}
+
 	private final class SendState {
 		let fileHandle: FileHandle
 		let connection: NWConnection
+		let index: Int
 		var remaining: UInt64
 		var inFlight = 0
 		var failed = false
-		init(fileHandle: FileHandle, remaining: UInt64, connection: NWConnection) {
+		init(fileHandle: FileHandle, remaining: UInt64, index: Int, connection: NWConnection) {
 			self.fileHandle = fileHandle
 			self.remaining = remaining
+			self.index = index
 			self.connection = connection
 		}
 	}
