@@ -236,6 +236,20 @@ final class BackupManager {
 				try data.write(to: staging.appendingPathComponent("settings.plist"))
 				counts[String(BackupComponents.settings.rawValue)] = settings.count
 				written.insert(.settings)
+				// Keychain credentials ride along with settings: the whole
+				// archive is password-sealed.
+				let credentials = BackupCredentials(
+					appleAccounts: AppleAccountStore.accounts.map {
+						.init(email: $0.email, teamID: $0.teamID, teamName: $0.teamName,
+						      password: AppleAccountStore.password(for: $0.email))
+					},
+					selectedAppleAccount: AppleAccountStore.selected?.id,
+					githubToken: GitHubTokenStore.token
+				)
+				if !credentials.appleAccounts.isEmpty || credentials.githubToken != nil {
+					try JSONEncoder().encode(credentials)
+						.write(to: staging.appendingPathComponent("credentials.json"))
+				}
 			}
 		}
 
@@ -368,6 +382,21 @@ final class BackupManager {
 			}
 			Storage.shared.migrateCertificateSelection()
 			summary.record(.settings, added: added, skipped: 0)
+			if let data = try? Data(contentsOf: root.appendingPathComponent("credentials.json")),
+			   let credentials = try? JSONDecoder().decode(BackupCredentials.self, from: data) {
+				for account in credentials.appleAccounts {
+					AppleAccountStore.upsert(
+						AppleAccount(email: account.email, teamID: account.teamID, teamName: account.teamName),
+						password: account.password
+					)
+				}
+				if let selected = AppleAccountStore.accounts.first(where: { $0.id == credentials.selectedAppleAccount }) {
+					AppleAccountStore.select(selected)
+				}
+				if let token = credentials.githubToken {
+					GitHubTokenStore.save(token)
+				}
+			}
 		}
 
 		let tweaksDir = root.appendingPathComponent("tweaks")
@@ -391,4 +420,17 @@ final class BackupManager {
 		formatter.dateFormat = "yyyyMMdd-HHmm"
 		return formatter.string(from: Date())
 	}
+}
+
+
+struct BackupCredentials: Codable {
+	struct AppleAccountEntry: Codable {
+		var email: String
+		var teamID: String?
+		var teamName: String?
+		var password: String?
+	}
+	var appleAccounts: [AppleAccountEntry]
+	var selectedAppleAccount: String?
+	var githubToken: String?
 }
