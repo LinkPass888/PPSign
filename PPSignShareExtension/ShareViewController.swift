@@ -9,9 +9,9 @@
 //  loadFileRepresentation streams the provider's file to disk (never Data in
 //  memory), and FileManager.copyItem streams the copy into the App Group.
 //
-//  When no App Group container is available at all, the extension falls back to
-//  a loopback-only HTTP server (Network.framework `NWListener` on 127.0.0.1)
-//  and hands the main app `http://127.0.0.1:<port>/<token>/<idx>/<name>` URLs.
+//  When no App Group container is available the import fails with an alert;
+//  there is deliberately no HTTP fallback (a suspended extension session
+//  wedged later installs of the host app).
 //
 //  UI is a plain loading card (spinner + label) while files stage, then it
 //  jumps straight to PPSign; only a real failure presents an alert.
@@ -22,7 +22,6 @@ import Foundation
 import UniformTypeIdentifiers
 import ObjectiveC
 import Darwin
-import Network
 
 final class CopyResultBox: @unchecked Sendable {
 	var url: URL?
@@ -31,19 +30,9 @@ final class CopyResultBox: @unchecked Sendable {
 final class ShareViewController: UIViewController {
 	private enum OpenRoute: String {
 		case appGroup = "AppGroup"
-		case loopback = "Loopback"
 	}
 
 	private static let sharedImportFolder = "SharedImport"
-	private static let loopbackFolder = "SharedLoopback"
-	private static let loopbackTimeoutInterval: TimeInterval = 5 * 60
-
-	/// Unreserved characters safe for one URL path segment (file name).
-	private static let _pathSegmentAllowed: CharacterSet = {
-		var set = CharacterSet.alphanumerics
-		set.insert(charactersIn: "-._~")
-		return set
-	}()
 
 	private let _spinner = UIActivityIndicatorView(style: .medium)
 
@@ -51,11 +40,7 @@ final class ShareViewController: UIViewController {
 	private let _stateLock = NSLock()
 	private var _lastError: String?
 	private var _batchDirectories: [URL] = []
-	private var _loopbackRoots: [URL] = []
 	private var _finished = false
-	private var _openedMainApp = false
-	private var _loopbackServer: LoopbackImportServer?
-	private var _loopbackTimeout: DispatchWorkItem?
 
 	override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
 		super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
@@ -65,14 +50,6 @@ final class ShareViewController: UIViewController {
 	required init?(coder: NSCoder) {
 		super.init(coder: coder)
 		_configureMinimalPresentation()
-	}
-
-	deinit {
-		_loopbackTimeout?.cancel()
-		_loopbackServer?.stop()
-		// Only the loopback staging folders are ours to delete here. App Group
-		// batches belong to the main app until it finishes importing them.
-		_cleanupLoopbackRoots()
 	}
 
 	/// The system presents a share extension full-screen on iPhone with its
@@ -180,14 +157,9 @@ final class ShareViewController: UIViewController {
 			return
 		}
 
-		NSLog("[PPSignShareExtension] No usable App Group container (candidates: %@); using loopback",
+		NSLog("[PPSignShareExtension] No usable App Group container (candidates: %@)",
 		      AppGroupContainer.candidateIdentifiers().joined(separator: ", "))
-
-		// No usable App Group container: serve the files over loopback instead
-		// of failing with an error alert.
-		_copyQueue.async { [weak self] in
-			self?._startLoopbackImport(providers)
-		}
+		_showError(_t("无法访问共享容器，请重新签名 PPSign 后再试。", "Could not access the shared container. Re-sign PPSign and try again."))
 	}
 
 	private func _copyProviders(_ providers: [NSItemProvider], into root: URL, groupIdentifier: String? = nil) {
@@ -235,120 +207,6 @@ final class ShareViewController: UIViewController {
 				NSLog("[PPSignShareExtension] AppGroup import opened in main app; completing request")
 				self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
 			}
-		}
-	}
-
-	// MARK: - Loopback fallback (no App Group container)
-
-	/// Stages the shared files in the extension's own temp directory, serves
-	/// them from a loopback-only `NWListener`, and opens the main app with
-	/// `ppsign://shared-import?url=...&done=...`.
-	private func _startLoopbackImport(_ providers: [NSItemProvider]) {
-		let root = FileManager.default.temporaryDirectory
-			.appendingPathComponent(Self.loopbackFolder, isDirectory: true)
-			.appendingPathComponent(UUID().uuidString, isDirectory: true)
-		do {
-			try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-		} catch {
-			_showError(_t("无法创建临时目录：%@", "Could not create a temporary folder: %@")
-				.replacingOccurrences(of: "%@", with: error.localizedDescription))
-			return
-		}
-		_registerLoopbackRoot(root)
-
-		var items: [LoopbackImportServer.Item] = []
-		for (index, provider) in providers.enumerated() {
-			if let destination = _copyItem(from: provider, index: index, into: root) {
-				items.append(LoopbackImportServer.Item(url: destination, name: destination.lastPathComponent))
-			}
-		}
-
-		guard !items.isEmpty else {
-			let reason = _lastErrorFromState()
-			_showError(_t("导入失败：%@", "Import failed: %@")
-				.replacingOccurrences(of: "%@", with: reason ?? _t("文件无法读取。", "The file could not be read.")))
-			return
-		}
-
-		let token = UUID().uuidString
-		let server = LoopbackImportServer(token: token, items: items)
-		server.onDone = { [weak self] in
-			self?._finishLoopback()
-		}
-
-		do {
-			let port = try server.start()
-			_loopbackServer = server
-
-			var components = URLComponents()
-			components.scheme = "ppsign"
-			components.host = "shared-import"
-			var queryItems: [URLQueryItem] = []
-			for (index, item) in items.enumerated() {
-				let encodedName = item.name.addingPercentEncoding(withAllowedCharacters: Self._pathSegmentAllowed) ?? "file-\(index + 1)"
-				queryItems.append(URLQueryItem(
-					name: "url",
-					value: "http://127.0.0.1:\(port)/\(token)/\(index)/\(encodedName)"
-				))
-			}
-			queryItems.append(URLQueryItem(
-				name: "groupfail",
-				value: AppGroupContainer.failureDiagnostic()
-			))
-			queryItems.append(URLQueryItem(
-				name: "done",
-				value: "http://127.0.0.1:\(port)/\(token)/done"
-			))
-			components.queryItems = queryItems
-
-			guard let url = components.url else {
-				server.stop()
-				_loopbackServer = nil
-				_finishLoopback()
-				return
-			}
-
-			NSLog("[PPSignShareExtension] Loopback server ready on port %ld for %ld file(s)", Int(port), items.count)
-
-			DispatchQueue.main.async { [weak self] in
-				guard let self else { return }
-				self._openedMainApp = true
-				self._spinner.stopAnimating()
-				self._scheduleLoopbackTimeout()
-				self._openMainApp(url, route: .loopback)
-				// Keep running (do not call completeRequest yet): the main app
-				// streams the files and then calls `/<token>/done`.
-			}
-		} catch {
-			server.stop()
-			_cleanupBatches()
-			_showError(_t("无法启动本机传输服务：%@", "Could not start the local transfer service: %@")
-				.replacingOccurrences(of: "%@", with: error.localizedDescription))
-		}
-	}
-
-	private func _scheduleLoopbackTimeout() {
-		_loopbackTimeout?.cancel()
-		let work = DispatchWorkItem { [weak self] in
-			self?._finishLoopback()
-		}
-		_loopbackTimeout = work
-		DispatchQueue.main.asyncAfter(deadline: .now() + Self.loopbackTimeoutInterval, execute: work)
-	}
-
-	/// Main app finished fetching (or the timeout fired): stop serving, drop the
-	/// staged copies and let the extension exit.
-	private func _finishLoopback() {
-		DispatchQueue.main.async { [weak self] in
-			guard let self, !self._finished else { return }
-			self._finished = true
-			self._spinner.stopAnimating()
-			self._loopbackTimeout?.cancel()
-			self._loopbackTimeout = nil
-			self._loopbackServer?.stop()
-			self._loopbackServer = nil
-			self._cleanupBatches()
-			self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
 		}
 	}
 
@@ -461,10 +319,6 @@ final class ShareViewController: UIViewController {
 			guard let self else { return }
 			self._finished = true
 			self._spinner.stopAnimating()
-			self._loopbackTimeout?.cancel()
-			self._loopbackTimeout = nil
-			self._loopbackServer?.stop()
-			self._loopbackServer = nil
 			self._cleanupBatches()
 			// Wait for the extension's view to be in a window before presenting.
 			guard self.isViewLoaded, self.view.window != nil else {
@@ -509,34 +363,13 @@ final class ShareViewController: UIViewController {
 		_stateLock.unlock()
 	}
 
-	private func _registerLoopbackRoot(_ directory: URL) {
-		_stateLock.lock()
-		_loopbackRoots.append(directory)
-		_stateLock.unlock()
-	}
-
-	private func _cleanupLoopbackRoots() {
-		_stateLock.lock()
-		let loopbackRoots = _loopbackRoots
-		_loopbackRoots = []
-		_stateLock.unlock()
-		for root in loopbackRoots {
-			try? FileManager.default.removeItem(at: root)
-		}
-	}
-
 	private func _cleanupBatches() {
 		_stateLock.lock()
 		let directories = _batchDirectories
-		let loopbackRoots = _loopbackRoots
 		_batchDirectories = []
-		_loopbackRoots = []
 		_stateLock.unlock()
 		for directory in directories {
 			try? FileManager.default.removeItem(at: directory)
-		}
-		for root in loopbackRoots {
-			try? FileManager.default.removeItem(at: root)
 		}
 	}
 

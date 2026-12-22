@@ -334,26 +334,15 @@ struct PPSignApp: App {
 
 	/// ppsign://shared-import?file=<batch>/<name>&file=...(&group=<id>) — files
 	/// staged by the Share Extension in our App Group container.
-	///
-	/// ppsign://shared-import?url=<loopback URL>&...&done=<loopback done URL> —
-	/// files served by the Share Extension over 127.0.0.1 when no App Group
 	/// container is available.
 	private func _handleSharedImport(_ url: URL) {
 		let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
 		let relatives = queryItems.filter { $0.name == "file" }.compactMap { $0.value }.filter { !$0.isEmpty }
-		let loopbackValues = queryItems.filter { $0.name == "url" }.compactMap { $0.value }.filter { !$0.isEmpty }
-		let doneValue = queryItems.first { $0.name == "done" }?.value
 		let preferredGroup = queryItems.first { $0.name == "group" }?.value
 
-		if !loopbackValues.isEmpty {
-			_handleLoopbackSharedImport(loopbackValues, doneValue: doneValue, groupFail: queryItems.first { $0.name == "groupfail" }?.value)
-		}
-
 		if relatives.isEmpty {
-			if loopbackValues.isEmpty {
-				FileLogger.log("Shared import URL has no files", category: "import")
-				_showImportError(title: .localized("Import Failed"), message: .localized("No file was provided to import."))
-			}
+			FileLogger.log("Shared import URL has no files", category: "import")
+			_showImportError(title: .localized("Import Failed"), message: .localized("No file was provided to import."))
 			return
 		}
 
@@ -400,147 +389,6 @@ struct PPSignApp: App {
 		}
 	}
 
-	// MARK: - Loopback shared import (no App Group container)
-
-	/// Downloads files served by the Share Extension over `127.0.0.1` straight to
-	/// disk, imports them through the normal shared-import paths, then calls the
-	/// `/<token>/done` URL so the extension can exit and clean up.
-	private func _handleLoopbackSharedImport(_ urlStrings: [String], doneValue: String?, groupFail: String? = nil) {
-		let loopbackURLs = urlStrings.compactMap { Self._validatedLoopbackURL($0) }
-		guard !loopbackURLs.isEmpty else {
-			FileLogger.error("Loopback shared import: rejected non-loopback URL(s)", category: "import")
-			_showImportError(
-				title: .localized("Import Failed"),
-				message: .localized("Could not access the shared folder. Make sure PPSign is signed with the App Group group.com.linkpass.ppsign.")
-			)
-			return
-		}
-		if loopbackURLs.count != urlStrings.count {
-			FileLogger.error("Loopback shared import: dropped \(urlStrings.count - loopbackURLs.count) non-loopback URL(s)", category: "import")
-		}
-		let doneURL = doneValue.flatMap { Self._validatedLoopbackURL($0) }
-
-		if let groupFail {
-			FileLogger.log("Loopback route: extension App Group (\(groupFail)); main app App Group (\(AppGroupContainer.failureDiagnostic()))", category: "import")
-		}
-		Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
-		let batchRoot = FileManager.default.temporaryDirectory
-			.appendingPathComponent("FeatherLoopback", isDirectory: true)
-			.appendingPathComponent(UUID().uuidString, isDirectory: true)
-
-		Task { @MainActor in
-			let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "StageSharedImportLoopback") { }
-			defer {
-				if backgroundTask != .invalid {
-					UIApplication.shared.endBackgroundTask(backgroundTask)
-				}
-			}
-
-			for (index, remoteURL) in loopbackURLs.enumerated() {
-				let fileName = Self._loopbackFileName(for: remoteURL, index: index)
-				let fileDirectory = batchRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
-				let destinationURL = fileDirectory.appendingPathComponent(fileName)
-				FileLogger.log("Loopback shared import: downloading \(remoteURL.absoluteString)", category: "import")
-				do {
-					try await Self._downloadLoopbackFile(from: remoteURL, to: destinationURL, directory: fileDirectory)
-					let ext = destinationURL.pathExtension.lowercased()
-					if ext == "ipa" || ext == "tipa" {
-						_importSharedIPA(destinationURL, cleanupDirectory: fileDirectory)
-					} else if ["dylib", "deb", "framework", "bundle", "zip"].contains(ext) {
-						_importSharedTweak(destinationURL, cleanupDirectory: fileDirectory)
-					} else {
-						FileLogger.error("Shared import unsupported type: \(destinationURL.lastPathComponent)", category: "import")
-						try? FileManager.default.removeItem(at: fileDirectory)
-						Toast.error(.localized("Unsupported file type: %@", arguments: destinationURL.lastPathComponent), duration: .long)
-					}
-				} catch {
-					FileLogger.error("Loopback shared import failed for \(remoteURL.lastPathComponent): \(error.localizedDescription)", category: "import")
-					try? FileManager.default.removeItem(at: fileDirectory)
-					_showImportError(
-						title: .localized("Import Failed"),
-						message: .localized("Could not copy the shared file into the app.\n\nFile: %@\nReason: %@", arguments: fileName, error.localizedDescription)
-					)
-				}
-			}
-
-			if let doneURL {
-				await Self._notifyLoopbackDone(doneURL)
-			}
-			// The per-file folders are removed by the imports when they finish;
-			// drop the batch root only when it is already empty.
-			if let remaining = try? FileManager.default.contentsOfDirectory(atPath: batchRoot.path), remaining.isEmpty {
-				try? FileManager.default.removeItem(at: batchRoot)
-			}
-		}
-	}
-
-	/// Only plain HTTP to loopback is accepted for loopback imports, so a crafted
-	/// `ppsign://` URL can never make the app fetch a remote file (SSRF guard).
-	private static func _validatedLoopbackURL(_ raw: String) -> URL? {
-		guard let url = URL(string: raw),
-		      let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-		      components.scheme?.lowercased() == "http",
-		      let host = components.host?.lowercased(),
-		      host == "127.0.0.1" || host == "localhost"
-		else { return nil }
-		return url
-	}
-
-	private static func _loopbackFileName(for url: URL, index: Int) -> String {
-		let pathComponent: String
-		if let components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-			let last = components.path.split(separator: "/").last.map(String.init) ?? ""
-			pathComponent = last.removingPercentEncoding ?? last
-		} else {
-			pathComponent = url.lastPathComponent.removingPercentEncoding ?? url.lastPathComponent
-		}
-		var name = pathComponent
-			.replacingOccurrences(of: "/", with: "_")
-			.replacingOccurrences(of: ":", with: "_")
-		if name.isEmpty || name == "." || name == ".." {
-			name = "file-\(index + 1)"
-		}
-		return name
-	}
-
-	/// Streams one loopback file to disk with `URLSession.download`, never into
-	/// memory, and refuses redirects so a local URL cannot bounce off-device.
-	private static func _downloadLoopbackFile(from remoteURL: URL, to destinationURL: URL, directory: URL) async throws {
-		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-		let (tempURL, response) = try await URLSession.shared.download(
-			from: remoteURL,
-			delegate: _loopbackNoRedirectDelegate
-		)
-		defer { try? FileManager.default.removeItem(at: tempURL) }
-		if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-			throw NSError(domain: "PPSignLoopbackImport", code: http.statusCode, userInfo: [
-				NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"
-			])
-		}
-		try? FileManager.default.removeItem(at: destinationURL)
-		try FileManager.default.cloneOrCopyItem(at: tempURL, to: destinationURL)
-	}
-
-	private static let _loopbackNoRedirectDelegate = LoopbackNoRedirectDelegate()
-
-	private static func _notifyLoopbackDone(_ url: URL) async {
-		var request = URLRequest(url: url)
-		request.httpMethod = "GET"
-		request.timeoutInterval = 5
-		request.cachePolicy = .reloadIgnoringLocalCacheData
-		do {
-			let (tempURL, response) = try await URLSession.shared.download(
-				for: request,
-				delegate: _loopbackNoRedirectDelegate
-			)
-			try? FileManager.default.removeItem(at: tempURL)
-			if let http = response as? HTTPURLResponse {
-				FileLogger.log("Loopback shared import done (HTTP \(http.statusCode))", category: "import")
-			}
-		} catch {
-			FileLogger.log("Loopback shared import done notification failed: \(error.localizedDescription)", category: "import")
-		}
-	}
 
 	/// Imports an IPA/TIPA shared into the app ("Open in" / share sheet / AirDrop).
 	///
@@ -1001,19 +849,5 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		for url in directories {
 			try? fileManager.createDirectoryIfNeeded(at: url)
 		}
-	}
-}
-
-/// Refuses HTTP redirects for loopback shared-import requests so a local URL
-/// can never bounce the download to a remote host.
-private final class LoopbackNoRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-	func urlSession(
-		_ session: URLSession,
-		task: URLSessionTask,
-		willPerformHTTPRedirection response: HTTPURLResponse,
-		newRequest request: URLRequest,
-		completionHandler: @escaping (URLRequest?) -> Void
-	) {
-		completionHandler(nil)
 	}
 }

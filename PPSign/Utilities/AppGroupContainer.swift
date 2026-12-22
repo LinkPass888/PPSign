@@ -51,15 +51,7 @@ enum AppGroupContainer {
 
 	/// Short diagnostic: which candidates were tried and whether each
 	/// resolved at all.
-	static func failureDiagnostic() -> String {
-		let fm = FileManager.default
-		return candidateIdentifiers().map { identifier in
-			if let url = fm.containerURL(forSecurityApplicationGroupIdentifier: identifier) {
-				return "\(identifier)=unwritable(\(url.path))"
-			}
-			return "\(identifier)=nil"
-		}.joined(separator: ", ")
-	}
+
 
 	/// Resolves a specific group (passed by the Share Extension) when possible,
 	/// otherwise falls back to dynamic detection.
