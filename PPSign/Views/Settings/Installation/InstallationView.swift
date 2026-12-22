@@ -21,7 +21,7 @@ struct InstallationView: View {
 	// MARK: Body
     var body: some View {
 		NBList(.localized("Installation")) {
-			Section {
+			NBSection(.localized("Certificate Signing")) {
 				Picker(.localized("Installation Type"), systemImage: "arrow.down.app", selection: $_installationMethod) {
 					ForEach(_installationMethods.indices, id: \.description) { index in
 						Text(_installationMethods[index]).tag(index)
@@ -34,6 +34,17 @@ struct InstallationView: View {
 			
 			if _installationMethod == 0 {
 				ServerView()
+			}
+			
+			NBSection(.localized("Apple ID Signing")) {
+				HStack {
+					Text(.localized("Installation Type"))
+					Spacer()
+					Text(.localized("idevice (Loopback)"))
+						.foregroundStyle(.secondary)
+				}
+			} footer: {
+				Text(.localized("Apple ID signed apps always install over idevice (loopback), whatever is chosen above. Using the local server can make iOS fail with \"iOS couldn't install the app. If a copy is already installed, delete it and try again.\""))
 			}
 		}
 		.onChange(of: _installationMethod) { newValue in

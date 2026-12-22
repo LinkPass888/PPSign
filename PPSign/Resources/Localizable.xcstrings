@@ -132359,6 +132359,54 @@
           }
         }
       }
+    },
+    "Certificate Signing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificate Signing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "证书签名"
+          }
+        }
+      }
+    },
+    "idevice (Loopback)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "idevice (Loopback)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "idevice（回环）"
+          }
+        }
+      }
+    },
+    "Apple ID signed apps always install over idevice (loopback), whatever is chosen above. Using the local server can make iOS fail with \"iOS couldn't install the app. If a copy is already installed, delete it and try again.\"" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID signed apps always install over idevice (loopback), whatever is chosen above. Using the local server can make iOS fail with \"iOS couldn't install the app. If a copy is already installed, delete it and try again.\""
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID 签名的应用始终通过 idevice（回环）方式安装，不受上方选项影响。使用本地服务器会让 iOS 报错“iOS 无法安装此应用。如果已安装了副本，请删除后重试。”"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -24,7 +24,7 @@ final class AppInstaller: ObservableObject {
 	@Published private(set) var isAwaitingVPN = false
 
 	private let _isSharing: Bool
-	private let _installationMethod = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
+	private let _installationMethod: Int
 	private let _serverMethod = UserDefaults.standard.integer(forKey: "Feather.serverMethod")
 	private let _useShareSheet = UserDefaults.standard.bool(forKey: "Feather.useShareSheetForArchiving")
 
@@ -44,11 +44,38 @@ final class AppInstaller: ObservableObject {
 	init(app: AppInfoPresentable, isSharing: Bool = false) {
 		self.app = app
 		self._isSharing = isSharing
-		self.viewModel = InstallerStatusViewModel(isIdevice: _installationMethod == 1)
+		// Apple ID signed apps can only be installed over idevice (loopback);
+		// the local server makes iOS reject them with the "delete a copy and
+		// try again" error. Certificate signed apps keep the user's choice.
+		let method: Int
+		if !isSharing, Self._isAppleIDSigned(app) {
+			method = 1
+		} else {
+			method = UserDefaults.standard.integer(forKey: "Feather.installationMethod")
+		}
+		self._installationMethod = method
+		self.viewModel = InstallerStatusViewModel(isIdevice: method == 1)
 
-		if !isSharing, _installationMethod == 0 {
+		if !isSharing, method == 0 {
 			_server = try? ServerInstaller(app: app, viewModel: viewModel)
 		}
+	}
+
+	/// Whether `app` was signed with an Apple ID rather than a certificate.
+	///
+	/// Apple ID signing stores no `CertificatePair` on the `Signed` record and
+	/// records an `.appleID` choice in `SigningIdentityStore`. Certificate
+	/// signing keeps the certificate, and an explicit `.certificate` choice
+	/// wins for records signed with "Modify" (no certificate stored).
+	/// Imported apps are not signed here and keep the global setting.
+	private static func _isAppleIDSigned(_ app: AppInfoPresentable) -> Bool {
+		guard let signed = app as? Signed else { return false }
+		for bundleID in [app.originalIdentifier, app.identifier].compactMap({ $0 }) {
+			if let choice = SigningIdentityStore.choice(for: bundleID) {
+				return choice.isAppleID
+			}
+		}
+		return signed.certificate == nil
 	}
 
 	deinit {
