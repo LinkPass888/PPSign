@@ -8,6 +8,7 @@
 import Foundation
 import UIKit
 import Combine
+import CryptoKit
 
 struct InstalledAppState: Equatable, CustomStringConvertible {
 	let version: String?
@@ -159,31 +160,180 @@ extension InstalledAppState {
 		_ = workspace.perform(NSSelectorFromString("openApplicationWithBundleID:"), with: bundleID)
 	}
 
-	/// The installed app's icon, from the same system registry.
-	private static var _iconCache: [String: UIImage] = [:]
+	// MARK: - Installed icon cache (memory + disk)
 
-	static func icon(for bundleID: String) -> UIImage? {
+	private static let _iconLock = NSLock()
+	private static var _iconCache: [String: UIImage] = [:]
+	/// Recent lookups that found no icon, so every SwiftUI redraw does not
+	/// re-run the expensive registry probe for an app that is not installed.
+	private static var _iconMissCache: [String: Date] = [:]
+	private static let _iconMissTTL: TimeInterval = 60
+
+	private static let _iconScaleLock = NSLock()
+	private static var _cachedScreenScale: CGFloat?
+
+	/// Serial queue for off-main writes to the on-disk icon cache.
+	private static let _iconDiskQueue = DispatchQueue(label: "com.linkpass.ppsign.installedicons", qos: .utility)
+
+	/// `Caches/InstalledIcons/` — icon data persisted across launches so a
+	/// cold start does not have to re-query `LSApplicationProxy` for every
+	/// installed app.
+	private static var _iconDiskDirectory: URL? {
+		guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return nil }
+		return caches.appendingPathComponent("InstalledIcons", isDirectory: true)
+	}
+
+	private static func _iconDiskURL(for bundleID: String) -> URL? {
+		guard let directory = _iconDiskDirectory else { return nil }
+		let hash = SHA256.hash(data: Data(bundleID.utf8)).map { String(format: "%02x", $0) }.joined()
+		return directory.appendingPathComponent(hash).appendingPathExtension("png")
+	}
+
+	/// O(1) memory-only lookup. Never touches the disk, `LSApplicationProxy`
+	/// or `allBundleIDs()`, so SwiftUI `body` can call it on every redraw.
+	static func cachedIcon(for bundleID: String) -> UIImage? {
+		_iconLock.lock()
+		defer { _iconLock.unlock() }
+		return _iconCache[bundleID]
+	}
+
+	/// Screen scale captured once on the main thread, so background icon
+	/// lookups never access `UIScreen.main` off the main actor.
+	@MainActor
+	static func currentScreenScale() -> CGFloat {
+		let scale = UIScreen.main.scale
+		_iconScaleLock.lock()
+		_cachedScreenScale = scale
+		_iconScaleLock.unlock()
+		return scale
+	}
+
+	private static func _resolvedScale(_ explicit: CGFloat?) -> CGFloat {
+		if let explicit, explicit > 0 {
+			_iconScaleLock.lock()
+			_cachedScreenScale = explicit
+			_iconScaleLock.unlock()
+			return explicit
+		}
+		_iconScaleLock.lock()
+		let cached = _cachedScreenScale
+		_iconScaleLock.unlock()
+		if let cached, cached > 0 { return cached }
+		if Thread.isMainThread {
+			let scale = UIScreen.main.scale
+			_iconScaleLock.lock()
+			_cachedScreenScale = scale
+			_iconScaleLock.unlock()
+			return scale
+		}
+		// Safe fallback for background lookups before the main thread ever
+		// captured the scale (all modern iPhones are 3x).
+		return 3
+	}
+
+	/// The installed app's icon: memory cache → on-disk cache → system
+	/// registry (`LSApplicationProxy`). Safe to call off the main thread; pass
+	/// `scale` captured on the main actor to avoid reading `UIScreen.main` here.
+	static func icon(for bundleID: String, scale: CGFloat? = nil) -> UIImage? {
+		_iconLock.lock()
 		if let cached = _iconCache[bundleID] {
+			_iconLock.unlock()
 			return cached
 		}
-		if let icon = _iconUncached(for: bundleID) {
-			_iconCache[bundleID] = icon
+		if let missedAt = _iconMissCache[bundleID], Date().timeIntervalSince(missedAt) < _iconMissTTL {
+			_iconLock.unlock()
+			return nil
+		}
+		_iconLock.unlock()
+
+		// Disk cache next: skips the LSApplicationProxy IPC entirely on a
+		// warm-install cold launch.
+		if let diskIcon = _iconFromDisk(for: bundleID) {
+			_iconLock.lock()
+			_iconCache[bundleID] = diskIcon
+			_iconMissCache.removeValue(forKey: bundleID)
+			_iconLock.unlock()
+			return diskIcon
+		}
+
+		let resolvedScale = _resolvedScale(scale)
+
+		if let data = _iconDataUncached(for: bundleID, scale: resolvedScale),
+		   let icon = UIImage(data: data) {
+			_storeIcon(icon, data: data, for: bundleID)
 			return icon
 		}
+
 		// A source bundle ID may be installed with a team suffix
 		// (bundleID.teamID); resolve the on-device copy too and cache the
 		// icon under both IDs.
-		guard let installed = installedSourceApp(bundleID),
-		      installed.bundleID != bundleID else { return nil }
-		if let icon = _iconCache[installed.bundleID] ?? _iconUncached(for: installed.bundleID) {
-			_iconCache[installed.bundleID] = icon
-			_iconCache[bundleID] = icon
-			return icon
+		if let installed = installedSourceApp(bundleID), installed.bundleID != bundleID {
+			_iconLock.lock()
+			let installedCached = _iconCache[installed.bundleID]
+			_iconLock.unlock()
+			if let cached = installedCached {
+				_iconLock.lock()
+				_iconCache[bundleID] = cached
+				_iconMissCache.removeValue(forKey: bundleID)
+				_iconLock.unlock()
+				return cached
+			}
+			if let diskIcon = _iconFromDisk(for: installed.bundleID) {
+				_iconLock.lock()
+				_iconCache[installed.bundleID] = diskIcon
+				_iconCache[bundleID] = diskIcon
+				_iconMissCache.removeValue(forKey: bundleID)
+				_iconMissCache.removeValue(forKey: installed.bundleID)
+				_iconLock.unlock()
+				return diskIcon
+			}
+			if let data = _iconDataUncached(for: installed.bundleID, scale: resolvedScale),
+			   let icon = UIImage(data: data) {
+				_storeIcon(icon, data: data, for: installed.bundleID)
+				_iconLock.lock()
+				_iconCache[bundleID] = icon
+				_iconMissCache.removeValue(forKey: bundleID)
+				_iconLock.unlock()
+				return icon
+			}
 		}
+
+		_iconLock.lock()
+		_iconMissCache[bundleID] = Date()
+		_iconLock.unlock()
 		return nil
 	}
 
-	private static func _iconUncached(for bundleID: String) -> UIImage? {
+	private static func _storeIcon(_ image: UIImage, data: Data, for bundleID: String) {
+		_iconLock.lock()
+		_iconCache[bundleID] = image
+		_iconMissCache.removeValue(forKey: bundleID)
+		_iconLock.unlock()
+		_writeIconToDisk(data, for: bundleID)
+	}
+
+	private static func _iconFromDisk(for bundleID: String) -> UIImage? {
+		guard let url = _iconDiskURL(for: bundleID),
+		      FileManager.default.fileExists(atPath: url.path),
+		      let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+		      !data.isEmpty,
+		      let image = UIImage(data: data)
+		else { return nil }
+		return image
+	}
+
+	private static func _writeIconToDisk(_ data: Data, for bundleID: String) {
+		guard !data.isEmpty, let directory = _iconDiskDirectory, let url = _iconDiskURL(for: bundleID) else { return }
+		_iconDiskQueue.async {
+			let fm = FileManager.default
+			if !fm.fileExists(atPath: directory.path) {
+				try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+			}
+			try? data.write(to: url, options: .atomic)
+		}
+	}
+
+	private static func _iconDataUncached(for bundleID: String, scale: CGFloat) -> Data? {
 		guard
 			let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvblByb3h5")!, encoding: .utf8),
 			let selectorName = String(data: Data(base64Encoded: "YXBwbGljYXRpb25Qcm94eUZvcklkZW50aWZpZXI6")!, encoding: .utf8),
@@ -198,9 +348,9 @@ extension InstalledAppState {
 		typealias IconFn = @convention(c) (NSObject, Selector, Int, CGFloat) -> Unmanaged<NSData>?
 		let fn = unsafeBitCast(method_getImplementation(method), to: IconFn.self)
 		for variant in [2, 1, 0] {
-			if let data = fn(proxy, iconSelector, variant, UIScreen.main.scale)?.takeUnretainedValue() as Data?,
-			   !data.isEmpty, let image = UIImage(data: data) {
-				return image
+			if let data = fn(proxy, iconSelector, variant, scale)?.takeUnretainedValue() as Data?,
+			   !data.isEmpty {
+				return data
 			}
 		}
 		return nil

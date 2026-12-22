@@ -13,9 +13,10 @@
 //  a loopback-only HTTP server (Network.framework `NWListener` on 127.0.0.1)
 //  and hands the main app `http://127.0.0.1:<port>/<token>/<idx>/<name>` URLs.
 //
-//  UI stays invisible for the common case: a clear screen that jumps straight
-//  back to PPSign. Only a slow copy (> ~0.4s) shows a small centered spinner,
-//  and only a real failure presents an alert.
+//  UI stays invisible for the common case: a clear, 1x1-point controller that
+//  jumps straight back to PPSign. Only a slow copy (> ~0.4s) shows a small
+//  centered spinner, and only a real failure grows the sheet and presents an
+//  alert.
 //
 
 import UIKit
@@ -30,6 +31,11 @@ final class CopyResultBox: @unchecked Sendable {
 }
 
 final class ShareViewController: UIViewController {
+	private enum OpenRoute: String {
+		case appGroup = "AppGroup"
+		case loopback = "Loopback"
+	}
+
 	private static let sharedImportFolder = "SharedImport"
 	private static let loopbackFolder = "SharedLoopback"
 	private static let loopbackTimeoutInterval: TimeInterval = 5 * 60
@@ -54,10 +60,31 @@ final class ShareViewController: UIViewController {
 	private var _loopbackServer: LoopbackImportServer?
 	private var _loopbackTimeout: DispatchWorkItem?
 
+	override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
+		super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
+		_configureMinimalPresentation()
+	}
+
+	required init?(coder: NSCoder) {
+		super.init(coder: coder)
+		_configureMinimalPresentation()
+	}
+
 	deinit {
 		_loopbackTimeout?.cancel()
 		_loopbackServer?.stop()
-		_cleanupBatches()
+		// Only the loopback staging folders are ours to delete here. App Group
+		// batches belong to the main app until it finishes importing them.
+		_cleanupLoopbackRoots()
+	}
+
+	/// Keep the extension as small and transparent as possible ("能小则小"):
+	/// the normal path jumps straight back to PPSign, so no full-screen white
+	/// card should flash. `_showError` grows `preferredContentSize` just
+	/// enough to show an error alert when one is really needed.
+	private func _configureMinimalPresentation() {
+		modalPresentationStyle = .overCurrentContext
+		preferredContentSize = CGSize(width: 1, height: 1)
 	}
 
 	private func _t(_ zh: String, _ en: String) -> String {
@@ -66,10 +93,18 @@ final class ShareViewController: UIViewController {
 
 	// MARK: - Lifecycle
 
+	override func loadView() {
+		let root = UIView()
+		root.backgroundColor = .clear
+		root.isOpaque = false
+		root.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+		view = root
+	}
+
 	override func viewDidLoad() {
 		super.viewDidLoad()
-		view.backgroundColor = .clear
-		view.isOpaque = false
+		_configureMinimalPresentation()
+		_applyTransparentChrome()
 
 		_spinner.hidesWhenStopped = true
 		_spinner.translatesAutoresizingMaskIntoConstraints = false
@@ -88,6 +123,34 @@ final class ShareViewController: UIViewController {
 		_startImport()
 	}
 
+	override func viewWillAppear(_ animated: Bool) {
+		super.viewWillAppear(animated)
+		_applyTransparentChrome()
+	}
+
+	override func viewDidAppear(_ animated: Bool) {
+		super.viewDidAppear(animated)
+		_applyTransparentChrome()
+	}
+
+	override func viewWillLayoutSubviews() {
+		super.viewWillLayoutSubviews()
+		_applyTransparentChrome()
+	}
+
+	/// Strip every background the system put around the extension controller
+	/// so nothing but our spinner (or an error alert) can paint over PPSign.
+	private func _applyTransparentChrome() {
+		view.backgroundColor = .clear
+		view.isOpaque = false
+		view.superview?.backgroundColor = .clear
+		view.superview?.isOpaque = false
+		parent?.view.backgroundColor = .clear
+		parent?.view.isOpaque = false
+		view.window?.backgroundColor = .clear
+		view.window?.isOpaque = false
+	}
+
 	// MARK: - Import
 
 	private func _startImport() {
@@ -101,6 +164,7 @@ final class ShareViewController: UIViewController {
 		if let found = AppGroupContainer.find() {
 			let groupIdentifier = found.identifier
 			let container = found.url
+			NSLog("[PPSignShareExtension] AppGroup container found: %@ (%@)", groupIdentifier, container.path)
 			let importRoot = container.appendingPathComponent(Self.sharedImportFolder, isDirectory: true)
 			do {
 				try FileManager.default.createDirectory(at: importRoot, withIntermediateDirectories: true)
@@ -115,6 +179,9 @@ final class ShareViewController: UIViewController {
 			}
 			return
 		}
+
+		NSLog("[PPSignShareExtension] No usable App Group container (candidates: %@); using loopback",
+		      AppGroupContainer.candidateIdentifiers().joined(separator: ", "))
 
 		// No usable App Group container: serve the files over loopback instead
 		// of failing with an error alert.
@@ -157,12 +224,17 @@ final class ShareViewController: UIViewController {
 			return
 		}
 
+		NSLog("[PPSignShareExtension] Staged %ld file(s) in App Group, opening main app", copied.count)
+
 		DispatchQueue.main.async { [weak self] in
 			guard let self else { return }
 			self._finished = true
 			self._spinner.stopAnimating()
-			self._openMainApp(url)
-			self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+			self._openMainApp(url, route: .appGroup) { [weak self] success in
+				guard let self, success else { return }
+				NSLog("[PPSignShareExtension] AppGroup import opened in main app; completing request")
+				self.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+			}
 		}
 	}
 
@@ -232,12 +304,14 @@ final class ShareViewController: UIViewController {
 				return
 			}
 
+			NSLog("[PPSignShareExtension] Loopback server ready on port %ld for %ld file(s)", Int(port), items.count)
+
 			DispatchQueue.main.async { [weak self] in
 				guard let self else { return }
 				self._openedMainApp = true
 				self._spinner.stopAnimating()
 				self._scheduleLoopbackTimeout()
-				self._openMainApp(url)
+				self._openMainApp(url, route: .loopback)
 				// Keep running (do not call completeRequest yet): the main app
 				// streams the files and then calls `/<token>/done`.
 			}
@@ -377,11 +451,16 @@ final class ShareViewController: UIViewController {
 	// MARK: - Failure UI
 
 	/// Only real failures show UI: a compact alert with the reason and Close.
+	/// The sheet grows from 1x1 just enough to fit the alert.
 	private func _showError(_ message: String, attempt: Int = 0) {
 		DispatchQueue.main.async { [weak self] in
 			guard let self else { return }
 			self._finished = true
 			self._spinner.stopAnimating()
+			self._loopbackTimeout?.cancel()
+			self._loopbackTimeout = nil
+			self._loopbackServer?.stop()
+			self._loopbackServer = nil
 			self._cleanupBatches()
 			// Wait for the extension's view to be in a window before presenting.
 			guard self.isViewLoaded, (self.view.window != nil || attempt >= 10) else {
@@ -390,6 +469,8 @@ final class ShareViewController: UIViewController {
 				}
 				return
 			}
+			self.preferredContentSize = CGSize(width: 300, height: 220)
+			self._applyTransparentChrome()
 			let alert = UIAlertController(title: "PPSign", message: message, preferredStyle: .alert)
 			alert.addAction(UIAlertAction(title: self._t("关闭", "Close"), style: .cancel) { [weak self] _ in
 				self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
@@ -424,6 +505,16 @@ final class ShareViewController: UIViewController {
 		_stateLock.unlock()
 	}
 
+	private func _cleanupLoopbackRoots() {
+		_stateLock.lock()
+		let loopbackRoots = _loopbackRoots
+		_loopbackRoots = []
+		_stateLock.unlock()
+		for root in loopbackRoots {
+			try? FileManager.default.removeItem(at: root)
+		}
+	}
+
 	private func _cleanupBatches() {
 		_stateLock.lock()
 		let directories = _batchDirectories
@@ -443,24 +534,85 @@ final class ShareViewController: UIViewController {
 
 	/// Share extensions cannot call `UIApplication.shared`, so walk up the
 	/// responder chain to the host UIApplication and call the modern
-	/// `openURL:options:completionHandler:` (with `openURL:` as an old-OS fallback).
-	private func _openMainApp(_ url: URL) {
+	/// `openURL:options:completionHandler:` (with `openURL:` as an old-OS
+	/// fallback). The `@convention(c)` pointer must use Obj-C types (`NSURL`,
+	/// `NSDictionary`, `@convention(block)`) — passing a Swift `URL` value
+	/// type through it crashes with SIGSEGV on arm64.
+	private func _openMainApp(_ url: URL, route: OpenRoute, completion: ((Bool) -> Void)? = nil) {
+		NSLog("[PPSignShareExtension] _openMainApp route=%@ url=%@", route.rawValue, url.absoluteString)
 		let modern = NSSelectorFromString("openURL:options:completionHandler:")
 		let legacy = NSSelectorFromString("openURL:")
 
 		var responder: UIResponder? = self
 		while let current = responder {
 			if current.responds(to: modern), let method = class_getInstanceMethod(type(of: current), modern) {
-				typealias OpenURL = @convention(c) (AnyObject, Selector, URL, NSDictionary, AnyObject?) -> Void
+				typealias OpenURL = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, (@convention(block) (Bool) -> Void)?) -> Void
 				let function = unsafeBitCast(method_getImplementation(method), to: OpenURL.self)
-				function(current, modern, url, NSDictionary(), nil)
+				let handler: @convention(block) (Bool) -> Void = { [weak self] success in
+					DispatchQueue.main.async {
+						NSLog("[PPSignShareExtension] openURL completion route=%@ success=%@", route.rawValue, success ? "true" : "false")
+						if success {
+							completion?(true)
+						} else {
+							self?._fallbackOpenMainApp(url, route: route, completion: completion)
+						}
+					}
+				}
+				function(current, modern, url as NSURL, NSDictionary(), handler)
 				return
 			}
-			if current.responds(to: legacy) {
-				current.perform(legacy, with: url)
+			if current.responds(to: legacy), let method = class_getInstanceMethod(type(of: current), legacy) {
+				typealias LegacyOpenURL = @convention(c) (AnyObject, Selector, NSURL) -> Bool
+				let function = unsafeBitCast(method_getImplementation(method), to: LegacyOpenURL.self)
+				let success = function(current, legacy, url as NSURL)
+				NSLog("[PPSignShareExtension] openURL(legacy) route=%@ success=%@", route.rawValue, success ? "true" : "false")
+				DispatchQueue.main.async {
+					if success {
+						completion?(true)
+					} else {
+						self._fallbackOpenMainApp(url, route: route, completion: completion)
+					}
+				}
 				return
 			}
 			responder = current.next
 		}
+
+		NSLog("[PPSignShareExtension] No responder handled openURL route=%@; trying extensionContext.open", route.rawValue)
+		_fallbackOpenMainApp(url, route: route, completion: completion)
+	}
+
+	/// Second chance when the responder-chain call reported failure: ask the
+	/// extension context itself. If that fails too the user gets an alert
+	/// instead of a silently vanishing white sheet.
+	private func _fallbackOpenMainApp(_ url: URL, route: OpenRoute, completion: ((Bool) -> Void)?) {
+		guard let context = extensionContext else {
+			_reportOpenFailure(route: route, detail: "extensionContext is nil")
+			completion?(false)
+			return
+		}
+		context.open(url) { [weak self] success in
+			DispatchQueue.main.async {
+				NSLog("[PPSignShareExtension] extensionContext.open route=%@ success=%@", route.rawValue, success ? "true" : "false")
+				if success {
+					completion?(true)
+				} else {
+					self?._reportOpenFailure(route: route, detail: "extensionContext.open returned false")
+					completion?(false)
+				}
+			}
+		}
+	}
+
+	private func _reportOpenFailure(route: OpenRoute, detail: String?) {
+		NSLog("[PPSignShareExtension] open failure route=%@ detail=%@", route.rawValue, detail ?? "-")
+		var message = _t(
+			"打开 PPSign 失败（模式：%@）。请确认已安装 PPSign 并能正常打开。",
+			"Could not open PPSign (mode: %@). Make sure PPSign is installed and can be opened."
+		).replacingOccurrences(of: "%@", with: route.rawValue)
+		if let detail, !detail.isEmpty {
+			message += "\n" + detail
+		}
+		_showError(message)
 	}
 }

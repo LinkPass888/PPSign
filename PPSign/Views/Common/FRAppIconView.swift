@@ -202,11 +202,16 @@ private struct _InstalledDeviceIconBody: View {
 	let sourceIconURL: URL?
 	let size: CGFloat
 
+	@Environment(\.displayScale) private var displayScale
 	@StateObject private var sourceLoader = SourceIconLoader()
+	@State private var loadedIcon: UIImage?
 
 	var body: some View {
 		Group {
-			if let image = InstalledAppState.icon(for: bundleID) ?? sourceLoader.image {
+			// Memory-only read (O(1)): never block SwiftUI `body` on disk or
+			// registry lookups. Disk / LSApplicationProxy resolution runs in
+			// the detached task below and publishes back through `loadedIcon`.
+			if let image = InstalledAppState.cachedIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
 			} else {
@@ -215,7 +220,21 @@ private struct _InstalledDeviceIconBody: View {
 			}
 		}
 		.task(id: bundleID) {
-			if InstalledAppState.icon(for: bundleID) == nil, let sourceIconURL {
+			if let cached = InstalledAppState.cachedIcon(for: bundleID) {
+				loadedIcon = cached
+				return
+			}
+			loadedIcon = nil
+			let scale = displayScale
+			let resolved = await Task.detached(priority: .userInitiated) {
+				InstalledAppState.icon(for: bundleID, scale: scale)
+			}.value
+			guard !Task.isCancelled else { return }
+			if let resolved {
+				loadedIcon = resolved
+				return
+			}
+			if let sourceIconURL {
 				sourceLoader.load(bundleID: bundleID, url: sourceIconURL)
 			}
 		}
