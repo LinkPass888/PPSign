@@ -15,8 +15,9 @@ struct BackupComponents: OptionSet, Hashable, Codable {
 	static let sources = BackupComponents(rawValue: 1 << 1)
 	static let settings = BackupComponents(rawValue: 1 << 2)
 	static let tweaks = BackupComponents(rawValue: 1 << 3)
+	static let accounts = BackupComponents(rawValue: 1 << 4)
 
-	static let ordered: [BackupComponents] = [.certificates, .sources, .settings, .tweaks]
+	static let ordered: [BackupComponents] = [.certificates, .sources, .settings, .accounts, .tweaks]
 
 	init(rawValue: Int) { self.rawValue = rawValue }
 
@@ -35,6 +36,7 @@ struct BackupComponents: OptionSet, Hashable, Codable {
 		case .sources: .localized("Sources")
 		case .settings: .localized("Settings")
 		case .tweaks: .localized("Tweaks")
+		case .accounts: .localized("Accounts")
 		default: ""
 		}
 	}
@@ -45,6 +47,7 @@ struct BackupComponents: OptionSet, Hashable, Codable {
 		case .sources: "globe.desk"
 		case .settings: "gear"
 		case .tweaks: "wrench.and.screwdriver"
+		case .accounts: "person.crop.circle"
 		default: "questionmark"
 		}
 	}
@@ -173,6 +176,7 @@ final class BackupManager {
 			.sources: Storage.shared.getSources().count,
 			.tweaks: TweakManager.shared.tweaks.count,
 			.settings: UserDefaults.standard.dictionaryRepresentation().keys.filter(Self.isBackupableSettingKey).count,
+			.accounts: AppleAccountStore.accounts.count + (GitHubTokenStore.token == nil ? 0 : 1),
 		]
 		var components: BackupComponents = []
 		for (component, count) in counts where count > 0 { components.insert(component) }
@@ -236,8 +240,9 @@ final class BackupManager {
 				try data.write(to: staging.appendingPathComponent("settings.plist"))
 				counts[String(BackupComponents.settings.rawValue)] = settings.count
 				written.insert(.settings)
-				// Keychain credentials ride along with settings: the whole
-				// archive is password-sealed.
+			}
+		}
+		if components.contains(.accounts) {
 				let credentials = BackupCredentials(
 					appleAccounts: AppleAccountStore.accounts.map {
 						.init(email: $0.email, teamID: $0.teamID, teamName: $0.teamName,
@@ -249,7 +254,9 @@ final class BackupManager {
 				if !credentials.appleAccounts.isEmpty || credentials.githubToken != nil {
 					try JSONEncoder().encode(credentials)
 						.write(to: staging.appendingPathComponent("credentials.json"))
-				}
+				counts[String(BackupComponents.accounts.rawValue)] =
+					credentials.appleAccounts.count + (credentials.githubToken == nil ? 0 : 1)
+				written.insert(.accounts)
 			}
 		}
 
@@ -382,7 +389,9 @@ final class BackupManager {
 			}
 			Storage.shared.migrateCertificateSelection()
 			summary.record(.settings, added: added, skipped: 0)
-			if let data = try? Data(contentsOf: root.appendingPathComponent("credentials.json")),
+		}
+		if wanted.contains(.accounts) || (wanted.contains(.settings) && !archive.contents.contains(.accounts)),
+		   let data = try? Data(contentsOf: root.appendingPathComponent("credentials.json")),
 			   let credentials = try? JSONDecoder().decode(BackupCredentials.self, from: data) {
 				for account in credentials.appleAccounts {
 					AppleAccountStore.upsert(
@@ -396,7 +405,9 @@ final class BackupManager {
 				if let token = credentials.githubToken {
 					GitHubTokenStore.save(token)
 				}
-			}
+			summary.record(.accounts,
+				added: credentials.appleAccounts.count + (credentials.githubToken == nil ? 0 : 1),
+				skipped: 0)
 		}
 
 		let tweaksDir = root.appendingPathComponent("tweaks")

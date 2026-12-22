@@ -96,7 +96,7 @@ struct BackupComponentsView: View {
 					placement: .confirmationAction,
 					isDisabled: _selection.isEmpty
 				) {
-					if passwordFooter != nil && _password.isEmpty && hasCredentials && _selection.contains(.settings) {
+					if passwordFooter != nil && _password.isEmpty && hasCredentials && _selection.contains(.accounts) {
 						_showNoPasswordWarning = true
 					} else {
 						onConfirm(_selection, _password)
