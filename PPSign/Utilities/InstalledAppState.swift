@@ -294,6 +294,7 @@ extension InstalledAppState {
 				return cached
 			}
 			if let diskIcon = _iconFromDisk(for: installed.bundleID) {
+				if let data = diskIcon.pngData() { _writeIconToDisk(data, for: bundleID) }
 				_iconLock.lock()
 				_iconCache[installed.bundleID] = diskIcon
 				_iconCache[bundleID] = diskIcon
@@ -305,6 +306,9 @@ extension InstalledAppState {
 			if let data = _iconDataUncached(for: installed.bundleID, scale: resolvedScale),
 			   let icon = UIImage(data: data) {
 				_storeIcon(icon, data: data, for: installed.bundleID)
+				// Also persist under the requested (unsuffixed) ID so the
+				// synchronous first-frame disk read hits next launch.
+				_writeIconToDisk(data, for: bundleID)
 				_iconLock.lock()
 				_iconCache[bundleID] = icon
 				_iconMissCache.removeValue(forKey: bundleID)
