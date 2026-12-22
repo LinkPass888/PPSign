@@ -86122,7 +86122,7 @@
         }
       }
     },
-    "You cannot update '%@' with itself, please use an alternative tool to update it." : {
+    "You cannot update '%@' with itself, please switch the installation method to idevice or use an alternative tool." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -86200,96 +86200,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你无法用“%@”自身来更新它，请使用其他工具进行更新。"
-          }
-        }
-      }
-    },
-    "You cannot update ‘%@‘ with itself, please use an alternative tool to update it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لا يمكنك تحديث ‘%@‘ بنفسه، يرجى استخدام أداة بديلة لتحديثه."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nemůžete aktualizovat „%@“ sama sebou, použijte prosím k aktualizaci jiný nástroj."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du kannst ‘%@‘ nicht mit sich selbst ändern, bitte benutze ein alternatives Tool um es upzudaten."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You cannot update ‘%@‘ with itself, please use an alternative tool to update it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No puedes actualizar ‘%@‘ consigo mismo; usa una herramienta alternativa para actualizarlo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vous ne pouvez pas mettre à jour ‘%@‘ avec lui-même, veuillez utiliser un autre outil pour le mettre à jour."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kamu tidak bisa melakukan update pada ‘%@’ menggunakan dirinya sendiri. Silakan gunakan tool alternatif untuk memperbaruinya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non puoi aggiornare ‘%@‘ con se stesso, usa un altro tool per fare l’aggiornamento."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%@」はそれ自身を使ってアップデートできません。別のツールを使用してアップデートしてください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nie można zaktualizować „%@” przy jego użyciu. Użyj innego narzędzia do aktualizacji."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нельзя обновить ‘%@‘ самим собой, используйте другой инструмент для обновления."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@’ı kendisi üzerinden güncelleyemezsiniz. Lütfen güncelleme için alternatif bir araç kullanın."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bạn không thể cập nhật ‘%@‘ bằng chính nó, vui lòng sử dụng công cụ thay thế để cập nhật."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不能用‘%@’更新自己，请使用其他工具更新。"
+            "value" : "你无法用“%@”自身来更新它，请将安装方式改为 idevice 或使用其他工具进行更新。"
           }
         }
       }
