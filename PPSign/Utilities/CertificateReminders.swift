@@ -94,6 +94,7 @@ enum CertificateReminders {
 		content.title = title
 		content.body = body
 		content.sound = .default
+		content.categoryIdentifier = SystemNotificationCategory.certificate.rawValue
 
 		let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
 		return UNNotificationRequest(

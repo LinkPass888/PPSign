@@ -88,6 +88,15 @@ struct ToastSettingsView: View {
 				Text(.localized("Replace swaps the current toast for the newest one."))
 			}
 
+			NBSection(.localized("Outside the App")) {
+				ForEach(SystemNotificationCategory.allCases, id: \.self) { category in
+					SystemNotificationToggle(category: category)
+						.settingsAnchor(category.title)
+				}
+			} footer: {
+				Text(.localized("System notifications by category. Turning one off stops that kind from being posted."))
+			}
+
 			Section {
 				NavigationLink(destination: ToastHistoryView()) {
 					Label(.localized("History"), systemImage: "clock.arrow.circlepath")
@@ -188,6 +197,27 @@ private struct ToastHistoryView: View {
 				NBToolbarButton(.localized("Clear"), style: .text, placement: .topBarTrailing) {
 					_manager.clearHistory()
 				}
+			}
+		}
+	}
+}
+
+private struct SystemNotificationToggle: View {
+	let category: SystemNotificationCategory
+	@AppStorage private var _isOn: Bool
+
+	init(category: SystemNotificationCategory) {
+		self.category = category
+		__isOn = AppStorage(wrappedValue: true, category.enabledKey)
+	}
+
+	var body: some View {
+		Toggle(isOn: $_isOn) {
+			Label(category.title, systemImage: category.systemImage)
+		}
+		.onChange(of: _isOn) { _ in
+			if category == .certificate {
+				CertificateReminders.reschedule()
 			}
 		}
 	}

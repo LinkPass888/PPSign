@@ -497,6 +497,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 		content.sound = nil
 		content.interruptionLevel = .passive
+		guard content.applyCategory(.downloads) else { return }
 
 		let request = UNNotificationRequest(
 			identifier: "merged_download_progress",
@@ -512,6 +513,7 @@ class DownloadManager: NSObject, ObservableObject {
 		content.title = title
 		content.body = body
 		content.sound = .default
+		guard content.applyCategory(.downloads) else { return }
 		
 		let request = UNNotificationRequest(
 			identifier: identifier,
@@ -528,6 +530,7 @@ class DownloadManager: NSObject, ObservableObject {
 		content.body = download.fileName
 		content.sound = .default
 		content.interruptionLevel = .timeSensitive
+		guard content.applyCategory(.downloads) else { return }
 		
 		let request = UNNotificationRequest(
 			identifier: "completion_\(download.id)",

@@ -168,6 +168,7 @@ final class BackgroundTaskManager {
 		content.title = expirationNotificationTitle
 		content.body = expirationNotificationBody
 		content.sound = .default
+		guard content.applyCategory(.background) else { return }
 
 		let request = UNNotificationRequest(
 			identifier: "\(taskName)_expiring_\(UUID().uuidString)",

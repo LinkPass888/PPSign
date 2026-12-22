@@ -35,6 +35,9 @@ struct RefreshSelfSignedIntent: AppIntent {
 		content.title = "PPSign"
 		content.body = message
 		content.sound = .default
+		guard content.applyCategory(.refresh) else {
+			return .result(value: message, dialog: IntentDialog(stringLiteral: message))
+		}
 		try? await UNUserNotificationCenter.current().add(
 			UNNotificationRequest(identifier: "ppsign.refresh", content: content, trigger: nil)
 		)

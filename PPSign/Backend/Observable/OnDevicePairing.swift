@@ -162,6 +162,7 @@ final class OnDevicePairing: ObservableObject {
 		content.body = body
 		content.sound = .default
 		if timeSensitive { content.interruptionLevel = .timeSensitive }
+		guard content.applyCategory(.pairing) else { return }
 		UNUserNotificationCenter.current().add(
 			UNNotificationRequest(identifier: Self._notificationID, content: content, trigger: nil)
 		)
