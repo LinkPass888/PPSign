@@ -1,6 +1,41 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "No Password Set" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No Password Set" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "パスワード未設定" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未设置密码" } }
+      }
+    },
+    "Set Password" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Set Password" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "パスワードを設定" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设置密码" } }
+      }
+    },
+    "Create Anyway" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Create Anyway" } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "そのまま作成" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仍要创建" } }
+      }
+    },
+    "This backup includes certificates and account credentials. Without a password, anyone with the file can read them." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This backup includes certificates and account credentials. Without a password, anyone with the file can read them." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "バックアップには証明書とアカウント情報が含まれます。パスワードがないと、ファイルを持つ誰でも読めてしまいます。" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "备份包含证书和账号凭据。没有密码，拿到文件的人就能读到。" } }
+      }
+    },
+    "Set a password to encrypt the backup. It includes certificates and account credentials." : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Set a password to encrypt the backup. It includes certificates and account credentials." } },
+        "ja" : { "stringUnit" : { "state" : "translated", "value" : "パスワードを設定してバックアップを暗号化してください。証明書とアカウント情報が含まれます。" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设置密码加密备份。备份包含证书和账号凭据。" } }
+      }
+    },
     "No signing history for this app. Sign with your Apple ID or a certificate?" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "No signing history for this app. Sign with your Apple ID or a certificate?" } },

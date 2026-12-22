@@ -19,10 +19,12 @@ struct BackupComponentsView: View {
 	var detail: String?
 	let footer: String
 	var passwordFooter: String?
+	var hasCredentials: Bool = false
 	let onConfirm: (BackupComponents, String) -> Void
 
 	@State private var _selection: BackupComponents
 	@State private var _password = ""
+	@State private var _showNoPasswordWarning = false
 
 	init(
 		title: String,
@@ -94,10 +96,23 @@ struct BackupComponentsView: View {
 					placement: .confirmationAction,
 					isDisabled: _selection.isEmpty
 				) {
-					onConfirm(_selection, _password)
-					dismiss()
+					if passwordFooter != nil && _password.isEmpty && hasCredentials && _selection.contains(.settings) {
+						_showNoPasswordWarning = true
+					} else {
+						onConfirm(_selection, _password)
+						dismiss()
+					}
 				}
 			}
+		}
+		.alert(.localized("No Password Set"), isPresented: $_showNoPasswordWarning) {
+			Button(.localized("Set Password"), role: .cancel) {}
+			Button(.localized("Create Anyway"), role: .destructive) {
+				onConfirm(_selection, _password)
+				dismiss()
+			}
+		} message: {
+			Text(.localized("This backup includes certificates and account credentials. Without a password, anyone with the file can read them."))
 		}
 	}
 

@@ -65,7 +65,8 @@ struct BackupView: View {
 				available: available.components,
 				counts: available.counts,
 				footer: .localized("Choose what to include in this backup."),
-				passwordFooter: .localized("Leave it empty for an unencrypted backup."),
+				passwordFooter: .localized("Set a password to encrypt the backup. It includes certificates and account credentials."),
+				hasCredentials: !AppleAccountStore.accounts.isEmpty || GitHubTokenStore.token != nil,
 				onConfirm: { _pendingExport = ($0, $1) }
 			)
 		}
