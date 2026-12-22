@@ -105,7 +105,6 @@ struct PPSignApp: App {
                         VariedTabbarView()
                             .environment(\.managedObjectContext, storage.context)
                             .environmentObject(tabSelection)
-                            .onOpenURL(perform: _handleURL)
                             .zIndex(0)
                     }
                     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: hasActiveDownloads)
@@ -115,7 +114,6 @@ struct PPSignApp: App {
                         VariedTabbarView()
                             .environment(\.managedObjectContext, storage.context)
                             .environmentObject(tabSelection)
-                            .onOpenURL(perform: _handleURL)
                             .zIndex(0)
 
                         // Floating download bubble and overlay (always present to handle its own animations)
@@ -127,6 +125,7 @@ struct PPSignApp: App {
             .overlay(alignment: .bottom) {
                 InstallQueuePill()
             }
+            .onOpenURL(perform: _handleURL)
             .onReceive(NotificationCenter.default.publisher(for: .heartbeatInvalidHost)) { _ in
                 DispatchQueue.main.async {
                     UIAlertController.showAlertWithOk(
@@ -309,81 +308,7 @@ struct PPSignApp: App {
 		} else {
 			let ext = url.pathExtension.lowercased()
 			if ext == "ipa" || ext == "tipa" {
-				// Large shared files live in another app's container or a
-				// FileProvider; coordinating and copying them on the main thread
-				// freezes the UI (or times out). Keep the security scope open and
-				// do NSFileCoordinator + copy on a background task, then return
-				// to the main actor to hand the copy to the archive/import flow.
-				Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
-				let tempDir = FileManager.default.uniqueTemporaryDirectory("FeatherShared")
-				let destinationURL = tempDir.appendingPathComponent(url.lastPathComponent)
-				let sourceURL = url
-				let didStartAccessing = url.startAccessingSecurityScopedResource()
-
-				Task { @MainActor in
-					let copyResult = await Task.detached(priority: .userInitiated) { () -> (copyError: Error?, coordinatorError: NSError?) in
-						defer {
-							if didStartAccessing {
-								sourceURL.stopAccessingSecurityScopedResource()
-							}
-						}
-
-						let coordinator = NSFileCoordinator()
-						var coordinatorError: NSError?
-						var copyError: Error?
-						coordinator.coordinate(readingItemAt: sourceURL, options: .withoutChanges, error: &coordinatorError) { coordinatedURL in
-							do {
-								try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-								try FileManager.default.cloneOrCopyItem(at: coordinatedURL, to: destinationURL)
-							} catch {
-								copyError = error
-							}
-						}
-						return (copyError, coordinatorError)
-					}.value
-
-					// Surface the real reason the staged copy failed, if any.
-					if let error = copyResult.copyError {
-						UIAlertController.showErrorWithCopy(
-							title: .localized("Import Failed"),
-							message: .localized("Could not copy the shared file into the app.\n\nFile: %@\nReason: %@", arguments: url.lastPathComponent, error.localizedDescription)
-						)
-						return
-					}
-
-					if let error = copyResult.coordinatorError {
-						UIAlertController.showErrorWithCopy(
-							title: .localized("Import Failed"),
-							message: .localized("Could not read the shared file. The other app may have denied access.\n\nFile: %@\nReason: %@", arguments: url.lastPathComponent, error.localizedDescription)
-						)
-						return
-					}
-
-					guard FileManager.default.fileExists(atPath: destinationURL.path) else {
-						UIAlertController.showErrorWithCopy(
-							title: .localized("Import Failed"),
-							message: .localized("The shared file could not be copied into the app. It may be inaccessible, or storage may be full.\n\nFile: %@", arguments: url.lastPathComponent)
-						)
-						return
-					}
-
-					// Manual download to show progress in the header; completion reports the real outcome.
-					let id = "FeatherManualDownload_\(UUID().uuidString)"
-					_ = DownloadManager.shared.startArchive(from: destinationURL, id: id) { error in
-						if let error = error {
-							// Keep the Inbox copy so the user can retry.
-							UIAlertController.showErrorWithCopy(
-								title: .localized("Import Failed"),
-								message: error.localizedDescription
-							)
-						} else {
-							// Imported into the library: drop the Documents/Inbox source.
-							FileManager.default.removeInboxFileIfNeeded(at: sourceURL)
-							Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill")
-						}
-					}
-				}
-
+				_importSharedIPA(url)
 				return
 			}
 
@@ -393,7 +318,130 @@ struct PPSignApp: App {
 				_importSharedTweak(url)
 				return
 			}
+
+			FileLogger.log("Ignoring shared file with unsupported extension: \(url.lastPathComponent)", category: "import")
 		}
+	}
+
+	/// Imports an IPA/TIPA shared into the app ("Open in" / share sheet / AirDrop).
+	///
+	/// Files already inside our sandbox (`Documents/Inbox`, tmp) go straight to the
+	/// archive flow — no security scope and no extra 1 GB copy. Files outside the
+	/// sandbox are security-scoped and staged into tmp on a background task, with a
+	/// background assertion so a large copy keeps running if the user leaves.
+	private func _importSharedIPA(_ url: URL) {
+		let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+		FileLogger.log("Shared file received: \(url.path) (\(size) bytes)", category: "import")
+		Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
+
+		let sourceURL = url
+		if Self._isInsideSandbox(url) {
+			FileLogger.log("Shared file is already inside the sandbox; skipping staged copy", category: "import")
+			_startArchiveImport(from: url, sourceURL: sourceURL)
+			return
+		}
+
+		let tempDir = FileManager.default.uniqueTemporaryDirectory("FeatherShared")
+		let destinationURL = tempDir.appendingPathComponent(url.lastPathComponent)
+		let didStartAccessing = url.startAccessingSecurityScopedResource()
+		FileLogger.log("Staging shared file to \(destinationURL.path) (securityScoped=\(didStartAccessing))", category: "import")
+
+		Task { @MainActor in
+			let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "StageSharedFile") { }
+			let copyResult = await Task.detached(priority: .userInitiated) { () -> (copyError: Error?, coordinatorError: NSError?) in
+				defer {
+					if didStartAccessing {
+						sourceURL.stopAccessingSecurityScopedResource()
+					}
+				}
+
+				let coordinator = NSFileCoordinator()
+				var coordinatorError: NSError?
+				var copyError: Error?
+				coordinator.coordinate(readingItemAt: sourceURL, options: .withoutChanges, error: &coordinatorError) { coordinatedURL in
+					do {
+						try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+						try FileManager.default.cloneOrCopyItem(at: coordinatedURL, to: destinationURL)
+					} catch {
+						copyError = error
+					}
+				}
+				return (copyError, coordinatorError)
+			}.value
+			if backgroundTask != .invalid {
+				UIApplication.shared.endBackgroundTask(backgroundTask)
+			}
+
+			// Surface the real reason the staged copy failed, if any.
+			if let error = copyResult.copyError {
+				FileLogger.error("Staging copy failed for \(url.lastPathComponent): \(error.localizedDescription)", category: "import")
+				self._showImportError(
+					title: .localized("Import Failed"),
+					message: .localized("Could not copy the shared file into the app.\n\nFile: %@\nReason: %@", arguments: url.lastPathComponent, error.localizedDescription)
+				)
+				return
+			}
+
+			if let error = copyResult.coordinatorError {
+				FileLogger.error("File coordination failed for \(url.lastPathComponent): \(error.localizedDescription)", category: "import")
+				self._showImportError(
+					title: .localized("Import Failed"),
+					message: .localized("Could not read the shared file. The other app may have denied access.\n\nFile: %@\nReason: %@", arguments: url.lastPathComponent, error.localizedDescription)
+				)
+				return
+			}
+
+			guard FileManager.default.fileExists(atPath: destinationURL.path) else {
+				FileLogger.error("Staged file missing after copy: \(destinationURL.path)", category: "import")
+				self._showImportError(
+					title: .localized("Import Failed"),
+					message: .localized("The shared file could not be copied into the app. It may be inaccessible, or storage may be full.\n\nFile: %@", arguments: url.lastPathComponent)
+				)
+				return
+			}
+
+			FileLogger.log("Staged shared file ready: \(destinationURL.path)", category: "import")
+			self._startArchiveImport(from: destinationURL, sourceURL: sourceURL)
+		}
+	}
+
+	private func _startArchiveImport(from fileURL: URL, sourceURL: URL) {
+		// Manual download to show progress in the header; completion reports the real outcome.
+		let id = "FeatherManualDownload_\(UUID().uuidString)"
+		FileLogger.log("Starting archive import for \(fileURL.lastPathComponent)", category: "import")
+		_ = DownloadManager.shared.startArchive(from: fileURL, id: id) { error in
+			if let error = error {
+				FileLogger.error("Archive import failed for \(sourceURL.lastPathComponent): \(error.localizedDescription)", category: "import")
+				// Keep the Inbox copy so the user can retry.
+				self._showImportError(title: .localized("Import Failed"), message: error.localizedDescription)
+			} else {
+				// Imported into the library: drop the Documents/Inbox source.
+				FileManager.default.removeInboxFileIfNeeded(at: sourceURL)
+				FileLogger.log("Archive import finished for \(sourceURL.lastPathComponent)", category: "import")
+				Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill")
+			}
+		}
+	}
+
+	/// Presents an import error alert even before the window is key (cold launch).
+	/// The default presenter on `UIAlertController.showErrorWithCopy` force-unwraps.
+	private func _showImportError(title: String, message: String, attempt: Int = 0) {
+		DispatchQueue.main.async {
+			if let presenter = UIApplication.topViewController() {
+				UIAlertController.showErrorWithCopy(presenter, title: title, message: message)
+			} else if attempt < 25 {
+				DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+					self._showImportError(title: title, message: message, attempt: attempt + 1)
+				}
+			}
+		}
+	}
+
+	private static func _isInsideSandbox(_ url: URL) -> Bool {
+		guard url.isFileURL else { return false }
+		let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+		let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().path
+		return path.hasPrefix(home + "/")
 	}
 
 	/// Imports a tweak file shared into the app. Archives are unpacked and scanned for
