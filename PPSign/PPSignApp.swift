@@ -420,7 +420,7 @@ struct PPSignApp: App {
 		let doneURL = doneValue.flatMap { Self._validatedLoopbackURL($0) }
 
 		if let groupFail {
-			FileLogger.log("Loopback route: no usable App Group container (\(groupFail))", category: "import")
+			FileLogger.log("Loopback route: extension App Group (\(groupFail)); main app App Group (\(AppGroupContainer.failureDiagnostic()))", category: "import")
 		}
 		Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
 		let batchRoot = FileManager.default.temporaryDirectory
@@ -681,6 +681,7 @@ struct PPSignApp: App {
 		// Same background copy as app imports: large tweak archives can be
 		// shared from another container/FileProvider and would block the UI.
 		Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
+		TabSelectionObserver.shared.selectedTab = .library
 		let sourceURL = url
 		let didStartAccessing = url.startAccessingSecurityScopedResource()
 

@@ -144,9 +144,8 @@ struct GitHubTokenView: View {
 	private var _createSection: some View {
 		NBSection(.localized("Create a Token")) {
 			_step(1, .localized("Open the prefilled creation page. Name, expiry, and the minimum Contents and Metadata read permissions are already set."))
-			_step(2, .localized("Under Repository access, choose Public repositories. The page defaults to all of your repositories; PPSign does not need that. Public access already covers every public source and the higher rate limit."))
-			_step(3, .localized("Only if you add private repositories, choose Only select repositories and pick those instead."))
-			_step(4, .localized("Generate the token, copy it, and paste it above."))
+			_step(2, .localized("Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."))
+			_step(3, .localized("Generate the token, copy it, and paste it above."))
 
 			Link(destination: GitHubTokenStore.createTokenURL) {
 				Label(.localized("Create a Token on GitHub"), systemImage: "arrow.up.forward.square")

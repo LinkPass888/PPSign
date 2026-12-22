@@ -32727,89 +32727,6 @@
       },
       "shouldTranslate" : false
     },
-    "Dynamic Icons" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أيقونات ديناميكية"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dynamické ikony"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dynamische Symbole"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iconos dinámicos"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icônes dynamiques"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ikon Dinamis"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icone dinamiche"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ダイナミックアイコン"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dynamiczne ikony"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Динамические значки"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dinamik Simgeler"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Biểu tượng động"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "动态图标"
-          }
-        }
-      }
-    },
     "Dynamic library" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -81038,89 +80955,6 @@
         }
       }
     },
-    "Tinted Icons" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أيقونات ملوّنة"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tónované ikony"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eingefärbte Symbole"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iconos con tinte"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icônes teintées"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ikon Berwarna"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Icone colorate"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ティントアイコン"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zabarwione ikony"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цветные значки"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Renklendirilmiş Simgeler"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Biểu tượng nhuốm màu"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "着色图标"
-          }
-        }
-      }
-    },
     "Toggling show sheet will present a share sheet after exporting to your files." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -122303,95 +122137,6 @@
         }
       }
     },
-    "Only if you add private repositories, choose Only select repositories and pick those instead." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فقط إذا أضفت مستودعات خاصة، اختر Only select repositories وحدّد تلك المستودعات بدلًا من ذلك."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pouze pokud přidáváte soukromé repozitáře, zvolte Only select repositories a vyberte je."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur wenn Sie private Repositories hinzufügen, wählen Sie Only select repositories und wählen Sie stattdessen diese aus."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only if you add private repositories, choose Only select repositories and pick those instead."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo si añades repositorios privados, elige Only select repositories y selecciona esos en su lugar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uniquement si vous ajoutez des dépôts privés, choisissez Only select repositories et sélectionnez-les à la place."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hanya jika Anda menambahkan repositori pribadi, pilih Only select repositories dan pilih repositori tersebut."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo se aggiungi repository privati, scegli Only select repositories e seleziona quelli."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プライベートリポジトリを追加する場合のみ、Only select repositories を選んで対象を選択してください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tylko jeśli dodajesz prywatne repozytoria, wybierz Only select repositories i zaznacz je."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Только если вы добавляете приватные репозитории, выберите Only select repositories и отметьте их."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yalnızca özel depolar eklerseniz Only select repositories seçeneğini seçip onları işaretleyin."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chỉ khi bạn thêm kho riêng tư, hãy chọn Only select repositories và chọn các kho đó."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只有添加私有仓库时，才选择「Only select repositories」并勾选相应仓库。"
-          }
-        }
-      }
-    },
     "Open the prefilled creation page. Name, expiry, and the minimum Contents and Metadata read permissions are already set." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -123727,91 +123472,91 @@
         }
       }
     },
-    "Under Repository access, choose Public repositories. The page defaults to all of your repositories; PPSign does not need that. Public access already covers every public source and the higher rate limit." : {
+    "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ضمن Repository access اختر Public repositories. الصفحة تختار افتراضيًا كل مستودعاتك؛ PPSign لا يحتاج إلى ذلك. الوصول العام يغطي بالفعل كل المصادر العامة وحد المعدل الأعلى."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "cs" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "V části Repository access zvolte Public repositories. Stránka ve výchozím nastavení vybírá všechny vaše repozitáře; PPSign to nepotřebuje. Veřejný přístup už pokrývá všechny veřejné zdroje i vyšší limit požadavků."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wählen Sie unter Repository access die Option Public repositories. Die Seite wählt standardmäßig alle Ihre Repositories aus; PPSign braucht das nicht. Öffentlicher Zugriff deckt bereits jede öffentliche Quelle und das höhere Ratenlimit ab."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Under Repository access, choose Public repositories. The page defaults to all of your repositories; PPSign does not need that. Public access already covers every public source and the higher rate limit."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En Repository access, elige Public repositories. La página selecciona por defecto todos tus repositorios; PPSign no lo necesita. El acceso público ya cubre todas las fuentes públicas y el límite de solicitudes más alto."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dans Repository access, choisissez Public repositories. La page sélectionne par défaut tous vos dépôts ; PPSign n’en a pas besoin. L’accès public couvre déjà toutes les sources publiques et la limite de requêtes plus élevée."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Di bawah Repository access, pilih Public repositories. Halaman secara bawaan memilih semua repositori Anda; PPSign tidak membutuhkannya. Akses publik sudah mencakup semua sumber publik dan batas permintaan yang lebih tinggi."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In Repository access, scegli Public repositories. La pagina seleziona per impostazione predefinita tutti i tuoi repository; PPSign non ne ha bisogno. L’accesso pubblico copre già tutte le sorgenti pubbliche e il limite di richieste più alto."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Repository access で Public repositories を選択してください。ページのデフォルトはあなたの全リポジトリですが、PPSign には不要です。公開リポジトリへのアクセスで、すべての公開ソースと高いレート制限をカバーできます。"
+            "value" : "Repository access はデフォルトで全リポジトリになっており、公開リポジトリ（読み取り専用）と自分のプライベートリポジトリがすでに含まれているため、そのままで大丈夫です。最小限の権限にしたい場合は Public repositories に切り替えてください。"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "W sekcji Repository access wybierz Public repositories. Strona domyślnie wybiera wszystkie Twoje repozytoria; PPSign tego nie potrzebuje. Dostęp publiczny już obejmuje wszystkie publiczne źródła i wyższy limit żądań."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В разделе Repository access выберите Public repositories. Страница по умолчанию выбирает все ваши репозитории; PPSign это не нужно. Публичный доступ уже покрывает все публичные источники и более высокий лимит запросов."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Repository access altında Public repositories seçeneğini seçin. Sayfa varsayılan olarak tüm depolarınızı seçer; PPSign’ın buna ihtiyacı yok. Herkese açık erişim zaten tüm herkese açık kaynakları ve daha yüksek istek sınırını kapsar."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trong Repository access, chọn Public repositories. Trang mặc định chọn tất cả kho của bạn; PPSign không cần điều đó. Quyền truy cập công khai đã bao gồm mọi nguồn công khai và giới hạn yêu cầu cao hơn."
+            "value" : "Repository access defaults to all repositories, which already includes public repositories (read-only) and your own private repositories, so leave it as is. For minimum permissions, switch to Public repositories."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在「Repository access」下选择「Public repositories」。该页面默认选的是你的全部仓库，PPSign 不需要那么多。公开仓库权限已覆盖所有公开源和更高的速率上限。"
+            "value" : "Repository access 默认全部存储库已包含公共存储库只读和自己的私有仓库，不用改。想给最小权限可改到 Public repositories（公共存储库）。"
           }
         }
       }

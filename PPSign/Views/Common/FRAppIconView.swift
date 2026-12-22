@@ -78,7 +78,7 @@ final class FRAppIconLoader: ObservableObject {
 
 		task = Task {
 			let generated = await Task.detached(priority: .userInitiated) {
-				return iconTest(bundleURL)
+				return FRBundleIconFile.image(in: bundleURL) ?? iconTest(bundleURL)
 			}.value
 
 			guard !Task.isCancelled else { return }
@@ -101,7 +101,6 @@ struct FRAppIconView: View {
 
 	@StateObject private var loader = FRAppIconLoader()
 
-
 	init(app: AppInfoPresentable? = nil, size: CGFloat = 87) {
 		self.app = app
 		self.size = size
@@ -120,7 +119,16 @@ struct FRAppIconView: View {
 	/// synchronously here shows an already-cached icon without a placeholder flash.
 	private var _cachedImage: UIImage? {
 		guard let bundleURL = _bundleURL else { return nil }
-		return FRIconCache.shared.image(for: bundleURL)
+		if let cached = FRIconCache.shared.image(for: bundleURL) { return cached }
+		// SideStore-style: read the icon file straight out of the stored
+		// bundle. A small PNG read is cheap enough for the first frame and
+		// avoids an async placeholder flash per row; IconServices rendering
+		// (iconTest) is only the fallback for bundles with no icon file.
+		if let fileIcon = FRBundleIconFile.image(in: bundleURL) {
+			FRIconCache.shared.insert(fileIcon, for: bundleURL)
+			return fileIcon
+		}
+		return nil
 	}
 
 	var body: some View {
@@ -211,5 +219,39 @@ private struct _InstalledDeviceIconBody: View {
 		.onDisappear {
 			sourceLoader.cancel()
 		}
+	}
+}
+
+/// Reads the primary icon file declared in a bundle's Info.plist
+/// (`CFBundleIcons` → `CFBundlePrimaryIcon` → `CFBundleIconFiles`), the way
+/// AltStore/SideStore load installed-app icons from the stored bundle.
+/// Returns nil for bundles whose icon lives only in Assets.car.
+enum FRBundleIconFile {
+	static func image(in bundleURL: URL) -> UIImage? {
+		let infoURL = bundleURL.appendingPathComponent("Info.plist")
+		guard let info = NSDictionary(contentsOf: infoURL) as? [String: Any] else { return nil }
+
+		var names: [String] = []
+		for iconsKey in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+			if let icons = info[iconsKey] as? [String: Any],
+			   let primary = icons["CFBundlePrimaryIcon"] as? [String: Any],
+			   let files = primary["CFBundleIconFiles"] as? [String] {
+				names.append(contentsOf: files)
+			}
+		}
+		if let single = info["CFBundleIconFile"] as? String { names.append(single) }
+		if let files = info["CFBundleIconFiles"] as? [String] { names.append(contentsOf: files) }
+
+		// Largest declared size first; try retina suffixes before the base name.
+		for name in names.reversed() {
+			let base = (name as NSString).deletingPathExtension
+			for candidate in ["\(base)@3x.png", "\(base)@2x.png", "\(base).png", "\(base)@3x~ipad.png", "\(base)@2x~ipad.png"] {
+				let url = bundleURL.appendingPathComponent(candidate)
+				if let image = UIImage(contentsOfFile: url.path) {
+					return image
+				}
+			}
+		}
+		return nil
 	}
 }

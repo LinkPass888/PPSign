@@ -19,6 +19,12 @@ enum AppGroupContainer {
 	/// 3. `group.<mainBundleID>` derived from our bundle identifier
 	static func candidateIdentifiers() -> [String] {
 		var candidates: [String] = []
+		// The groups this process was actually signed with, read from our
+		// own entitlements. An extension has no embedded profile to read,
+		// so this is the only source that reflects the real signature.
+		if let groups = ownEntitlementAppGroups() {
+			candidates.append(contentsOf: groups)
+		}
 		if let groups = embeddedProvisioningProfileAppGroups() {
 			candidates.append(contentsOf: groups)
 		}
@@ -95,6 +101,19 @@ enum AppGroupContainer {
 			bundleID = String(bundleID.dropLast(extensionSuffix.count))
 		}
 		return "group." + bundleID
+	}
+
+	/// `com.apple.security.application-groups` from this process's own
+	/// signed entitlements, via SecTask.
+	private static func ownEntitlementAppGroups() -> [String]? {
+		guard let task = SecTaskCreateFromSelf(nil) else { return nil }
+		var error: Unmanaged<CFError>?
+		guard let value = SecTaskCopyValueForEntitlement(
+			task,
+			"com.apple.security.application-groups" as CFString,
+			&error
+		) else { return nil }
+		return value as? [String]
 	}
 
 	/// Extracts `Entitlements["com.apple.security.application-groups"]` from the

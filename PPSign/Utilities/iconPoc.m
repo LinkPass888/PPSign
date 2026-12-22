@@ -24,7 +24,6 @@
 @property (nonatomic, assign, readwrite) BOOL drawBorder;
 @property (atomic, assign, readwrite) BOOL ignoreCache;
 @property (nonatomic, assign) CGFloat scale;
-@property (nonatomic, assign, readwrite) NSUInteger variantOptions;
 + (instancetype)imageDescriptorNamed:(NSString *)name;
 @end
 
@@ -202,6 +201,7 @@ UIImage* iconTest(NSURL *bundleURL) {
 //    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"org.mozilla.ios.Firefox.app"]];
     ISImageDescriptor *descriptor = [PrivClass(ISImageDescriptor) imageDescriptorNamed:@"com.apple.IconServices.ImageDescriptor.HomeScreen"];
     descriptor.drawBorder = YES;
+    descriptor.appearance = 0; // plain default variant, always
     // Let IconServices serve its own cache. ignoreCache=YES here forced a
     // full re-render of every icon on every cold launch.
     descriptor.ignoreCache = NO;

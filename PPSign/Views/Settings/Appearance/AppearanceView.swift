@@ -16,7 +16,6 @@ struct AppearanceView: View {
 	private var _ignoreSolariumLinkedOnCheck: Bool = false
 
 
-
 	@AppStorage("Feather.userTintColor")
 	private var _selectedColorHex: String = Color.defaultUserTintHex
 
