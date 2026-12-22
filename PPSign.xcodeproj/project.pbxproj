@@ -627,7 +627,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PPSign/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "PPSign uses the local network to pair this device and to share files with Web Manager.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -694,7 +693,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PPSign/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "PPSign uses the local network to pair this device and to share files with Web Manager.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -826,7 +824,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PPSign/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "PPSign uses the local network to pair this device and to share files with Web Manager.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -972,7 +969,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = PPSign/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = PPSign;
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = NO;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright (c) 2024 Samara M";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "PPSign uses the local network to pair this device and to share files with Web Manager.";
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
