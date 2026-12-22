@@ -227,6 +227,7 @@ struct AppleIDSettingsView: View {
 struct AppleIDLoginSheet: View {
 	@Environment(\.dismiss) private var _dismiss
 	@State private var _email = ""
+	@FocusState private var _emailFocused: Bool
 	@State private var _password = ""
 	var onDone: () -> Void = {}
 
@@ -235,6 +236,7 @@ struct AppleIDLoginSheet: View {
 			Form {
 				Section {
 					TextField(.localized("Apple ID"), text: $_email)
+						.focused($_emailFocused)
 						.textInputAutocapitalization(.never)
 						.autocorrectionDisabled()
 						.keyboardType(.emailAddress)
@@ -245,6 +247,7 @@ struct AppleIDLoginSheet: View {
 					Text(.localized("Passwords are stored in the Keychain on this device and sent only to Apple when signing in."))
 				}
 			}
+			.onAppear { _emailFocused = true }
 			.navigationTitle(.localized("Add Apple ID"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
