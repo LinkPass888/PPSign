@@ -22,7 +22,6 @@
 		3A2F0EF62E96DA5D009DE4CE /* PPSignWidgetExtensionExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 3A2F0EE52E96DA5A009DE4CE /* PPSignWidgetExtensionExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		FADE000100000000000F0001 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = FADE000100000000000F0002 /* ZIPFoundation */; };
 		FADE0002000000000000C003 /* X509 in Frameworks */ = {isa = PBXBuildFile; productRef = FADE0002000000000000C002 /* X509 */; };
-		5E5A00032F00000000000001 /* PPSignShareExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5E5A00022F00000000000001 /* PPSignShareExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -40,13 +39,6 @@
 			remoteGlobalIDString = 3379C1B82DA869A1004372DA;
 			remoteInfo = PPSign;
 		};
-		5E5A000B2F00000000000001 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 3379C1B12DA869A1004372DA /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 5E5A00012F00000000000001;
-			remoteInfo = PPSignShareExtension;
-		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -61,17 +53,6 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5E5A00042F00000000000001 /* Embed App Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				5E5A00032F00000000000001 /* PPSignShareExtension.appex in Embed App Extensions */,
-			);
-			name = "Embed App Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -81,7 +62,6 @@
 		3A2F0EC02E96DA0B009DE4CE /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		3A2F0EE52E96DA5A009DE4CE /* PPSignWidgetExtensionExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PPSignWidgetExtensionExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AABA5D192DB3C87800BFCD2C /* PPSignTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PPSignTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		5E5A00022F00000000000001 /* PPSignShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PPSignShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -107,13 +87,6 @@
 				Backend/Observable/PairingActivityAttributes.swift,
 			);
 			target = 3A2F0EE42E96DA5A009DE4CE /* PPSignWidgetExtensionExtension */;
-		};
-		5E5A000A2F00000000000001 /* Exceptions for "PPSignShareExtension" folder in "PPSignShareExtension" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = 5E5A00012F00000000000001 /* PPSignShareExtension */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -156,19 +129,6 @@
 			path = PPSignTests;
 			sourceTree = "<group>";
 		};
-		5E5A00082F00000000000001 /* PPSignShareExtension */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = PPSignShareExtension;
-			sourceTree = "<group>";
-		};
-		5E5A00092F00000000000001 /* PPSignShareExtension */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				5E5A000A2F00000000000001 /* Exceptions for "PPSignShareExtension" folder in "PPSignShareExtension" target */,
-			);
-			path = PPSignShareExtension;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -207,13 +167,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5E5A00062F00000000000001 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -234,8 +187,6 @@
 				AABA5D1A2DB3C87800BFCD2C /* PPSignTests */,
 				3A2F0EC22E96DA0B009DE4CE /* PPSignWidgetExtension */,
 				3A2F0EE82E96DA5A009DE4CE /* PPSignWidgetExtension */,
-				5E5A00082F00000000000001 /* PPSignShareExtension */,
-				5E5A00092F00000000000001 /* PPSignShareExtension */,
 				3371F7302DA9ECDD00281AC6 /* Frameworks */,
 				3379C1BA2DA869A1004372DA /* Products */,
 			);
@@ -247,7 +198,6 @@
 				3379C1B92DA869A1004372DA /* PPSign.app */,
 				AABA5D192DB3C87800BFCD2C /* PPSignTests.xctest */,
 				3A2F0EE52E96DA5A009DE4CE /* PPSignWidgetExtensionExtension.appex */,
-				5E5A00022F00000000000001 /* PPSignShareExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -264,7 +214,6 @@
 				3379C1B72DA869A1004372DA /* Resources */,
 				3379BC662DC9DB32004372DA /* Copy Acknowledgements */,
 				3A2F0ED92E96DA0E009DE4CE /* Embed Foundation Extensions */,
-				5E5A00042F00000000000001 /* Embed App Extensions */,
 				3A7F10012E9A11B0009DE4CE /* Build FilePickerFix */,
 				3A7F10022E9A11B0009DE4CE /* Build SandboxEscapeBlock */,
 			);
@@ -273,7 +222,6 @@
 			dependencies = (
 				339776072DC9D0F800642FFB /* PBXTargetDependency */,
 				3A2F0EF52E96DA5D009DE4CE /* PBXTargetDependency */,
-				5E5A000C2F00000000000001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				3379C1BB2DA869A1004372DA /* PPSign */,
@@ -341,28 +289,6 @@
 			productReference = AABA5D192DB3C87800BFCD2C /* PPSignTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		5E5A00012F00000000000001 /* PPSignShareExtension */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 5E5A000D2F00000000000001 /* Build configuration list for PBXNativeTarget "PPSignShareExtension" */;
-			buildPhases = (
-				5E5A00052F00000000000001 /* Sources */,
-				5E5A00062F00000000000001 /* Frameworks */,
-				5E5A00072F00000000000001 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				5E5A00092F00000000000001 /* PPSignShareExtension */,
-			);
-			name = PPSignShareExtension;
-			packageProductDependencies = (
-			);
-			productName = PPSignShareExtension;
-			productReference = 5E5A00022F00000000000001 /* PPSignShareExtension.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -378,9 +304,6 @@
 						LastSwiftMigration = 1620;
 					};
 					3A2F0EE42E96DA5A009DE4CE = {
-						CreatedOnToolsVersion = 26.0.1;
-					};
-					5E5A00012F00000000000001 = {
 						CreatedOnToolsVersion = 26.0.1;
 					};
 					AABA5D182DB3C87800BFCD2C = {
@@ -429,7 +352,6 @@
 				3379C1B82DA869A1004372DA /* PPSign */,
 				AABA5D182DB3C87800BFCD2C /* PPSignTests */,
 				3A2F0EE42E96DA5A009DE4CE /* PPSignWidgetExtensionExtension */,
-				5E5A00012F00000000000001 /* PPSignShareExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -450,13 +372,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		AABA5D172DB3C87800BFCD2C /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		5E5A00072F00000000000001 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -543,13 +458,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		5E5A00052F00000000000001 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -567,12 +475,6 @@
 			isa = PBXTargetDependency;
 			target = 3379C1B82DA869A1004372DA /* PPSign */;
 			targetProxy = AABA5D1D2DB3C87800BFCD2C /* PBXContainerItemProxy */;
-		};
-		5E5A000C2F00000000000001 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			platformFilter = ios;
-			target = 5E5A00012F00000000000001 /* PPSignShareExtension */;
-			targetProxy = 5E5A000B2F00000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1355,151 +1257,6 @@
 			};
 			name = Release;
 		};
-		5E5A000E2F00000000000001 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = PPSignShareExtension/PPSignShareExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Distribution";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";
-				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEVELOPMENT_TEAM = "";
-				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = PPSignShareExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.ShareExtension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
-		5E5A000F2F00000000000001 /* "Debug-distribution" */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = PPSignShareExtension/PPSignShareExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Distribution";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";
-				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEVELOPMENT_TEAM = "";
-				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = PPSignShareExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.ShareExtension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = "Debug-distribution";
-		};
-		5E5A00102F00000000000001 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = PPSignShareExtension/PPSignShareExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Distribution";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";
-				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEAD_CODE_STRIPPING = YES;
-				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
-				VALIDATE_PRODUCT = YES;
-				DEVELOPMENT_TEAM = "";
-				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = PPSignShareExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.ShareExtension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
-		5E5A00112F00000000000001 /* "Release-distribution" */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APPLICATION_EXTENSION_API_ONLY = YES;
-				CODE_SIGN_ENTITLEMENTS = PPSignShareExtension/PPSignShareExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Distribution";
-				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";
-				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEAD_CODE_STRIPPING = YES;
-				VALIDATE_PRODUCT = YES;
-				DEVELOPMENT_TEAM = "";
-				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = 6HK6J39N3Q;
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = PPSignShareExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				MARKETING_VERSION = 1.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.ShareExtension;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				SKIP_INSTALL = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = "Release-distribution";
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1543,17 +1300,6 @@
 				3379C2402E1E53D700A51209 /* Debug-distribution */,
 				AABA5D212DB3C87800BFCD2C /* Release */,
 				3379C2432E1E53E400A51209 /* Release-distribution */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		5E5A000D2F00000000000001 /* Build configuration list for PBXNativeTarget "PPSignShareExtension" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				5E5A000E2F00000000000001 /* Debug */,
-				5E5A000F2F00000000000001 /* Debug-distribution */,
-				5E5A00102F00000000000001 /* Release */,
-				5E5A00112F00000000000001 /* Release-distribution */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

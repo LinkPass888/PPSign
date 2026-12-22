@@ -216,12 +216,6 @@ struct PPSignApp: App {
 			}
 			return
 		}
-		// ppsign://shared-import?file=<batch>/<name>&file=... — files staged by the
-		// Share Extension in the shared App Group container.
-		if url.scheme == "ppsign", url.host == "shared-import" {
-			_handleSharedImport(url)
-			return
-		}
 		if url.scheme == "feather" {
 			/// feather://import-certificate?p12=<base64>&mobileprovision=<base64>&password=<base64>
 			if url.host == "import-certificate" {
@@ -329,66 +323,6 @@ struct PPSignApp: App {
 			FileLogger.log("Ignoring shared file with unsupported extension: \(url.lastPathComponent)", category: "import")
 		}
 	}
-
-	private static let _sharedImportFolder = "SharedImport"
-
-	/// ppsign://shared-import?file=<batch>/<name>&file=...(&group=<id>) — files
-	/// staged by the Share Extension in our App Group container.
-	/// container is available.
-	private func _handleSharedImport(_ url: URL) {
-		let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-		let relatives = queryItems.filter { $0.name == "file" }.compactMap { $0.value }.filter { !$0.isEmpty }
-		let preferredGroup = queryItems.first { $0.name == "group" }?.value
-
-		if relatives.isEmpty {
-			FileLogger.log("Shared import URL has no files", category: "import")
-			_showImportError(title: .localized("Import Failed"), message: .localized("No file was provided to import."))
-			return
-		}
-
-		guard let container = AppGroupContainer.containerURL(preferring: preferredGroup) else {
-			let candidates = AppGroupContainer.candidateIdentifiers().joined(separator: ", ")
-			FileLogger.error("Shared import: App Group container unavailable (candidates: \(candidates))", category: "import")
-			_showImportError(
-				title: .localized("Import Failed"),
-				message: .localized("Could not access the shared folder. Make sure PPSign is signed with the App Group group.com.linkpass.ppsign.")
-			)
-			return
-		}
-
-		let importRoot = container.appendingPathComponent(Self._sharedImportFolder, isDirectory: true)
-		let rootPath = importRoot.standardizedFileURL.resolvingSymlinksInPath().path
-
-		for relative in relatives {
-			let candidate = importRoot.appendingPathComponent(relative)
-			let resolved = candidate.standardizedFileURL.resolvingSymlinksInPath()
-			guard resolved.path.hasPrefix(rootPath + "/") else {
-				FileLogger.error("Shared import rejected path outside SharedImport: \(relative)", category: "import")
-				continue
-			}
-			guard FileManager.default.fileExists(atPath: resolved.path) else {
-				FileLogger.error("Shared import file missing: \(resolved.path)", category: "import")
-				continue
-			}
-
-			// The first path component is the Share Extension's per-file batch folder.
-			let batchName = relative.split(separator: "/", omittingEmptySubsequences: true).first.map(String.init)
-			let batchDirectory = batchName.map { importRoot.appendingPathComponent($0, isDirectory: true) }
-
-			let ext = resolved.pathExtension.lowercased()
-			FileLogger.log("Shared import file: \(resolved.path) (ext=\(ext))", category: "import")
-			if ext == "ipa" || ext == "tipa" {
-				_importSharedIPA(resolved, cleanupDirectory: batchDirectory)
-			} else if ["dylib", "deb", "framework", "bundle", "zip"].contains(ext) {
-				_importSharedTweak(resolved, cleanupDirectory: batchDirectory)
-			} else {
-				FileLogger.error("Shared import unsupported type: \(resolved.lastPathComponent)", category: "import")
-				if let batchDirectory { try? FileManager.default.removeItem(at: batchDirectory) }
-				Toast.error(.localized("Unsupported file type: %@", arguments: resolved.lastPathComponent), duration: .long)
-			}
-		}
-	}
-
 
 	/// Imports an IPA/TIPA shared into the app ("Open in" / share sheet / AirDrop).
 	///
@@ -622,7 +556,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		_createDocumentsDirectories()
 		StorageManager.purgeStaleTemporary()
 		StorageManager.purgeStaleInbox()
-		StorageManager.purgeStaleSharedImports()
 		InstallCleanup.flush()
 		_addDefaultCertificates()
 		FR.refreshSSLCertificatesIfStale()

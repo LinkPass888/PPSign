@@ -215,26 +215,7 @@ extension StorageManager {
 
 	/// Share Extension batches live in the App Group `SharedImport` folder; drop
 	/// leftovers (e.g. an extension cancelled mid-copy) after a day.
-	nonisolated static func purgeStaleSharedImports() {
-		let fm = FileManager.default
-		guard let container = AppGroupContainer.find()?.url else {
-			return
-		}
-		let importRoot = container.appendingPathComponent("SharedImport", isDirectory: true)
-		guard let items = try? fm.contentsOfDirectory(
-			at: importRoot,
-			includingPropertiesForKeys: [.contentModificationDateKey]
-		) else {
-			return
-		}
 
-		let cutoff = Date().addingTimeInterval(-24 * 60 * 60)
-		for item in items {
-			let modified = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-			guard let modified, modified < cutoff else { continue }
-			try? fm.removeItem(at: item)
-		}
-	}
 
 	nonisolated static func purgeStaleTemporary() {
 		let fm = FileManager.default
