@@ -399,7 +399,7 @@ final class ShareViewController: UIViewController {
 	// MARK: - Opening the main app
 
 	/// Launches the host app with `url` as its open-URL payload.
-	private func _openMainApp(_ url: URL, route: OpenRoute, completion: ((Bool) -> Void)? = nil) {
+	private func _openMainApp(_ url: URL, route: OpenRoute, attempt: Int = 0, completion: ((Bool) -> Void)? = nil) {
 		NSLog("[PPSignShareExtension] _openMainApp route=%@ url=%@", route.rawValue, url.absoluteString)
 
 		// SpringBoard silently drops UIApplication openURL from a share
@@ -444,6 +444,12 @@ final class ShareViewController: UIViewController {
 				      route.rawValue, success ? "true" : "false", error?.localizedDescription ?? "-")
 				if success {
 					completion?(true)
+				} else if attempt < 2 {
+					// First open after idle can fail instantly while the
+					// system warms up; retry before giving up.
+					DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+						self?._openMainApp(url, route: route, attempt: attempt + 1, completion: completion)
+					}
 				} else {
 					self?._fallbackOpenMainApp(url, route: route, completion: completion)
 				}
