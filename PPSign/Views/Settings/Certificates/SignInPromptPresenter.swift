@@ -136,12 +136,11 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 		let host = UIHostingController(rootView: _content(for: kind))
 		host.isModalInPresentation = true
 		host.overrideUserInterfaceStyle = presenter.view.window?.overrideUserInterfaceStyle ?? .unspecified
-		host.modalPresentationStyle = .pageSheet
+		// SideStore-style: centered alert, not a bottom sheet.
+		host.modalPresentationStyle = .overFullScreen
+		host.modalTransitionStyle = .crossDissolve
+		host.view.backgroundColor = .clear
 		host.presentationController?.delegate = self
-		if let sheet = host.sheetPresentationController {
-			sheet.detents = [.medium()]
-			sheet.prefersScrollingExpandsWhenScrolledToEdge = false
-		}
 
 		_host = host
 		_kind = kind
@@ -208,24 +207,29 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 	// MARK: - Content
 
 	private func _content(for kind: Kind) -> AnyView {
+		let inner: AnyView
 		switch kind {
 		case .twoFactor:
 			if let request = _twoFactor {
-				return AnyView(
-					TwoFactorPromptView(request: request)
-						.presentationDetents([.medium])
-						.interactiveDismissDisabled()
-						.id(request.id)
-				)
+				inner = AnyView(TwoFactorPromptView(request: request).id(request.id))
+			} else {
+				inner = AnyView(EmptyView())
 			}
-			return AnyView(EmptyView())
 		case .team:
-			return AnyView(
-				TeamPromptView(choices: _teams ?? [])
-					.presentationDetents([.medium])
-					.interactiveDismissDisabled()
-			)
+			inner = AnyView(TeamPromptView(choices: _teams ?? []))
 		}
+		return AnyView(
+			ZStack {
+				Color.black.opacity(0.35)
+					.ignoresSafeArea()
+				inner
+					.frame(maxWidth: 340)
+					.frame(height: 420)
+					.clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+					.shadow(color: .black.opacity(0.25), radius: 24, y: 8)
+					.padding(.horizontal, 24)
+			}
+		)
 	}
 
 	// MARK: - UIAdaptivePresentationControllerDelegate
