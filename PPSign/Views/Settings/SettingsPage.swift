@@ -94,7 +94,7 @@ enum SettingsPage: CaseIterable {
 	var settings: [String] {
 		let keys: [String] = switch self {
 		case .about: []
-		case .appearance: ["Dynamic Icons", "Tinted Icons", "Menu Items", "Enable Liquid Glass"]
+		case .appearance: ["Menu Items", "Enable Liquid Glass"]
 		case .tabBar: ["Open On Launch"]
 		case .notifications: ["Success", "Info", "Errors", "Undo", "Style", "Position", "Countdown", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Store Cell Appearance", "Show All Repos by Default", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh", "GitHub Token"]

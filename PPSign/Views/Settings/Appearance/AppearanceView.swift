@@ -15,11 +15,7 @@ struct AppearanceView: View {
 	@AppStorage("com.apple.SwiftUI.IgnoreSolariumLinkedOnCheck")
 	private var _ignoreSolariumLinkedOnCheck: Bool = false
 
-	@AppStorage("Feather.shouldTintIcons")
-	private var _shouldTintIcons: Bool = false
 
-	@AppStorage("Feather.shouldChangeIconsBasedOffStyle")
-	private var _shouldChangeIconsBasedOffStyle: Bool = false
 
 	@AppStorage("Feather.userTintColor")
 	private var _selectedColorHex: String = Color.defaultUserTintHex
@@ -55,17 +51,6 @@ struct AppearanceView: View {
 					selection: _tintColorBinding,
 					supportsOpacity: false
 				)
-			}
-
-			if #available(iOS 18.0, *) {
-				NBSection(.localized("Library")) {
-					Toggle(.localized("Dynamic Icons"), isOn: $_shouldChangeIconsBasedOffStyle)
-						.settingsAnchor(.localized("Dynamic Icons"))
-					if #available(iOS 18.2, *) {
-						Toggle(.localized("Tinted Icons"), isOn: $_shouldTintIcons)
-							.settingsAnchor(.localized("Tinted Icons"))
-					}
-				}
 			}
 
 			Section {

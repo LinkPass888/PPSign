@@ -345,7 +345,7 @@ struct PPSignApp: App {
 		let preferredGroup = queryItems.first { $0.name == "group" }?.value
 
 		if !loopbackValues.isEmpty {
-			_handleLoopbackSharedImport(loopbackValues, doneValue: doneValue)
+			_handleLoopbackSharedImport(loopbackValues, doneValue: doneValue, groupFail: queryItems.first { $0.name == "groupfail" }?.value)
 		}
 
 		if relatives.isEmpty {
@@ -404,7 +404,7 @@ struct PPSignApp: App {
 	/// Downloads files served by the Share Extension over `127.0.0.1` straight to
 	/// disk, imports them through the normal shared-import paths, then calls the
 	/// `/<token>/done` URL so the extension can exit and clean up.
-	private func _handleLoopbackSharedImport(_ urlStrings: [String], doneValue: String?) {
+	private func _handleLoopbackSharedImport(_ urlStrings: [String], doneValue: String?, groupFail: String? = nil) {
 		let loopbackURLs = urlStrings.compactMap { Self._validatedLoopbackURL($0) }
 		guard !loopbackURLs.isEmpty else {
 			FileLogger.error("Loopback shared import: rejected non-loopback URL(s)", category: "import")
@@ -419,6 +419,9 @@ struct PPSignApp: App {
 		}
 		let doneURL = doneValue.flatMap { Self._validatedLoopbackURL($0) }
 
+		if let groupFail {
+			FileLogger.log("Loopback route: no usable App Group container (\(groupFail))", category: "import")
+		}
 		Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
 		let batchRoot = FileManager.default.temporaryDirectory
 			.appendingPathComponent("FeatherLoopback", isDirectory: true)
@@ -548,6 +551,11 @@ struct PPSignApp: App {
 		let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
 		FileLogger.log("Shared file received: \(url.path) (\(size) bytes)", category: "import")
 		Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
+		// Land on Library: the import runs in the background and the app
+		// only appears there when it finishes, so show that tab (and its
+		// download progress) instead of leaving the user on whatever tab
+		// was open with nothing visibly happening.
+		TabSelectionObserver.shared.selectedTab = .library
 
 		let sourceURL = url
 		if cleanupDirectory != nil || Self._isInsideSandbox(url) {

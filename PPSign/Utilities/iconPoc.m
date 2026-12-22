@@ -10,11 +10,6 @@
 
 #define PrivClass(name) ((Class)objc_lookUpClass(#name))
 
-@interface IFColor : NSObject
-- (instancetype)initWithRed:(CGFloat)red green:(CGFloat)green blue:(CGFloat)blue alpha:(CGFloat)alpha;
-- (instancetype)initWithCGColor:(CGColorRef)color;
-@end
-
 @interface IFBundle : NSObject
 - (instancetype)initWithURL:(NSURL*)url;
 - (NSDictionary*)iconDictionary;
@@ -26,12 +21,9 @@
 
 @interface ISImageDescriptor : NSObject
 @property (nonatomic, assign, readwrite) NSInteger appearance;
-@property (nonatomic, assign, readwrite) NSInteger appearanceVariant NS_AVAILABLE_IOS(18_0);
-@property (nonatomic, assign, readwrite) NSUInteger specialIconOptions NS_AVAILABLE_IOS(18_0);
 @property (nonatomic, assign, readwrite) BOOL drawBorder;
 @property (atomic, assign, readwrite) BOOL ignoreCache;
 @property (nonatomic, assign) CGFloat scale;
-@property (nonatomic, strong, readwrite) IFColor *tintColor;
 @property (nonatomic, assign, readwrite) NSUInteger variantOptions;
 + (instancetype)imageDescriptorNamed:(NSString *)name;
 @end
@@ -130,7 +122,10 @@
     return self.bundle.bundleURL;
 }
 - (NSData *)persistentIdentifier {
-    return [NSData data];
+    // Distinct per app: with IconServices caching enabled, an empty
+    // identifier risks every bundle sharing one cache entry.
+    NSString *bundleID = self.bundle.bundleIdentifier ?: self.bundle.bundleURL.path;
+    return [bundleID dataUsingEncoding:NSUTF8StringEncoding];
 }
 - (NSUInteger) _IS_platformToIFPlatform {
     return 4;
@@ -207,42 +202,10 @@ UIImage* iconTest(NSURL *bundleURL) {
 //    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"org.mozilla.ios.Firefox.app"]];
     ISImageDescriptor *descriptor = [PrivClass(ISImageDescriptor) imageDescriptorNamed:@"com.apple.IconServices.ImageDescriptor.HomeScreen"];
     descriptor.drawBorder = YES;
-    descriptor.ignoreCache = YES;
+    // Let IconServices serve its own cache. ignoreCache=YES here forced a
+    // full re-render of every icon on every cold launch.
+    descriptor.ignoreCache = NO;
     descriptor.scale = UIScreen.mainScreen.scale;
-	descriptor.tintColor =
-		[[PrivClass(IFColor) alloc]
-			initWithCGColor:FRCreateCGColorFromHex()];
-
-    descriptor.variantOptions = 0;
-    // 0 = light mode, 1 = dark mode
-//    descriptor.appearance = 0;
-	NSInteger style =
-		[NSUserDefaults.standardUserDefaults integerForKey:@"Feather.userInterfaceStyle"];
-	NSInteger variant =
-		[NSUserDefaults.standardUserDefaults integerForKey:@"Feather.shouldTintIcons"];
-	NSInteger lightDark =
-		[NSUserDefaults.standardUserDefaults integerForKey:@"Feather.shouldChangeIconsBasedOffStyle"];
-
-	// Resolve "system / unspecified" dynamically
-	if (style == UIUserInterfaceStyleUnspecified) {
-		style = UIScreen.mainScreen.traitCollection.userInterfaceStyle;
-	}
-
-	// IconServices: 0 = light, 1 = dark
-	descriptor.appearance = 0;
-	if (lightDark == 1) {
-		descriptor.appearance =
-		(style == UIUserInterfaceStyleDark) ? 1 : 0;
-	}
-
-    if (@available(iOS 18.0, *)) {
-        // 0 = normal, 2 = tinted mode, 3 = liquid glass (gray scale)
-		if (@available(iOS 18.2, *)) {
-			descriptor.appearanceVariant = (variant == 0) ? 0 : 2;
-		}
-        descriptor.specialIconOptions = 2;
-    }
-
     ISGenerationRequest* request = [[PrivClass(ISGenerationRequest) alloc] init];
     [request setIcon:(ISConcreteIcon*)icon];
     [request setImageDescriptor:descriptor];
@@ -250,39 +213,4 @@ UIImage* iconTest(NSURL *bundleURL) {
     CGImageRef imageRef = [ifImage CGImage];
     return [UIImage imageWithCGImage:imageRef];
 
-}
-
-static CGColorRef FRCreateCGColorFromHex(void) {
-	NSString *hex =
-		[NSUserDefaults.standardUserDefaults
-			stringForKey:@"Feather.userTintColor"];
-
-	if (hex.length == 0) {
-		return UIColor.systemGreenColor.CGColor;
-	}
-
-	NSString *sanitized =
-		[[hex stringByTrimmingCharactersInSet:
-			NSCharacterSet.whitespaceAndNewlineCharacterSet]
-			stringByReplacingOccurrencesOfString:@"#" withString:@""];
-
-	unsigned long long rgb = 0;
-	[[NSScanner scannerWithString:sanitized] scanHexLongLong:&rgb];
-
-	CGFloat r = 0, g = 0, b = 0, a = 1;
-
-	if (sanitized.length == 6) {
-		r = ((rgb & 0xFF0000) >> 16) / 255.0;
-		g = ((rgb & 0x00FF00) >> 8)  / 255.0;
-		b = (rgb & 0x0000FF) / 255.0;
-	} else if (sanitized.length == 8) {
-		r = ((rgb & 0xFF000000) >> 24) / 255.0;
-		g = ((rgb & 0x00FF0000) >> 16) / 255.0;
-		b = ((rgb & 0x0000FF00) >> 8)  / 255.0;
-		a = (rgb & 0x000000FF) / 255.0;
-	} else {
-		return UIColor.systemGreenColor.CGColor;
-	}
-
-	return [UIColor colorWithRed:r green:g blue:b alpha:a].CGColor;
 }

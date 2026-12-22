@@ -80,7 +80,15 @@ final class ShareViewController: UIViewController {
 	/// reads as a blank white flash. Show a plain loading card instead and
 	/// jump to PPSign as soon as the files are staged.
 	private func _configureMinimalPresentation() {
-		preferredContentSize = CGSize(width: 320, height: 200)
+		preferredContentSize = CGSize(width: 320, height: 240)
+		// iPhone presents a share extension as a sheet; ask for a short
+		// detent so it reads as a small import card, not a full-screen page.
+		// (preferredContentSize alone only sizes the iPad popover.)
+		if let sheet = sheetPresentationController {
+			sheet.detents = [.custom { _ in 240 }]
+			sheet.prefersGrabberVisible = false
+			sheet.preferredCornerRadius = 24
+		}
 	}
 
 	private func _t(_ zh: String, _ en: String) -> String {
@@ -123,6 +131,7 @@ final class ShareViewController: UIViewController {
 
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
+		_configureMinimalPresentation()
 		_applyChrome()
 	}
 
@@ -282,6 +291,10 @@ final class ShareViewController: UIViewController {
 					value: "http://127.0.0.1:\(port)/\(token)/\(index)/\(encodedName)"
 				))
 			}
+			queryItems.append(URLQueryItem(
+				name: "groupfail",
+				value: AppGroupContainer.failureDiagnostic()
+			))
 			queryItems.append(URLQueryItem(
 				name: "done",
 				value: "http://127.0.0.1:\(port)/\(token)/done"

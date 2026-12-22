@@ -35,7 +35,8 @@ final class LoopbackImportServer: @unchecked Sendable {
 		let name: String
 	}
 
-	private static let chunkSize = 256 * 1024
+	private static let chunkSize = 1024 * 1024
+	private static let maxInFlight = 16
 	private static let maxRequestHeaderBytes = 64 * 1024
 
 	private let token: String
@@ -261,43 +262,60 @@ final class LoopbackImportServer: @unchecked Sendable {
 		})
 	}
 
-	/// Sends the file in 256 KB chunks, reading the next chunk only after the
-	/// previous one was processed by the network (`contentProcessed`), so peak
-	/// memory stays at a few hundred KB even for a 1 GB+ file.
+	/// Streams the file in 1 MB chunks with up to 16 sends in flight.
+	/// Waiting for each 256 KB chunk's `contentProcessed` before reading
+	/// the next capped throughput at ~115 MB/s (a 1.27 GB IPA took ~11 s);
+	/// pipelining keeps the loopback pipe full while bounding memory to
+	/// ~16 MB.
 	private func sendNextChunk(fileHandle: FileHandle, remaining: UInt64, on connection: NWConnection) {
-		if remaining == 0 {
-			try? fileHandle.close()
-			connection.cancel()
-			return
-		}
+		let state = SendState(fileHandle: fileHandle, remaining: remaining, connection: connection)
+		pump(state)
+	}
 
-		let count = Int(min(UInt64(Self.chunkSize), remaining))
-		let chunk: Data?
-		do {
-			chunk = try fileHandle.read(upToCount: count)
-		} catch {
-			chunk = nil
+	private func pump(_ state: SendState) {
+		while state.inFlight < Self.maxInFlight, state.remaining > 0, !state.failed {
+			let count = Int(min(UInt64(Self.chunkSize), state.remaining))
+			let chunk: Data?
+			do {
+				chunk = try state.fileHandle.read(upToCount: count)
+			} catch {
+				chunk = nil
+			}
+			guard let chunk, !chunk.isEmpty else {
+				state.failed = true
+				break
+			}
+			state.remaining -= UInt64(chunk.count)
+			let isLast = state.remaining == 0
+			state.inFlight += 1
+			state.connection.send(content: chunk, contentContext: .defaultMessage, isComplete: isLast, completion: .contentProcessed { [weak self] error in
+				state.inFlight -= 1
+				if error != nil { state.failed = true }
+				if state.failed || (state.remaining == 0 && state.inFlight == 0) {
+					try? state.fileHandle.close()
+					state.connection.cancel()
+					return
+				}
+				self?.pump(state)
+			})
 		}
-		guard let chunk, !chunk.isEmpty else {
-			try? fileHandle.close()
-			connection.cancel()
-			return
+		if state.failed, state.inFlight == 0 {
+			try? state.fileHandle.close()
+			state.connection.cancel()
 		}
+	}
 
-		let left = remaining - UInt64(chunk.count)
-		connection.send(content: chunk, contentContext: .defaultMessage, isComplete: left == 0, completion: .contentProcessed { [weak self] error in
-			if error != nil {
-				try? fileHandle.close()
-				connection.cancel()
-				return
-			}
-			if left == 0 {
-				try? fileHandle.close()
-				connection.cancel()
-				return
-			}
-			self?.sendNextChunk(fileHandle: fileHandle, remaining: left, on: connection)
-		})
+	private final class SendState {
+		let fileHandle: FileHandle
+		let connection: NWConnection
+		var remaining: UInt64
+		var inFlight = 0
+		var failed = false
+		init(fileHandle: FileHandle, remaining: UInt64, connection: NWConnection) {
+			self.fileHandle = fileHandle
+			self.remaining = remaining
+			self.connection = connection
+		}
 	}
 }
 

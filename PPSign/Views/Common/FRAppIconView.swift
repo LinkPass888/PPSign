@@ -7,11 +7,6 @@
 
 import SwiftUI
 
-enum FRIconAppearance: Int {
-	case light = 0
-	case dark = 1
-}
-
 @MainActor
 final class FRIconCache {
 	static let shared = FRIconCache()
@@ -25,13 +20,8 @@ final class FRIconCache {
 	private var _pinnedOrder: [NSString] = []
 	private let _pinnedLimit = 24
 
-	private func key(url: URL, appearance: FRIconAppearance, tint: String, isTinted: Bool, dynamic: Bool) -> NSString {
-		"\(url.path)#\(appearance.rawValue)#\(tint)#\(isTinted)#\(dynamic)" as NSString
-	}
-
-	func image(for url: URL, appearance: FRIconAppearance, tint: String, isTinted: Bool, dynamic: Bool) -> UIImage? {
-		let k = key(url: url, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic)
-		return cachedImage(forKey: k)
+	func image(for url: URL) -> UIImage? {
+		cachedImage(forKey: url.path as NSString)
 	}
 
 	private func cachedImage(forKey k: NSString) -> UIImage? {
@@ -48,9 +38,8 @@ final class FRIconCache {
 		return nil
 	}
 
-	func insert(_ image: UIImage, for url: URL, appearance: FRIconAppearance, tint: String, isTinted: Bool, dynamic: Bool) {
-		let k = key(url: url, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic)
-		store(image, forKey: k)
+	func insert(_ image: UIImage, for url: URL) {
+		store(image, forKey: url.path as NSString)
 	}
 
 	private func store(_ image: UIImage, forKey k: NSString) {
@@ -75,14 +64,14 @@ final class FRAppIconLoader: ObservableObject {
 	private(set) var bundleURL: URL?
 	private var task: Task<Void, Never>?
 
-	func load(bundleURL: URL, appearance: FRIconAppearance, tint: String, isTinted: Bool, dynamic: Bool) {
+	func load(bundleURL: URL) {
 		task?.cancel()
 		if self.bundleURL != bundleURL {
 			self.bundleURL = bundleURL
 			image = nil
 		}
 
-		if let cached = FRIconCache.shared.image(for: bundleURL, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic) {
+		if let cached = FRIconCache.shared.image(for: bundleURL) {
 			self.image = cached
 			return
 		}
@@ -95,7 +84,7 @@ final class FRAppIconLoader: ObservableObject {
 			guard !Task.isCancelled else { return }
 
 			if let generated {
-				FRIconCache.shared.insert(generated, for: bundleURL, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic)
+				FRIconCache.shared.insert(generated, for: bundleURL)
 				self.image = generated
 			}
 		}
@@ -110,21 +99,14 @@ struct FRAppIconView: View {
 	private let app: AppInfoPresentable?
 	private let size: CGFloat
 
-	@Environment(\.colorScheme) private var colorScheme
 	@StateObject private var loader = FRAppIconLoader()
 
-	@AppStorage("Feather.userTintColor") private var selectedColorHex: String = Color.defaultUserTintHex
-	@AppStorage("Feather.shouldTintIcons") private var shouldTintIcons: Bool = false
-	@AppStorage("Feather.shouldChangeIconsBasedOffStyle") private var shouldChangeIconsBasedOffStyle: Bool = false
 
 	init(app: AppInfoPresentable? = nil, size: CGFloat = 87) {
 		self.app = app
 		self.size = size
 	}
 
-	private var appearance: FRIconAppearance {
-		colorScheme == .dark ? .dark : .light
-	}
 
 	private var _bundleURL: URL? {
 		if let app {
@@ -138,13 +120,7 @@ struct FRAppIconView: View {
 	/// synchronously here shows an already-cached icon without a placeholder flash.
 	private var _cachedImage: UIImage? {
 		guard let bundleURL = _bundleURL else { return nil }
-		return FRIconCache.shared.image(
-			for: bundleURL,
-			appearance: appearance,
-			tint: selectedColorHex,
-			isTinted: shouldTintIcons,
-			dynamic: shouldChangeIconsBasedOffStyle
-		)
+		return FRIconCache.shared.image(for: bundleURL)
 	}
 
 	var body: some View {
@@ -157,7 +133,7 @@ struct FRAppIconView: View {
 					.appIconStyle(size: size)
 			}
 		}
-		.task(id: "\(_bundleURL?.path ?? "")\(appearance.rawValue)\(selectedColorHex)\(shouldTintIcons)\(shouldChangeIconsBasedOffStyle)") {
+		.task(id: _bundleURL?.path ?? "") {
 			_load()
 		}
 		.onDisappear {
@@ -168,13 +144,7 @@ struct FRAppIconView: View {
 	private func _load() {
 		guard let bundleURL = _bundleURL else { return }
 
-		loader.load(
-			bundleURL: bundleURL,
-			appearance: appearance,
-			tint: selectedColorHex,
-			isTinted: shouldTintIcons,
-			dynamic: shouldChangeIconsBasedOffStyle
-		)
+		loader.load(bundleURL: bundleURL)
 	}
 }
 
