@@ -13,6 +13,7 @@ import UserNotifications
 
 enum SystemNotificationCategory: String, CaseIterable {
 	case downloads = "ppsign.downloads"
+	case imports = "ppsign.imports"
 	case refresh = "ppsign.refresh"
 	case pairing = "ppsign.pairing"
 	case certificate = "ppsign.certificate"
@@ -21,6 +22,7 @@ enum SystemNotificationCategory: String, CaseIterable {
 	var title: String {
 		switch self {
 		case .downloads: .localized("Downloads")
+		case .imports: .localized("Imports")
 		case .refresh: .localized("Refresh")
 		case .pairing: .localized("Pairing")
 		case .certificate: .localized("Certificate Expiry")
@@ -31,6 +33,7 @@ enum SystemNotificationCategory: String, CaseIterable {
 	var systemImage: String {
 		switch self {
 		case .downloads: "arrow.down.circle"
+		case .imports: "square.and.arrow.down"
 		case .refresh: "arrow.clockwise.circle"
 		case .pairing: "link.circle"
 		case .certificate: "checkmark.seal"
@@ -62,5 +65,20 @@ extension UNMutableNotificationContent {
 	func applyCategory(_ category: SystemNotificationCategory) -> Bool {
 		categoryIdentifier = category.rawValue
 		return category.isEnabled
+	}
+}
+
+extension SystemNotificationCategory {
+	/// Posts an outside-app notification in this category, honoring its switch.
+	func post(title: String, body: String, identifier: String) {
+		guard isEnabled else { return }
+		let content = UNMutableNotificationContent()
+		content.title = title
+		content.body = body
+		content.sound = .default
+		content.categoryIdentifier = rawValue
+		UNUserNotificationCenter.current().add(
+			UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
+		)
 	}
 }

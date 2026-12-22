@@ -530,7 +530,7 @@ class DownloadManager: NSObject, ObservableObject {
 		content.body = download.fileName
 		content.sound = .default
 		content.interruptionLevel = .timeSensitive
-		guard content.applyCategory(.downloads) else { return }
+		guard content.applyCategory(download.onlyArchiving ? .imports : .downloads) else { return }
 		
 		let request = UNNotificationRequest(
 			identifier: "completion_\(download.id)",
