@@ -74,9 +74,14 @@ extension RustEngine {
 	/// Signs in silently with the stored account when no session is live
 	/// (after relaunch, or from the refresh intent).
 	func _ensureSession() async throws {
-		guard session == nil else { return }
-		guard let account = AppleAccountStore.selected,
-		      let password = AppleAccountStore.password(for: account.email) else {
+		guard let account = AppleAccountStore.selected else {
+			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
+		}
+		// A live session for a different account must not be reused after
+		// switching IDs; drop it so the selected account signs in.
+		if session != nil, signedInAccount?.id == account.id { return }
+		if session != nil { signOut() }
+		guard let password = AppleAccountStore.password(for: account.email) else {
 			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
 		}
 		_ = try await signIn(
