@@ -116,7 +116,7 @@ enum AppGroupContainer {
 		let create = unsafeBitCast(createSym, to: CreateFn.self)
 		let copy = unsafeBitCast(copySym, to: CopyFn.self)
 		guard let task = create(nil) else { return nil }
-		defer { CFRelease(task) }
+		defer { Unmanaged<AnyObject>.fromOpaque(task).release() }
 		guard let value = copy(task, "com.apple.security.application-groups" as CFString, nil) else { return nil }
 		return value as? [String]
 	}
