@@ -142,6 +142,13 @@ public class InstallationProxy: Identifiable, ObservableObject {
 			let installError: UnsafeMutablePointer<IdeviceFfiError>? = remoteDir.withCString { cString in
 				let context = Unmanaged.passUnretained(self).toOpaque()
 				
+				if suspend {
+					// Self-install: installd waits for the running copy to
+					// go away, so suspend before issuing the request.
+					DispatchQueue.main.async {
+						UIApplication.shared.perform(#selector(NSXPCConnection.suspend))
+					}
+				}
 				
 				return installation_proxy_install_with_callback(
 					installproxy,
