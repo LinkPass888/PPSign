@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Choose a certificate to revoke so a new one can be created." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择一张证书撤销，以便创建新证书。"
+          }
+        }
+      }
+    },
+    "Certificate Limit Reached" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "证书数量已达上限"
+          }
+        }
+      }
+    },
     "No Password Set" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "No Password Set" } },
