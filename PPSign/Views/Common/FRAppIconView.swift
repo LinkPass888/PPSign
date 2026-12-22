@@ -192,9 +192,12 @@ struct FRAppIconView: View {
 	}
 }
 
-/// Renders an installed (device) app's icon through IconServices by bundle ID
-/// so the Dynamic Icons / Tinted Icons settings apply, falling back to the
-/// registry's rendered icon when IconServices can't resolve it.
+/// Renders an installed (device) app's icon: the device registry's rendered
+/// icon is the reliable source for an app this sandbox does not own, with
+/// the Dynamic Icons / Tinted Icons settings applied through the tint wash.
+/// IconServices by bundle ID cannot resolve other apps' assets here and only
+/// returns a white-grid placeholder, so it is never allowed to replace the
+/// registry icon.
 @MainActor
 final class FRInstalledAppIconLoader: ObservableObject {
 	@Published private(set) var image: UIImage?
@@ -213,12 +216,15 @@ final class FRInstalledAppIconLoader: ObservableObject {
 			return
 		}
 
-		// The registry's rendered icon shows immediately; the IconServices pass
-		// below upgrades it to the dynamic/tinted variant when available.
-		if let fallback = InstalledAppState.icon(for: bundleID) {
-			image = isTinted ? Self._tintedFallback(fallback, hex: tint) : fallback
+		if let registryIcon = InstalledAppState.icon(for: bundleID) {
+			let resolved = isTinted ? Self._tintedFallback(registryIcon, hex: tint) : registryIcon
+			FRIconCache.shared.insert(resolved, forBundleID: bundleID, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic)
+			image = resolved
+			return
 		}
 
+		// No registry icon (e.g. the registry lookup missed the installed copy):
+		// try IconServices by bundle ID, which rejects placeholder output.
 		task = Task {
 			let generated: UIImage? = await Task.detached(priority: .userInitiated) { () -> UIImage? in
 				return iconForBundleIdentifier(bundleID)
@@ -228,8 +234,6 @@ final class FRInstalledAppIconLoader: ObservableObject {
 			if let generated {
 				FRIconCache.shared.insert(generated, forBundleID: bundleID, appearance: appearance, tint: tint, isTinted: isTinted, dynamic: dynamic)
 				self.image = generated
-			} else if self.image == nil, let fallback = InstalledAppState.icon(for: bundleID) {
-				self.image = isTinted ? Self._tintedFallback(fallback, hex: tint) : fallback
 			}
 		}
 	}

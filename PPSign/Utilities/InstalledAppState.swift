@@ -166,9 +166,21 @@ extension InstalledAppState {
 		if let cached = _iconCache[bundleID] {
 			return cached
 		}
-		guard let icon = _iconUncached(for: bundleID) else { return nil }
-		_iconCache[bundleID] = icon
-		return icon
+		if let icon = _iconUncached(for: bundleID) {
+			_iconCache[bundleID] = icon
+			return icon
+		}
+		// A source bundle ID may be installed with a team suffix
+		// (bundleID.teamID); resolve the on-device copy too and cache the
+		// icon under both IDs.
+		guard let installed = installedSourceApp(bundleID),
+		      installed.bundleID != bundleID else { return nil }
+		if let icon = _iconCache[installed.bundleID] ?? _iconUncached(for: installed.bundleID) {
+			_iconCache[installed.bundleID] = icon
+			_iconCache[bundleID] = icon
+			return icon
+		}
+		return nil
 	}
 
 	private static func _iconUncached(for bundleID: String) -> UIImage? {

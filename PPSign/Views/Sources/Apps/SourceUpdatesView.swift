@@ -298,7 +298,7 @@ struct UpdatePickerView: View {
 		return List {
 			HStack(spacing: NBSpacing.row) {
 				FRInstalledAppIconView(
-					bundleID: update.best.app.id ?? update.id,
+					bundleID: update.deviceBundleID ?? update.best.app.id ?? update.id,
 					localApp: _checker.libraryApp(for: update),
 					sourceIconURL: update.best.app.iconURL,
 					size: 57

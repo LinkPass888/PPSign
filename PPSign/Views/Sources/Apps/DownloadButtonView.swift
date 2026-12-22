@@ -69,7 +69,10 @@ struct DownloadButtonView: View {
 	}
 
 	private var _hasUpdate: Bool {
-		_updateChecker.hasUpdate(forUniqueID: app.currentUniqueId)
+		if _updateChecker.hasUpdate(forUniqueID: app.currentUniqueId) {
+			return true
+		}
+		return app.id.map { _updateChecker.hasUpdate(forBundleID: $0) } ?? false
 	}
 
 	/// Signed records changed: re-check whether this row's app is installed.
@@ -160,25 +163,30 @@ struct DownloadButtonView: View {
 					.buttonStyle(.borderless)
 				}
 			} else if !isCheckingInstalled {
-				Button {
-					NBHaptic.tap()
-					_download()
-				} label: {
-					HStack(spacing: 4) {
-						Image(systemName: "arrow.down.circle")
-							.font(.headline.bold())
-						Text(.localized("Get"))
-							.lineLimit(1)
-							.font(.headline.bold())
+				if _hasUpdate {
+					UpdateCapsuleButton { _download() }
+						.transition(.scale.combined(with: .opacity))
+				} else {
+					Button {
+						NBHaptic.tap()
+						_download()
+					} label: {
+						HStack(spacing: 4) {
+							Image(systemName: "arrow.down.circle")
+								.font(.headline.bold())
+							Text(.localized("Get"))
+								.lineLimit(1)
+								.font(.headline.bold())
+						}
+						.foregroundStyle(Color.accentColor)
+						.padding(.horizontal, 20)
+						.padding(.vertical, 6)
+						.background(Color(uiColor: .quaternarySystemFill))
+						.clipShape(Capsule())
 					}
-					.foregroundStyle(Color.accentColor)
-					.padding(.horizontal, 20)
-					.padding(.vertical, 6)
-					.background(Color(uiColor: .quaternarySystemFill))
-					.clipShape(Capsule())
+					.buttonStyle(.borderless)
+					.transition(.scale.combined(with: .opacity))
 				}
-				.buttonStyle(.borderless)
-				.transition(.scale.combined(with: .opacity))
 			}
 		}
 		.onReceive(DownloadManager.shared.$downloads) { downloads in
@@ -228,6 +236,23 @@ struct DownloadButtonView: View {
 				type: .signed,
 				sourceVersion: app.currentVersion
 			)
+		}
+		// The registry probe can miss sideloads signed with another team; the
+		// cached device enumeration (same source AppUpdateChecker uses) still
+		// knows the app is installed, with its team-suffixed bundle ID.
+		if info == nil, !appBundleId.isEmpty {
+			let deviceApps = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
+				.flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
+			if let device = deviceApps.first(where: { $0.bundleID == appBundleId || $0.bundleID.hasPrefix(appBundleId + ".") }) {
+				info = InstalledAppInfo(
+					bundleID: device.bundleID,
+					uuid: Self._signedUUID(for: device.bundleID) ?? Self._signedUUID(for: appBundleId) ?? "",
+					name: app.currentName,
+					version: device.version,
+					type: .signed,
+					sourceVersion: app.currentVersion
+				)
+			}
 		}
 		if installedApp != info {
 			installedApp = info

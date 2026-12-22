@@ -33,6 +33,13 @@ struct AppUpdate: Identifiable, Sendable {
 
 	var best: Candidate { candidates[0] }
 
+	/// The on-device bundle ID when this update was matched from device
+	/// enumeration ("device:<bundleID>"), which can carry a team suffix.
+	var deviceBundleID: String? {
+		guard libraryUUID.hasPrefix("device:") else { return nil }
+		return String(libraryUUID.dropFirst("device:".count))
+	}
+
 	func scoped(to sourceIDs: Set<String>) -> AppUpdate? {
 		let scoped = candidates.filter { sourceIDs.contains($0.sourceID) }
 		guard !scoped.isEmpty else { return nil }
@@ -102,6 +109,15 @@ final class AppUpdateChecker: ObservableObject {
 
 	func hasUpdate(forUniqueID uniqueID: String) -> Bool {
 		_candidateUniqueIDs.contains(uniqueID)
+	}
+
+	/// Whether any source already offers a newer build of this app (matched by
+	/// bundle ID), even when the specific entry being shown is an older one.
+	func hasUpdate(forBundleID bundleID: String) -> Bool {
+		guard !bundleID.isEmpty else { return false }
+		return updates.contains { update in
+			update.id == bundleID || update.candidates.contains { $0.app.id == bundleID }
+		}
 	}
 
 	func updates(in sourceIDs: Set<String>) -> [AppUpdate] {

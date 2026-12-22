@@ -22,6 +22,9 @@
 
 @interface IFImage : NSObject
 - (CGImageRef)CGImage;
+- (BOOL)isPlaceholder;
+- (BOOL)isPlaceholderImage;
+- (BOOL)placeholder;
 @end
 
 @interface ISImageDescriptor : NSObject
@@ -259,7 +262,137 @@ static ISImageDescriptor *FRCreateIconDescriptor(void) {
     return descriptor;
 }
 
-static UIImage *FRGenerateImageForIcon(id icon) {
+static NSString *FRDescriptorKey(ISImageDescriptor *descriptor) {
+    NSInteger appearanceVariant = 0;
+    NSUInteger specialIconOptions = 0;
+    if (@available(iOS 18.0, *)) {
+        appearanceVariant = descriptor.appearanceVariant;
+        specialIconOptions = descriptor.specialIconOptions;
+    }
+    NSString *tintHex = [NSUserDefaults.standardUserDefaults stringForKey:@"Feather.userTintColor"] ?: @"";
+    return [NSString stringWithFormat:@"%ld|%ld|%lu|%lu|%d|%.2f|%@",
+            (long)descriptor.appearance, (long)appearanceVariant,
+            (unsigned long)specialIconOptions, (unsigned long)descriptor.variantOptions,
+            descriptor.drawBorder ? 1 : 0, descriptor.scale, tintHex];
+}
+
+// Pixel bytes of an image in a fixed RGBA layout, for cheap equality checks.
+static NSData *FRImageFingerprint(CGImageRef image) {
+    if (!image) {
+        return nil;
+    }
+    size_t width = CGImageGetWidth(image);
+    size_t height = CGImageGetHeight(image);
+    if (width == 0 || height == 0) {
+        return nil;
+    }
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    if (!space) {
+        return nil;
+    }
+    size_t bytesPerRow = width * 4;
+    CGContextRef context = CGBitmapContextCreate(
+        NULL, width, height, 8, bytesPerRow, space,
+        kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+    CGColorSpaceRelease(space);
+    if (!context) {
+        return nil;
+    }
+    CGContextSetBlendMode(context, kCGBlendModeCopy);
+    CGContextDrawImage(context, CGRectMake(0, 0, width, height), image);
+    NSData *data = [NSData dataWithBytes:CGBitmapContextGetData(context)
+                                   length:bytesPerRow * height];
+    CGContextRelease(context);
+    return data;
+}
+
+// IconServices paints its generic white-grid placeholder (non-nil) whenever it
+// cannot read the app's own icon assets — which is the case for other apps'
+// containers in the sandbox. Render the same descriptor for a bundle ID that
+// can never exist and remember what that placeholder looks like.
+static NSData *FRPlaceholderFingerprint(ISImageDescriptor *descriptor) {
+    static NSMutableDictionary *cache = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        cache = [NSMutableDictionary dictionary];
+    });
+
+    NSString *key = FRDescriptorKey(descriptor);
+    @synchronized (cache) {
+        id cached = cache[key];
+        if (cached) {
+            return cached == [NSNull null] ? nil : cached;
+        }
+    }
+
+    NSData *fingerprint = nil;
+    Class iconClass = PrivClass(ISBundleIdentifierIcon);
+    if (!iconClass) {
+        iconClass = PrivClass(ISIcon);
+    }
+    Class concreteClass = PrivClass(ISConcreteIcon);
+    if (iconClass && concreteClass && [iconClass instancesRespondToSelector:@selector(initWithBundleIdentifier:)]) {
+        id probe = [[iconClass alloc] initWithBundleIdentifier:@"com.ppsign.icon-placeholder-probe.invalid"];
+        if (probe && [probe isKindOfClass:concreteClass]) {
+            ISGenerationRequest *request = [[PrivClass(ISGenerationRequest) alloc] init];
+            [request setIcon:(ISConcreteIcon *)probe];
+            [request setImageDescriptor:descriptor];
+            IFImage *placeholder = [request generateImageReturningRecordIdentifiers:nil];
+            fingerprint = FRImageFingerprint([placeholder CGImage]);
+        }
+    }
+
+    @synchronized (cache) {
+        cache[key] = fingerprint ?: [NSNull null];
+    }
+    return fingerprint;
+}
+
+static BOOL FRHasRecordIdentifiers(id recordIdentifiers) {
+    if (!recordIdentifiers) {
+        return NO;
+    }
+    if ([recordIdentifiers isKindOfClass:[NSArray class]]) {
+        return [(NSArray *)recordIdentifiers count] > 0;
+    }
+    if ([recordIdentifiers isKindOfClass:[NSSet class]]) {
+        return [(NSSet *)recordIdentifiers count] > 0;
+    }
+    if ([recordIdentifiers isKindOfClass:[NSString class]]) {
+        return [(NSString *)recordIdentifiers length] > 0;
+    }
+    return YES;
+}
+
+static BOOL FRIsPlaceholderImage(IFImage *ifImage, ISImageDescriptor *descriptor) {
+    if (!ifImage) {
+        return YES;
+    }
+
+    // Private placeholder flags, when this OS exposes them.
+    if ([ifImage respondsToSelector:@selector(isPlaceholder)] && [ifImage isPlaceholder]) {
+        return YES;
+    }
+    if ([ifImage respondsToSelector:@selector(isPlaceholderImage)] && [ifImage isPlaceholderImage]) {
+        return YES;
+    }
+    if ([ifImage respondsToSelector:@selector(placeholder)] && [ifImage placeholder]) {
+        return YES;
+    }
+
+    // Pixel comparison against the generic placeholder for an unknown bundle ID.
+    NSData *candidate = FRImageFingerprint([ifImage CGImage]);
+    if (!candidate) {
+        return YES;
+    }
+    NSData *placeholder = FRPlaceholderFingerprint(descriptor);
+    if (placeholder && [candidate isEqualToData:placeholder]) {
+        return YES;
+    }
+    return NO;
+}
+
+static UIImage *FRGenerateImageForIcon(id icon, BOOL rejectPlaceholder) {
     if (!icon) {
         return nil;
     }
@@ -269,14 +402,34 @@ static UIImage *FRGenerateImageForIcon(id icon) {
     }
 
     IFImage *ifImage = nil;
+    id recordIdentifiers = nil;
+    BOOL resolvedByRecord = NO;
     Class concreteClass = PrivClass(ISConcreteIcon);
     if (concreteClass && [icon isKindOfClass:concreteClass]) {
         ISGenerationRequest* request = [[PrivClass(ISGenerationRequest) alloc] init];
         [request setIcon:(ISConcreteIcon*)icon];
         [request setImageDescriptor:descriptor];
-        ifImage = [request generateImageReturningRecordIdentifiers:nil];
+        resolvedByRecord = YES;
+        if (rejectPlaceholder) {
+            ifImage = [request generateImageReturningRecordIdentifiers:&recordIdentifiers];
+        } else {
+            ifImage = [request generateImageReturningRecordIdentifiers:nil];
+        }
     } else if ([icon respondsToSelector:@selector(prepareImageForDescriptor:)]) {
         ifImage = [icon prepareImageForDescriptor:descriptor];
+    }
+    if (!ifImage) {
+        return nil;
+    }
+    if (rejectPlaceholder) {
+        // No resolved app record means IconServices painted its generic
+        // placeholder instead of a real icon.
+        if (resolvedByRecord && !FRHasRecordIdentifiers(recordIdentifiers)) {
+            return nil;
+        }
+        if (FRIsPlaceholderImage(ifImage, descriptor)) {
+            return nil;
+        }
     }
     CGImageRef imageRef = [ifImage CGImage];
     if (!imageRef) {
@@ -292,7 +445,7 @@ UIImage* iconTest(NSURL *bundleURL) {
 //    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"com.aigch.OpenParsec1.app"]];
     ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:bundleURL];
 //    ISBundleIcon* icon = [[PrivClass(ISBundleIcon) alloc] initWithBundleURL:[docPathUrl URLByAppendingPathComponent:@"org.mozilla.ios.Firefox.app"]];
-    return FRGenerateImageForIcon(icon);
+    return FRGenerateImageForIcon(icon, NO);
 }
 
 UIImage* iconForBundleIdentifier(NSString *bundleID) {
@@ -324,7 +477,10 @@ UIImage* iconForBundleIdentifier(NSString *bundleID) {
     if (!icon) {
         return nil;
     }
-    return FRGenerateImageForIcon(icon);
+    // Reject IconServices' placeholder: in this sandbox ISBundleIdentifierIcon
+    // cannot resolve other apps' icons and returns a white-grid image instead
+    // of nil, which must not replace the registry's real icon.
+    return FRGenerateImageForIcon(icon, YES);
 }
 
 static CGColorRef FRCreateCGColorFromHex(void) {

@@ -464,7 +464,7 @@ struct LibraryView: View {
             ForEach(_updateChecker.updates) { update in
                 HStack(spacing: NBSpacing.row) {
                     FRInstalledAppIconView(
-                        bundleID: update.best.app.id ?? update.id,
+                        bundleID: update.deviceBundleID ?? update.best.app.id ?? update.id,
                         localApp: _updateChecker.libraryApp(for: update),
                         sourceIconURL: update.best.app.iconURL,
                         size: 57
