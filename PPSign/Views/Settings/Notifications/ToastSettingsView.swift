@@ -10,35 +10,6 @@ import NimbleViews
 
 struct ToastSettingsView: View {
 	@ObservedObject private var _manager = ToastManager.shared
-
-	var body: some View {
-		NBList(.localized("Notifications")) {
-			Section {
-				NavigationLink(destination: InAppToastSettingsView()) {
-					Label(.localized("In-App Notifications"), systemImage: "app.badge")
-				}
-				.settingsAnchor(.localized("In-App Notifications"))
-				NavigationLink(destination: OutsideAppNotificationSettingsView()) {
-					Label(.localized("Outside-App Notifications"), systemImage: "bell.badge")
-				}
-				.settingsAnchor(.localized("Outside-App Notifications"))
-			} footer: {
-				Text(.localized("In-app notifications are the banners shown inside PPSign. Outside-app notifications are system notifications posted when PPSign is in the background."))
-			}
-
-			Section {
-				NavigationLink(destination: ToastHistoryView()) {
-					Label(.localized("History"), systemImage: "clock.arrow.circlepath")
-				}
-				.badge(_manager.history.count)
-				.settingsAnchor(.localized("History"))
-			}
-		}
-	}
-}
-
-private struct InAppToastSettingsView: View {
-	@ObservedObject private var _manager = ToastManager.shared
 	@AppStorage(ToastPreferences.styleKey) private var _style: ToastStyle = .glass
 	@AppStorage(ToastPreferences.positionKey) private var _position: ToastPosition = .top
 	@AppStorage(ToastPreferences.paceKey) private var _pace: ToastPace = .normal
@@ -58,8 +29,17 @@ private struct InAppToastSettingsView: View {
 	}
 
 	var body: some View {
-		NBList(.localized("In-App Notifications")) {
-			Section {
+		NBList(.localized("Notifications")) {
+			NBSection(.localized("Outside-App Notifications")) {
+				ForEach(SystemNotificationCategory.allCases, id: \.self) { category in
+					SystemNotificationToggle(category: category)
+						.settingsAnchor(category.title)
+				}
+			} footer: {
+				Text(.localized("System notifications by category. Turning one off stops that kind from being posted."))
+			}
+
+			NBSection(.localized("In-App Notifications")) {
 				VStack(spacing: 14) {
 					ToastBanner(item: _sample, style: _style, showsCountdown: _timerBar, isInteractive: false)
 						.id("\(_sampleKind)\(_style)\(_timerBar)")
@@ -117,6 +97,13 @@ private struct InAppToastSettingsView: View {
 				Text(.localized("Replace swaps the current toast for the newest one."))
 			}
 
+			Section {
+				NavigationLink(destination: ToastHistoryView()) {
+					Label(.localized("History"), systemImage: "clock.arrow.circlepath")
+				}
+				.badge(_manager.history.count)
+				.settingsAnchor(.localized("History"))
+			}
 		}
 	}
 
@@ -141,21 +128,6 @@ private struct InAppToastSettingsView: View {
 		case .info: Toast.info(kind.sampleMessage)
 		case .error: Toast.error(kind.sampleMessage)
 		case .undo: Toast.undo(kind.sampleMessage, restore: {}, commit: {})
-		}
-	}
-}
-
-private struct OutsideAppNotificationSettingsView: View {
-	var body: some View {
-		NBList(.localized("Outside-App Notifications")) {
-			NBSection(.localized("Categories")) {
-				ForEach(SystemNotificationCategory.allCases, id: \.self) { category in
-					SystemNotificationToggle(category: category)
-						.settingsAnchor(category.title)
-				}
-			} footer: {
-				Text(.localized("System notifications by category. Turning one off stops that kind from being posted."))
-			}
 		}
 	}
 }
