@@ -12,6 +12,7 @@ import NimbleViews
 struct AppleIDSettingsView: View {
 	@ObservedObject private var _engine = RustEngine.shared
 	@State private var _accounts = AppleAccountStore.accounts
+	@State private var _selectedID = AppleAccountStore.selected?.id
 	@State private var _isAddingAccount = false
 	@State private var _servers = AnisetteServer.bundledDefaults
 	@State private var _anisetteURL = AnisetteSettings.url
@@ -45,6 +46,7 @@ struct AppleIDSettingsView: View {
 		.fullScreenCover(isPresented: $_isAddingAccount) {
 			AppleIDLoginSheet {
 				_accounts = AppleAccountStore.accounts
+				_selectedID = AppleAccountStore.selected?.id
 			}
 		}
 		.task {
@@ -104,7 +106,7 @@ struct AppleIDSettingsView: View {
 
 					Spacer()
 
-					if AppleAccountStore.selected?.id == account.id {
+					if _selectedID == account.id {
 						Image(systemName: "checkmark")
 							.foregroundStyle(Color.accentColor)
 					}
@@ -112,6 +114,7 @@ struct AppleIDSettingsView: View {
 				.contentShape(Rectangle())
 				.onTapGesture {
 					AppleAccountStore.select(account)
+					_selectedID = account.id
 					_accounts = AppleAccountStore.accounts
 				}
 				.swipeActions(edge: .trailing) {
