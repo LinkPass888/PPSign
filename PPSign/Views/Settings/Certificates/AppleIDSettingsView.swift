@@ -88,11 +88,9 @@ struct AppleIDSettingsView: View {
 			}
 			ForEach(_accounts) { account in
 				HStack(spacing: 12) {
-					Image(systemName: _engine.signedInAccount?.id == account.id
-						? "person.crop.circle.fill.badge.checkmark"
-						: "person.crop.circle")
+					Image(systemName: "person.crop.circle")
 						.font(.title3)
-						.foregroundStyle(_engine.signedInAccount?.id == account.id ? Color.green : Color.secondary)
+						.foregroundStyle(.secondary)
 
 					VStack(alignment: .leading, spacing: 2) {
 						Text(account.email)
