@@ -165,24 +165,26 @@ struct FRInstalledAppIconView: View {
 	let sourceIconURL: URL?
 	let size: CGFloat
 
-	@ViewBuilder
 	var body: some View {
-		if let localApp {
-			FRAppIconView(app: localApp, size: size)
-		} else {
-			_InstalledDeviceIconBody(bundleID: bundleID, sourceIconURL: sourceIconURL, size: size)
-		}
+		// Always the device route first, even when a local Signed record
+		// exists: it reads the memory/disk cache synchronously and falls
+		// back to LSApplicationProxy, while the local bundle route renders
+		// through IconServices asynchronously on every cold launch. The
+		// local record is only the last-resort fallback inside.
+		_InstalledDeviceIconBody(bundleID: bundleID, localApp: localApp, sourceIconURL: sourceIconURL, size: size)
 	}
 }
 
 private struct _InstalledDeviceIconBody: View {
 	let bundleID: String
+	let localApp: AppInfoPresentable?
 	let sourceIconURL: URL?
 	let size: CGFloat
 
 	@Environment(\.displayScale) private var displayScale
 	@StateObject private var sourceLoader = SourceIconLoader()
 	@State private var loadedIcon: UIImage?
+	@State private var deviceLookupFinished = false
 
 	var body: some View {
 		Group {
@@ -192,14 +194,21 @@ private struct _InstalledDeviceIconBody: View {
 			if let image = InstalledAppState.cachedOrDiskIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
+			} else if deviceLookupFinished, let localApp {
+				// Device registry came up empty; only then pay for
+				// rendering the local bundle's icon. A source icon, if it
+				// arrives later, still replaces it above.
+				FRAppIconView(app: localApp, size: size)
 			} else {
 				Image("App_Unknown")
 					.appIconStyle(size: size)
 			}
 		}
 		.task(id: bundleID) {
+			deviceLookupFinished = false
 			if let cached = InstalledAppState.cachedIcon(for: bundleID) {
 				loadedIcon = cached
+				deviceLookupFinished = true
 				return
 			}
 			loadedIcon = nil
@@ -208,6 +217,7 @@ private struct _InstalledDeviceIconBody: View {
 				InstalledAppState.icon(for: bundleID, scale: scale)
 			}.value
 			guard !Task.isCancelled else { return }
+			deviceLookupFinished = true
 			if let resolved {
 				loadedIcon = resolved
 				return
