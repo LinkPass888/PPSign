@@ -34,6 +34,7 @@ struct BackupComponentsView: View {
 		detail: String? = nil,
 		footer: String,
 		passwordFooter: String? = nil,
+		hasCredentials: Bool = false,
 		onConfirm: @escaping (BackupComponents, String) -> Void
 	) {
 		self.title = title
@@ -43,6 +44,7 @@ struct BackupComponentsView: View {
 		self.detail = detail
 		self.footer = footer
 		self.passwordFooter = passwordFooter
+		self.hasCredentials = hasCredentials
 		self.onConfirm = onConfirm
 		__selection = State(initialValue: available)
 	}
