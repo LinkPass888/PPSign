@@ -106,18 +106,14 @@ struct DownloadButtonView: View {
 							NBHaptic.tap()
 							_download()
 						} label: {
-							HStack(spacing: 4) {
-								Image(systemName: "clock.arrow.circlepath")
-									.font(.headline.bold())
-								Text("Get")
-									.lineLimit(1)
-									.font(.headline.bold())
-							}
-							.foregroundStyle(.secondary)
-							.padding(.horizontal, 20)
-							.padding(.vertical, 6)
-							.background(Color(uiColor: .quaternarySystemFill))
-							.clipShape(Capsule())
+							Text(.localized("Get"))
+								.lineLimit(1)
+								.font(.headline.bold())
+								.foregroundStyle(.secondary)
+								.padding(.horizontal, 20)
+								.padding(.vertical, 6)
+								.background(Color(uiColor: .quaternarySystemFill))
+								.clipShape(Capsule())
 						}
 						.buttonStyle(.borderless)
 						.transition(.scale.combined(with: .opacity))
@@ -138,30 +134,31 @@ struct DownloadButtonView: View {
 						.transition(.scale.combined(with: .opacity))
 					}
 					
-					Menu {
-						Button {
-							tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
-						} label: {
-							Label(.localized("View in Library"), systemImage: "square.grid.2x2")
-						}
+					if !_hasUpdate {
+						Menu {
+							Button {
+								tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
+							} label: {
+								Label(.localized("View in Library"), systemImage: "square.grid.2x2")
+							}
 
-						Button {
-							NBHaptic.tap()
-							_download()
+							Button {
+								NBHaptic.tap()
+								_download()
+							} label: {
+								Label(.localized("Download Again"), systemImage: "arrow.down.circle")
+							}
 						} label: {
-							Label(.localized("Download Again"), systemImage: "arrow.down.circle")
+							Image(systemName: "ellipsis.circle")
+								.accessibilityLabel(String.localized("More"))
+								.font(.body.bold())
+								.foregroundStyle(Color.accentColor)
+								.frame(width: 31, height: 31)
+								.background(Color(uiColor: .quaternarySystemFill))
+								.clipShape(Circle())
 						}
-					} label: {
-						Image(systemName: "ellipsis.circle")
-							.accessibilityLabel(String.localized("More"))
-							.font(.body.bold())
-							.foregroundStyle(Color.accentColor)
-							.frame(width: 31, height: 31)
-							.background(Color(uiColor: .quaternarySystemFill))
-							.clipShape(Circle())
+						.buttonStyle(.borderless)
 					}
-					.buttonStyle(.borderless)
-				}
 			} else if !isCheckingInstalled {
 				if _hasUpdate {
 					UpdateCapsuleButton { _download() }
@@ -171,18 +168,14 @@ struct DownloadButtonView: View {
 						NBHaptic.tap()
 						_download()
 					} label: {
-						HStack(spacing: 4) {
-							Image(systemName: "arrow.down.circle")
-								.font(.headline.bold())
-							Text(.localized("Get"))
-								.lineLimit(1)
-								.font(.headline.bold())
-						}
-						.foregroundStyle(Color.accentColor)
-						.padding(.horizontal, 20)
-						.padding(.vertical, 6)
-						.background(Color(uiColor: .quaternarySystemFill))
-						.clipShape(Capsule())
+						Text(.localized("Get"))
+							.lineLimit(1)
+							.font(.headline.bold())
+							.foregroundStyle(Color.accentColor)
+							.padding(.horizontal, 20)
+							.padding(.vertical, 6)
+							.background(Color(uiColor: .quaternarySystemFill))
+							.clipShape(Capsule())
 					}
 					.buttonStyle(.borderless)
 					.transition(.scale.combined(with: .opacity))

@@ -30,43 +30,61 @@ struct JITView: View {
 						.foregroundStyle(.secondary)
 				}
 				ForEach(_apps) { app in
-					HStack {
+					HStack(spacing: 12) {
 						VStack(alignment: .leading, spacing: 2) {
 							Text(app.name ?? app.bundleID)
 								.font(.body.weight(.semibold))
+								.lineLimit(1)
 							Text(app.bundleID)
 								.font(.footnote)
 								.foregroundStyle(.secondary)
+								.lineLimit(1)
+								.truncationMode(.middle)
 						}
-						Spacer()
-						Menu {
-							ForEach(JITMode.allCases) { mode in
-								Button {
-									JITMode.setMode(mode, for: app.bundleID)
-									_modeTick += 1
-								} label: {
-									if JITMode.mode(for: app.bundleID) == mode {
-										Label(mode.title, systemImage: "checkmark")
-									} else {
-										Text(mode.title)
+						.layoutPriority(1)
+						Spacer(minLength: 4)
+						HStack(spacing: 14) {
+							Menu {
+								ForEach(JITMode.allCases) { mode in
+									Button {
+										JITMode.setMode(mode, for: app.bundleID)
+										_modeTick += 1
+									} label: {
+										if JITMode.mode(for: app.bundleID) == mode {
+											Label(mode.title, systemImage: "checkmark")
+										} else {
+											Text(mode.title)
+										}
 									}
 								}
-							}
-						} label: {
-							Text(JITMode.mode(for: app.bundleID).title)
-								.font(.footnote)
+							} label: {
+								HStack(spacing: 3) {
+									Text(JITMode.mode(for: app.bundleID).title)
+									Image(systemName: "chevron.down")
+										.font(.caption2.weight(.semibold))
+								}
+								.font(.footnote.weight(.medium))
 								.foregroundStyle(.secondary)
+								.padding(.horizontal, 10)
+								.padding(.vertical, 6)
+								.background(Color(uiColor: .quaternarySystemFill), in: Capsule())
+							}
+							.buttonStyle(.borderless)
+							Button {
+								_enable(app)
+							} label: {
+								Text(.localized("Enable JIT"))
+									.font(.subheadline.weight(.semibold))
+									.lineLimit(1)
+									.padding(.horizontal, 10)
+									.padding(.vertical, 6)
+									.background(Color(uiColor: .quaternarySystemFill), in: Capsule())
+							}
+							.buttonStyle(.borderless)
+							.disabled(_enabling != nil)
 						}
-						Button(.localized("Enable JIT")) {
-							_enable(app)
-						}
-						.font(.subheadline.weight(.semibold))
-						.disabled(_enabling != nil)
 						if _enabling == app.bundleID { ProgressView() }
 					}
-				}
-				Button(.localized("Refresh"), systemImage: "arrow.clockwise") {
-					_load()
 				}
 			} footer: {
 				Text(.localized("Launches the app suspended and attaches the debugger briefly, which enables JIT until the app quits. On newer devices the app may need to stay attached; if JIT does not stick, keep PPSign open and try again."))
@@ -76,6 +94,20 @@ struct JITView: View {
 					Label(_error, systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote)
 						.foregroundStyle(.red)
+				}
+			}
+		}
+		.toolbar {
+			ToolbarItem(placement: .topBarTrailing) {
+				if _isLoading {
+					ProgressView()
+				} else {
+					Button {
+						_load()
+					} label: {
+						Image(systemName: "arrow.clockwise")
+							.accessibilityLabel(String.localized("Refresh"))
+					}
 				}
 			}
 		}

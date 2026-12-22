@@ -12,7 +12,6 @@
 @import ObjectiveC;
 
 UIImage* iconTest(NSURL *bundleURL);
-UIImage* iconForBundleIdentifier(NSString *bundleID);
 static CGColorRef FRCreateCGColorFromHex(void);
 
 #endif /* iconPoc_h */

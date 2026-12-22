@@ -7,6 +7,7 @@
 
 import SwiftUI
 import AltSourceKit
+import NimbleExtensions
 
 // MARK: - VersionHistoryView
 struct VersionHistoryView: View {
@@ -20,11 +21,31 @@ struct VersionHistoryView: View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 ForEach(versions) { version in
-                    AppVersionInfo(
-                        version: version.version,
-                        date: version.date?.date,
-                        description: version.localizedDescription ?? .localized("No release notes available")
-                    )
+                    HStack(alignment: .top, spacing: 12) {
+                        AppVersionInfo(
+                            version: version.version,
+                            date: version.date?.date,
+                            description: version.localizedDescription ?? .localized("No release notes available")
+                        )
+
+                        if version.downloadURL != nil {
+                            Button {
+                                NBHaptic.tap()
+                                DownloadManager.shared.startDownload(for: app, from: SourcesViewModel.shared.sourceID(for: source), version: version)
+                                dismiss()
+                            } label: {
+                                Label(.localized("Download"), systemImage: "arrow.down.circle")
+                                    .font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(Color(uiColor: .quaternarySystemFill))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.borderless)
+                            .fixedSize()
+                        }
+                    }
                     .padding(.horizontal)
                     .background(Color(.systemBackground))
                     .contextMenu {
