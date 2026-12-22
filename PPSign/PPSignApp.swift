@@ -486,20 +486,14 @@ struct PPSignApp: App {
 				FileLogger.error("Archive import failed for \(sourceURL.lastPathComponent): \(error.localizedDescription)", category: "import")
 				// Keep the Inbox copy so the user can retry; SharedImport batches are
 				// cleaned up so a 1 GB+ temp copy does not linger.
-				if let cleanupDirectory { try? FileManager.default.removeItem(at: cleanupDirectory) },
-					body: sourceURL.lastPathComponent,
-					identifier: "import_failed_\(id)"
-				)
+				if let cleanupDirectory { try? FileManager.default.removeItem(at: cleanupDirectory) }
 				self._showImportError(title: .localized("Import Failed"), message: error.localizedDescription)
 			} else {
 				// Imported into the library: drop the Documents/Inbox source and the Share Extension batch.
 				FileManager.default.removeInboxFileIfNeeded(at: sourceURL)
 				if let cleanupDirectory { try? FileManager.default.removeItem(at: cleanupDirectory) }
 				FileLogger.log("Archive import finished for \(sourceURL.lastPathComponent)", category: "import")
-				Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill"),
-					body: sourceURL.lastPathComponent,
-					identifier: "import_done_\(id)"
-				)
+				Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill")
 			}
 		}
 	}
