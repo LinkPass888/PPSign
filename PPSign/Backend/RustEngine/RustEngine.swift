@@ -265,6 +265,7 @@ final class RustEngine: ObservableObject {
 		self.bridge = bridge
 		defer { self.bridge = nil }
 
+		FileLogger.log("sign-in started", category: "appleid")
 		var lastError: Error?
 		for anisette in AnisetteSettings.candidates(from: servers) {
 			do {
@@ -278,8 +279,10 @@ final class RustEngine: ObservableObject {
 				if AnisetteSettings.auto { AnisetteSettings.url = anisette }
 				signedInAccount = account
 				signInSummary = summary
+				FileLogger.log("sign-in succeeded team=\(team?.id ?? "?") anisette=\(anisette)", category: "appleid")
 				return account
 			} catch {
+				FileLogger.log("sign-in failed anisette=\(anisette): \(error.localizedDescription)", category: "appleid")
 				lastError = error
 				// A wrong password or cancelled prompt fails the same way on
 				// every anisette server; only keep trying on server-side
