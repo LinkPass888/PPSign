@@ -217,7 +217,7 @@ extension StorageManager {
 	/// leftovers (e.g. an extension cancelled mid-copy) after a day.
 	nonisolated static func purgeStaleSharedImports() {
 		let fm = FileManager.default
-		guard let container = fm.containerURL(forSecurityApplicationGroupIdentifier: "group.com.linkpass.ppsign") else {
+		guard let container = AppGroupContainer.find()?.url else {
 			return
 		}
 		let importRoot = container.appendingPathComponent("SharedImport", isDirectory: true)
