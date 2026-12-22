@@ -19,6 +19,7 @@ struct LibraryView: View {
     @ObservedObject private var _sources = SourcesViewModel.shared
     @AppStorage("PPSign.libraryShowsUpdates") private var _showsUpdates = true
     @State private var _updateRoute: UpdateRoute?
+    @State private var _selectedRoute: SourceAppsView.SourceAppRoute?
     @State private var _isHistoryPresenting = false
     
     @State private var _selectedInfoAppPresenting: AnyApp?
@@ -174,6 +175,9 @@ struct LibraryView: View {
                     }
                 }
                 .environment(\.editMode, $_editMode)
+                .navigationDestinationIfAvailable(item: $_selectedRoute) { route in
+                    SourceAppsDetailView(source: route.source, app: route.app)
+                }
                 .sheet(item: $_updateRoute) { route in
                     NavigationStack {
                         UpdatePickerView(route: route)
@@ -490,6 +494,13 @@ struct LibraryView: View {
                     .buttonStyle(.borderless)
                 }
                 .padding(.vertical, 4)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    _selectedRoute = SourceAppsView.SourceAppRoute(
+                        source: update.best.repository,
+                        app: update.best.app
+                    )
+                }
             }
         }
     }

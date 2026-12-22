@@ -31,7 +31,7 @@ struct TabbarView: View {
     }
 
     private func _badge(for tab: TabEnum) -> Int {
-        if tab == .sources && _showSourcesUpdateBadge { return updateChecker.updateCount }
+        if tab == .library && _showSourcesUpdateBadge { return updateChecker.updateCount }
         if tab == .tweaks { return _tweakManager.defaultInjectCount }
         return 0
     }
