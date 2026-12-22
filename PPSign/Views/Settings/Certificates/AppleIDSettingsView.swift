@@ -126,7 +126,7 @@ struct AppleIDSettingsView: View {
 				Label(.localized("Add Apple ID"), systemImage: "plus.circle")
 			}
 		} footer: {
-			Text(.localized("Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple."))
+			Text(.localized("Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple when signing in."))
 		}
 	}
 
@@ -241,7 +241,7 @@ struct AppleIDLoginSheet: View {
 					SecureField(.localized("Password"), text: $_password)
 						.textContentType(.password)
 				} footer: {
-					Text(.localized("Passwords are stored in the Keychain on this device and sent only to Apple."))
+					Text(.localized("Passwords are stored in the Keychain on this device and sent only to Apple when signing in."))
 				}
 			}
 			.navigationTitle(.localized("Add Apple ID"))

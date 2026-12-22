@@ -125643,7 +125643,7 @@
         }
       }
     },
-    "Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple." : {
+    "Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple when signing in." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -125667,7 +125667,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple."
+            "value" : "Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple when signing in."
           }
         },
         "es" : {
@@ -125727,7 +125727,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "用你自己的 Apple ID 签名安装，每 7 天刷新一次。密码保存在此设备的钥匙串中，仅发送给 Apple。"
+            "value" : "用你自己的 Apple ID 签名安装，每 7 天刷新一次。密码保存在此设备的钥匙串中，仅在登录时发送给 Apple。"
           }
         }
       }
@@ -130894,7 +130894,7 @@
         }
       }
     },
-    "Passwords are stored in the Keychain on this device and sent only to Apple." : {
+    "Passwords are stored in the Keychain on this device and sent only to Apple when signing in." : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -130918,7 +130918,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passwords are stored in the Keychain on this device and sent only to Apple."
+            "value" : "Passwords are stored in the Keychain on this device and sent only to Apple when signing in."
           }
         },
         "es" : {
@@ -130978,7 +130978,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "密码保存在此设备的钥匙串中，仅发送给 Apple。"
+            "value" : "密码保存在此设备的钥匙串中，仅在登录时发送给 Apple。"
           }
         }
       }
