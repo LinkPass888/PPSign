@@ -215,6 +215,12 @@ struct PPSignApp: App {
 			}
 			return
 		}
+		// ppsign://shared-import?file=<batch>/<name>&file=... — files staged by the
+		// Share Extension in the shared App Group container.
+		if url.scheme == "ppsign", url.host == "shared-import" {
+			_handleSharedImport(url)
+			return
+		}
 		if url.scheme == "feather" {
 			/// feather://import-certificate?p12=<base64>&mobileprovision=<base64>&password=<base64>
 			if url.host == "import-certificate" {
@@ -323,21 +329,78 @@ struct PPSignApp: App {
 		}
 	}
 
+	private static let _appGroupIdentifier = "group.com.linkpass.ppsign"
+	private static let _sharedImportFolder = "SharedImport"
+
+	/// ppsign://shared-import?file=<batch>/<name>&file=... — files staged by the
+	/// Share Extension in our App Group container.
+	private func _handleSharedImport(_ url: URL) {
+		guard let container = FileManager.default.containerURL(
+			forSecurityApplicationGroupIdentifier: Self._appGroupIdentifier
+		) else {
+			FileLogger.error("Shared import: App Group container unavailable", category: "import")
+			_showImportError(
+				title: .localized("Import Failed"),
+				message: .localized("Could not access the shared folder. Make sure PPSign is signed with the App Group group.com.linkpass.ppsign.")
+			)
+			return
+		}
+
+		let importRoot = container.appendingPathComponent(Self._sharedImportFolder, isDirectory: true)
+		let rootPath = importRoot.standardizedFileURL.resolvingSymlinksInPath().path
+		let queryItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+		let relatives = queryItems.filter { $0.name == "file" }.compactMap { $0.value }.filter { !$0.isEmpty }
+		guard !relatives.isEmpty else {
+			FileLogger.log("Shared import URL has no files", category: "import")
+			_showImportError(title: .localized("Import Failed"), message: .localized("No file was provided to import."))
+			return
+		}
+
+		for relative in relatives {
+			let candidate = importRoot.appendingPathComponent(relative)
+			let resolved = candidate.standardizedFileURL.resolvingSymlinksInPath()
+			guard resolved.path.hasPrefix(rootPath + "/") else {
+				FileLogger.error("Shared import rejected path outside SharedImport: \(relative)", category: "import")
+				continue
+			}
+			guard FileManager.default.fileExists(atPath: resolved.path) else {
+				FileLogger.error("Shared import file missing: \(resolved.path)", category: "import")
+				continue
+			}
+
+			// The first path component is the Share Extension's per-file batch folder.
+			let batchName = relative.split(separator: "/", omittingEmptySubsequences: true).first.map(String.init)
+			let batchDirectory = batchName.map { importRoot.appendingPathComponent($0, isDirectory: true) }
+
+			let ext = resolved.pathExtension.lowercased()
+			FileLogger.log("Shared import file: \(resolved.path) (ext=\(ext))", category: "import")
+			if ext == "ipa" || ext == "tipa" {
+				_importSharedIPA(resolved, cleanupDirectory: batchDirectory)
+			} else if ["dylib", "deb", "framework", "bundle", "zip"].contains(ext) {
+				_importSharedTweak(resolved, cleanupDirectory: batchDirectory)
+			} else {
+				FileLogger.error("Shared import unsupported type: \(resolved.lastPathComponent)", category: "import")
+				if let batchDirectory { try? FileManager.default.removeItem(at: batchDirectory) }
+				Toast.error(.localized("Unsupported file type: %@", arguments: resolved.lastPathComponent), duration: .long)
+			}
+		}
+	}
+
 	/// Imports an IPA/TIPA shared into the app ("Open in" / share sheet / AirDrop).
 	///
 	/// Files already inside our sandbox (`Documents/Inbox`, tmp) go straight to the
 	/// archive flow — no security scope and no extra 1 GB copy. Files outside the
 	/// sandbox are security-scoped and staged into tmp on a background task, with a
 	/// background assertion so a large copy keeps running if the user leaves.
-	private func _importSharedIPA(_ url: URL) {
+	private func _importSharedIPA(_ url: URL, cleanupDirectory: URL? = nil) {
 		let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
 		FileLogger.log("Shared file received: \(url.path) (\(size) bytes)", category: "import")
 		Toast.info(.localized("Importing"), systemImage: "square.and.arrow.down")
 
 		let sourceURL = url
-		if Self._isInsideSandbox(url) {
-			FileLogger.log("Shared file is already inside the sandbox; skipping staged copy", category: "import")
-			_startArchiveImport(from: url, sourceURL: sourceURL)
+		if cleanupDirectory != nil || Self._isInsideSandbox(url) {
+			FileLogger.log("Shared file is already local; skipping staged copy", category: "import")
+			_startArchiveImport(from: url, sourceURL: sourceURL, cleanupDirectory: cleanupDirectory)
 			return
 		}
 
@@ -401,22 +464,25 @@ struct PPSignApp: App {
 			}
 
 			FileLogger.log("Staged shared file ready: \(destinationURL.path)", category: "import")
-			self._startArchiveImport(from: destinationURL, sourceURL: sourceURL)
+			self._startArchiveImport(from: destinationURL, sourceURL: sourceURL, cleanupDirectory: cleanupDirectory)
 		}
 	}
 
-	private func _startArchiveImport(from fileURL: URL, sourceURL: URL) {
+	private func _startArchiveImport(from fileURL: URL, sourceURL: URL, cleanupDirectory: URL? = nil) {
 		// Manual download to show progress in the header; completion reports the real outcome.
 		let id = "FeatherManualDownload_\(UUID().uuidString)"
 		FileLogger.log("Starting archive import for \(fileURL.lastPathComponent)", category: "import")
 		_ = DownloadManager.shared.startArchive(from: fileURL, id: id) { error in
 			if let error = error {
 				FileLogger.error("Archive import failed for \(sourceURL.lastPathComponent): \(error.localizedDescription)", category: "import")
-				// Keep the Inbox copy so the user can retry.
+				// Keep the Inbox copy so the user can retry; SharedImport batches are
+				// cleaned up so a 1 GB+ temp copy does not linger.
+				if let cleanupDirectory { try? FileManager.default.removeItem(at: cleanupDirectory) }
 				self._showImportError(title: .localized("Import Failed"), message: error.localizedDescription)
 			} else {
-				// Imported into the library: drop the Documents/Inbox source.
+				// Imported into the library: drop the Documents/Inbox source and the Share Extension batch.
 				FileManager.default.removeInboxFileIfNeeded(at: sourceURL)
+				if let cleanupDirectory { try? FileManager.default.removeItem(at: cleanupDirectory) }
 				FileLogger.log("Archive import finished for \(sourceURL.lastPathComponent)", category: "import")
 				Toast.success(.localized("Imported successfully"), systemImage: "square.and.arrow.down.fill")
 			}
@@ -446,7 +512,7 @@ struct PPSignApp: App {
 
 	/// Imports a tweak file shared into the app. Archives are unpacked and scanned for
 	/// injectables; everything else is added directly. Cleans up its temp copy afterwards.
-	private func _importSharedTweak(_ url: URL) {
+	private func _importSharedTweak(_ url: URL, cleanupDirectory: URL? = nil) {
 		let ext = url.pathExtension.lowercased()
 		let tempDir = FileManager.default.temporaryDirectory
 			.appendingPathComponent("FeatherSharedTweak_\(UUID().uuidString)", isDirectory: true)
@@ -506,6 +572,7 @@ struct PPSignApp: App {
 							try? FileManager.default.removeItem(at: tempDir)
 							if added > 0 {
 								FileManager.default.removeInboxFileIfNeeded(at: url)
+								if let cleanupDirectory { try? FileManager.default.removeItem(at: cleanupDirectory) }
 								Toast.success(String.localized("Added %lld tweaks", arguments: added), systemImage: "wrench.and.screwdriver.fill")
 							} else {
 								Toast.error(.localized("No tweaks found in the archive"), duration: .long)
@@ -524,6 +591,7 @@ struct PPSignApp: App {
 					from: destinationURL
 				) != nil {
 					FileManager.default.removeInboxFileIfNeeded(at: url)
+					if let cleanupDirectory { try? FileManager.default.removeItem(at: cleanupDirectory) }
 					Toast.success(.localized("Added to Tweak Manager"), systemImage: "wrench.and.screwdriver.fill")
 				} else {
 					Toast.error(.localized("Couldn't import tweak"), duration: .sticky)
@@ -544,6 +612,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		_createDocumentsDirectories()
 		StorageManager.purgeStaleTemporary()
 		StorageManager.purgeStaleInbox()
+		StorageManager.purgeStaleSharedImports()
 		InstallCleanup.flush()
 		_addDefaultCertificates()
 		FR.refreshSSLCertificatesIfStale()

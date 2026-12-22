@@ -132318,6 +132318,54 @@
           }
         }
       }
+    },
+    "Could not access the shared folder. Make sure PPSign is signed with the App Group group.com.linkpass.ppsign." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not access the shared folder. Make sure PPSign is signed with the App Group group.com.linkpass.ppsign."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法访问共享文件夹，请确认 PPSign 已使用 App Group group.com.linkpass.ppsign 签名。"
+          }
+        }
+      }
+    },
+    "No file was provided to import." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No file was provided to import."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有提供要导入的文件。"
+          }
+        }
+      }
+    },
+    "Unsupported file type: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsupported file type: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不支持的文件类型：%@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
