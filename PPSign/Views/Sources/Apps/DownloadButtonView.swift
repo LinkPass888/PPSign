@@ -159,6 +159,7 @@ struct DownloadButtonView: View {
 						}
 						.buttonStyle(.borderless)
 					}
+				}
 			} else if !isCheckingInstalled {
 				if _hasUpdate {
 					UpdateCapsuleButton { _download() }
