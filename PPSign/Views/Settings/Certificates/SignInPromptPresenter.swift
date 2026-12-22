@@ -27,6 +27,8 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 	private var _cancellables = Set<AnyCancellable>()
 	private var _started = false
 	private var _host: UIHostingController<AnyView>?
+	private var _alert: UIAlertController?
+	private var _alertRequestID: UUID?
 	private var _kind: Kind?
 	private var _twoFactor: TwoFactorRequest?
 	private var _teams: [TeamChoice]?
@@ -77,11 +79,28 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 			_host = nil
 			_kind = nil
 		}
+		if let alert = _alert, !_isPresenting, !_isDismissing, alert.presentingViewController == nil {
+			_alert = nil
+			_alertRequestID = nil
+			_kind = nil
+		}
 
 		guard let kind = _desiredKind else {
-			if _host != nil, !_isDismissing {
+			if (_host != nil || _alert != nil), !_isDismissing {
 				_dismiss()
 			}
+			return
+		}
+
+		// Verification prompt is a system alert, like SideStore.
+		if kind == .twoFactor, let request = _twoFactor {
+			if _alert != nil, _alertRequestID == request.id { return }
+			guard !_isPresenting, !_isDismissing else { return }
+			if _host != nil || _alert != nil {
+				_dismiss()
+				return
+			}
+			_presentTwoFactorAlert(request)
 			return
 		}
 
@@ -169,7 +188,83 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 		}
 	}
 
+	private func _presentTwoFactorAlert(_ request: TwoFactorRequest) {
+		guard let presenter = _presenter() else {
+			_scheduleRetry()
+			return
+		}
+		guard !presenter.isBeingDismissed, !presenter.isBeingPresented,
+		      presenter.transitionCoordinator == nil, presenter.presentedViewController == nil
+		else {
+			_scheduleRetry()
+			return
+		}
+		let engine = RustEngine.shared
+		let message: String
+		switch request.method {
+		case "sms": message = .localized("Enter the code sent by text message.")
+		case "voice": message = .localized("Enter the code from the phone call.")
+		case "choose": message = .localized("Choose how to receive a verification code.")
+		default: message = .localized("Enter the code shown on your trusted devices.")
+		}
+		let alert = UIAlertController(
+			title: .localized("Two-Factor Authentication"),
+			message: [message, request.lastError].compactMap { $0 }.joined(separator: "\n"),
+			preferredStyle: .alert
+		)
+		alert.overrideUserInterfaceStyle = presenter.view.window?.overrideUserInterfaceStyle ?? .unspecified
+		if request.method != "choose" {
+			alert.addTextField { field in
+				field.placeholder = .localized("Verification Code")
+				field.keyboardType = .numberPad
+				field.textContentType = .oneTimeCode
+			}
+			alert.addAction(UIAlertAction(title: .localized("Verify"), style: .default) { _ in
+				let code = (alert.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespaces)
+				engine.answerTwoFactor(code: code)
+			})
+		}
+		for number in request.numbers {
+			alert.addAction(UIAlertAction(title: "\(number.number) (\(number.pushMode))", style: .default) { _ in
+				engine.answerTwoFactor(action: number.pushMode, numberID: number.id)
+			})
+		}
+		if !request.numbers.isEmpty {
+			alert.addAction(UIAlertAction(title: .localized("Trusted Devices"), style: .default) { _ in
+				engine.answerTwoFactor(action: "devices")
+			})
+		}
+		alert.addAction(UIAlertAction(title: .localized("Cancel"), style: .cancel) { _ in
+			engine.cancelPrompts()
+		})
+		_alert = alert
+		_alertRequestID = request.id
+		_kind = .twoFactor
+		_isPresenting = true
+		presenter.present(alert, animated: true) { [weak self] in
+			MainActor.assumeIsolated {
+				guard let self else { return }
+				self._isPresenting = false
+				self._reconcile()
+			}
+		}
+	}
+
 	private func _dismiss() {
+		if let alert = _alert {
+			guard !_isDismissing else { return }
+			_isDismissing = true
+			_alert = nil
+			_alertRequestID = nil
+			_kind = nil
+			alert.dismiss(animated: true) { [weak self] in
+				MainActor.assumeIsolated {
+					self?._isDismissing = false
+					self?._reconcile()
+				}
+			}
+			return
+		}
 		guard let host = _host, !_isDismissing else { return }
 		_isDismissing = true
 
