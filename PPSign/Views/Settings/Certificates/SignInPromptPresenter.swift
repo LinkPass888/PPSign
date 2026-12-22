@@ -391,7 +391,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 			if _twoFactor != nil { RustEngine.shared.cancelPrompts() }
 		case .team:
 			if _teams != nil { RustEngine.shared.answerTeam(nil) }
-		case .certificate:
+		case .certs:
 			if _certs != nil { RustEngine.shared.answerCert(nil) }
 		case nil:
 			break
