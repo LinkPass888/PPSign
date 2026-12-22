@@ -42,7 +42,7 @@ struct AppleIDSettingsView: View {
 			_anisetteSection
 		}
 		.dismissableKeyboard()
-		.sheet(isPresented: $_isAddingAccount) {
+		.fullScreenCover(isPresented: $_isAddingAccount) {
 			AppleIDLoginSheet {
 				_accounts = AppleAccountStore.accounts
 			}
@@ -225,10 +225,8 @@ struct AppleIDSettingsView: View {
 /// usable repeatedly to add more accounts.
 struct AppleIDLoginSheet: View {
 	@Environment(\.dismiss) private var _dismiss
-	@ObservedObject private var _engine = RustEngine.shared
 	@State private var _email = ""
 	@State private var _password = ""
-	@State private var _servers = AnisetteServer.bundledDefaults
 	var onDone: () -> Void = {}
 
 	var body: some View {
@@ -245,65 +243,37 @@ struct AppleIDLoginSheet: View {
 				} footer: {
 					Text(.localized("Passwords are stored in the Keychain on this device and sent only to Apple."))
 				}
-				Section {
-					Button {
-						_signIn()
-					} label: {
-						HStack(spacing: 8) {
-							Text(.localized("Sign In"))
-							if _engine.isSigningIn {
-								ProgressView()
-									.controlSize(.small)
-									.tint(Color.userTintOnProminent)
-							}
-						}
-						.frame(maxWidth: .infinity)
-					}
-					.buttonStyle(.appProminent)
-					.disabled(!_canSignIn)
-					.animation(.easeOut(duration: 0.2), value: _canSignIn)
-					.listRowBackground(Color.clear)
-					.listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-					.listRowSeparator(.hidden)
-				}
 			}
 			.navigationTitle(.localized("Add Apple ID"))
 			.navigationBarTitleDisplayMode(.inline)
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					Button(.localized("Cancel")) { _dismiss() }
-						.disabled(_engine.isSigningIn)
 				}
-			}
-			.task {
-				if let fetched = try? await AnisetteServer.fetchList() {
-					_servers = fetched
+				ToolbarItem(placement: .confirmationAction) {
+					Button(.localized("Save")) { _save() }
+						.appToolbarAction()
+						.disabled(!_canSave)
 				}
 			}
 		}
-		.presentationDetents([.medium, .large])
 	}
 
-	private var _canSignIn: Bool {
-		!_engine.isSigningIn
-			&& !_email.trimmingCharacters(in: .whitespaces).isEmpty
-			&& !_password.isEmpty
+	private var _canSave: Bool {
+		!_email.trimmingCharacters(in: .whitespaces).isEmpty && !_password.isEmpty
 	}
 
-	private func _signIn() {
+	/// SideInstaller-style: just store the credentials. Sign-in (and any
+	/// two-factor prompt) happens when signing.
+	private func _save() {
 		let email = _email.trimmingCharacters(in: .whitespaces)
-		let password = _password
-		let teamID = AppleAccountStore.accounts.first { $0.id == email.lowercased() }?.teamID
-		Task {
-			do {
-				_ = try await _engine.signIn(email: email, password: password, teamID: teamID, servers: _servers)
-				_password = ""
-				Toast.success(.localized("Signed in"))
-				onDone()
-				_dismiss()
-			} catch {
-				Toast.error(error.localizedDescription, duration: .sticky)
-			}
-		}
+		let existing = AppleAccountStore.accounts.first { $0.id == email.lowercased() }
+		AppleAccountStore.upsert(
+			AppleAccount(email: email, teamID: existing?.teamID, teamName: existing?.teamName),
+			password: _password
+		)
+		_password = ""
+		onDone()
+		_dismiss()
 	}
 }
