@@ -104,15 +104,20 @@ enum AppGroupContainer {
 	}
 
 	/// `com.apple.security.application-groups` from this process's own
-	/// signed entitlements, via SecTask.
+	/// signed entitlements. SecTask is private on iOS, so resolve it from
+	/// the Security framework at runtime.
 	private static func ownEntitlementAppGroups() -> [String]? {
-		guard let task = SecTaskCreateFromSelf(nil) else { return nil }
-		var error: Unmanaged<CFError>?
-		guard let value = SecTaskCopyValueForEntitlement(
-			task,
-			"com.apple.security.application-groups" as CFString,
-			&error
-		) else { return nil }
+		typealias CreateFn = @convention(c) (CFAllocator?) -> UnsafeMutableRawPointer?
+		typealias CopyFn = @convention(c) (UnsafeMutableRawPointer, CFString, UnsafeMutablePointer<Unmanaged<CFError>?>?) -> CFTypeRef?
+		guard let handle = dlopen("/System/Library/Frameworks/Security.framework/Security", RTLD_NOW),
+		      let createSym = dlsym(handle, "SecTaskCreateFromSelf"),
+		      let copySym = dlsym(handle, "SecTaskCopyValueForEntitlement")
+		else { return nil }
+		let create = unsafeBitCast(createSym, to: CreateFn.self)
+		let copy = unsafeBitCast(copySym, to: CopyFn.self)
+		guard let task = create(nil) else { return nil }
+		defer { CFRelease(task) }
+		guard let value = copy(task, "com.apple.security.application-groups" as CFString, nil) else { return nil }
 		return value as? [String]
 	}
 
