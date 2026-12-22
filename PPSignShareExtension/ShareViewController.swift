@@ -13,10 +13,8 @@
 //  a loopback-only HTTP server (Network.framework `NWListener` on 127.0.0.1)
 //  and hands the main app `http://127.0.0.1:<port>/<token>/<idx>/<name>` URLs.
 //
-//  UI stays invisible for the common case: a clear, 1x1-point controller that
-//  jumps straight back to PPSign. Only a slow copy (> ~0.4s) shows a small
-//  centered spinner, and only a real failure grows the sheet and presents an
-//  alert.
+//  UI is a plain loading card (spinner + label) while files stage, then it
+//  jumps straight to PPSign; only a real failure presents an alert.
 //
 
 import UIKit
@@ -48,7 +46,6 @@ final class ShareViewController: UIViewController {
 	}()
 
 	private let _spinner = UIActivityIndicatorView(style: .medium)
-	private let _spinnerDelay: TimeInterval = 0.4
 
 	private let _copyQueue = DispatchQueue(label: "com.linkpass.ppsign.shareextension.copy", qos: .userInitiated)
 	private let _stateLock = NSLock()
@@ -78,13 +75,12 @@ final class ShareViewController: UIViewController {
 		_cleanupLoopbackRoots()
 	}
 
-	/// Keep the extension as small and transparent as possible ("能小则小"):
-	/// the normal path jumps straight back to PPSign, so no full-screen white
-	/// card should flash. `_showError` grows `preferredContentSize` just
-	/// enough to show an error alert when one is really needed.
+	/// The system presents a share extension full-screen on iPhone with its
+	/// own background; a clear 1x1 view does not make that go away, it just
+	/// reads as a blank white flash. Show a plain loading card instead and
+	/// jump to PPSign as soon as the files are staged.
 	private func _configureMinimalPresentation() {
-		modalPresentationStyle = .overCurrentContext
-		preferredContentSize = CGSize(width: 1, height: 1)
+		preferredContentSize = CGSize(width: 320, height: 200)
 	}
 
 	private func _t(_ zh: String, _ en: String) -> String {
@@ -95,8 +91,7 @@ final class ShareViewController: UIViewController {
 
 	override func loadView() {
 		let root = UIView()
-		root.backgroundColor = .clear
-		root.isOpaque = false
+		root.backgroundColor = .systemBackground
 		root.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		view = root
 	}
@@ -104,51 +99,47 @@ final class ShareViewController: UIViewController {
 	override func viewDidLoad() {
 		super.viewDidLoad()
 		_configureMinimalPresentation()
-		_applyTransparentChrome()
+		_applyChrome()
 
 		_spinner.hidesWhenStopped = true
 		_spinner.translatesAutoresizingMaskIntoConstraints = false
 		view.addSubview(_spinner)
+		let label = UILabel()
+		label.text = _t("正在导入到 PPSign…", "Importing to PPSign…")
+		label.font = .preferredFont(forTextStyle: .subheadline)
+		label.textColor = .secondaryLabel
+		label.translatesAutoresizingMaskIntoConstraints = false
+		view.addSubview(label)
 		NSLayoutConstraint.activate([
 			_spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-			_spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+			_spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -16),
+			label.topAnchor.constraint(equalTo: _spinner.bottomAnchor, constant: 12),
+			label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
 		])
-
-		// Large files take longer than a tap; show a tiny spinner if still copying.
-		DispatchQueue.main.asyncAfter(deadline: .now() + _spinnerDelay) { [weak self] in
-			guard let self, !self._finished, !self._openedMainApp else { return }
-			self._spinner.startAnimating()
-		}
+		_spinner.startAnimating()
 
 		_startImport()
 	}
 
 	override func viewWillAppear(_ animated: Bool) {
 		super.viewWillAppear(animated)
-		_applyTransparentChrome()
+		_applyChrome()
 	}
 
 	override func viewDidAppear(_ animated: Bool) {
 		super.viewDidAppear(animated)
-		_applyTransparentChrome()
+		_applyChrome()
 	}
 
 	override func viewWillLayoutSubviews() {
 		super.viewWillLayoutSubviews()
-		_applyTransparentChrome()
+		_applyChrome()
 	}
 
 	/// Strip every background the system put around the extension controller
 	/// so nothing but our spinner (or an error alert) can paint over PPSign.
-	private func _applyTransparentChrome() {
-		view.backgroundColor = .clear
-		view.isOpaque = false
-		view.superview?.backgroundColor = .clear
-		view.superview?.isOpaque = false
-		parent?.view.backgroundColor = .clear
-		parent?.view.isOpaque = false
-		view.window?.backgroundColor = .clear
-		view.window?.isOpaque = false
+	private func _applyChrome() {
+		view.backgroundColor = .systemBackground
 	}
 
 	// MARK: - Import
@@ -470,7 +461,7 @@ final class ShareViewController: UIViewController {
 				return
 			}
 			self.preferredContentSize = CGSize(width: 300, height: 220)
-			self._applyTransparentChrome()
+			self._applyChrome()
 			let alert = UIAlertController(title: "PPSign", message: message, preferredStyle: .alert)
 			alert.addAction(UIAlertAction(title: self._t("关闭", "Close"), style: .cancel) { [weak self] _ in
 				self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
@@ -532,54 +523,66 @@ final class ShareViewController: UIViewController {
 
 	// MARK: - Opening the main app
 
-	/// Share extensions cannot call `UIApplication.shared`, so walk up the
-	/// responder chain to the host UIApplication and call the modern
-	/// `openURL:options:completionHandler:` (with `openURL:` as an old-OS
-	/// fallback). The `@convention(c)` pointer must use Obj-C types (`NSURL`,
-	/// `NSDictionary`, `@convention(block)`) — passing a Swift `URL` value
-	/// type through it crashes with SIGSEGV on arm64.
+	/// Launches the host app with `url` as its open-URL payload.
 	private func _openMainApp(_ url: URL, route: OpenRoute, completion: ((Bool) -> Void)? = nil) {
 		NSLog("[PPSignShareExtension] _openMainApp route=%@ url=%@", route.rawValue, url.absoluteString)
-		let modern = NSSelectorFromString("openURL:options:completionHandler:")
-		let legacy = NSSelectorFromString("openURL:")
 
-		var responder: UIResponder? = self
-		while let current = responder {
-			if current.responds(to: modern), let method = class_getInstanceMethod(type(of: current), modern) {
-				typealias OpenURL = @convention(c) (AnyObject, Selector, NSURL, NSDictionary, (@convention(block) (Bool) -> Void)?) -> Void
-				let function = unsafeBitCast(method_getImplementation(method), to: OpenURL.self)
-				let handler: @convention(block) (Bool) -> Void = { [weak self] success in
-					DispatchQueue.main.async {
-						NSLog("[PPSignShareExtension] openURL completion route=%@ success=%@", route.rawValue, success ? "true" : "false")
-						if success {
-							completion?(true)
-						} else {
-							self?._fallbackOpenMainApp(url, route: route, completion: completion)
-						}
-					}
-				}
-				function(current, modern, url as NSURL, NSDictionary(), handler)
-				return
-			}
-			if current.responds(to: legacy), let method = class_getInstanceMethod(type(of: current), legacy) {
-				typealias LegacyOpenURL = @convention(c) (AnyObject, Selector, NSURL) -> Bool
-				let function = unsafeBitCast(method_getImplementation(method), to: LegacyOpenURL.self)
-				let success = function(current, legacy, url as NSURL)
-				NSLog("[PPSignShareExtension] openURL(legacy) route=%@ success=%@", route.rawValue, success ? "true" : "false")
-				DispatchQueue.main.async {
-					if success {
-						completion?(true)
-					} else {
-						self._fallbackOpenMainApp(url, route: route, completion: completion)
-					}
-				}
-				return
-			}
-			responder = current.next
+		// SpringBoard silently drops UIApplication openURL from a share
+		// extension (the completion can even report success while nothing
+		// opens — the white sheet just vanishes). LiveContainer's share
+		// extension therefore launches the host app through
+		// LSApplicationWorkspace with the URL as the FrontBoard payload,
+		// which delivers it to the host's onOpenURL. Same route here.
+		guard let hostBundleID = Bundle.main.bundleIdentifier.map({
+			($0 as NSString).deletingPathExtension
+		}), !hostBundleID.isEmpty,
+			let workspaceClassName = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==")!, encoding: .utf8),
+			let workspaceClass = NSClassFromString(workspaceClassName) as? NSObject.Type,
+			let workspace = workspaceClass.perform(NSSelectorFromString("defaultWorkspace"))?.takeUnretainedValue() as? NSObject,
+			let configClassName = String(data: Data(base64Encoded: "X0xTT3BlbkNvbmZpZ3VyYXRpb24=")!, encoding: .utf8),
+			let configClass = NSClassFromString(configClassName) as? NSObject.Type
+		else {
+			NSLog("[PPSignShareExtension] LSApplicationWorkspace unavailable route=%@; trying extensionContext.open", route.rawValue)
+			_fallbackOpenMainApp(url, route: route, completion: completion)
+			return
 		}
 
-		NSLog("[PPSignShareExtension] No responder handled openURL route=%@; trying extensionContext.open", route.rawValue)
-		_fallbackOpenMainApp(url, route: route, completion: completion)
+		let config = configClass.init()
+		config.setValue(["__PayloadURL": url], forKey: "frontBoardOptions")
+
+		let selector = NSSelectorFromString("openApplicationWithBundleIdentifier:usingConfiguration:completionHandler:")
+		guard workspace.responds(to: selector),
+		      let method = class_getInstanceMethod(type(of: workspace), selector)
+		else {
+			_fallbackOpenMainApp(url, route: route, completion: completion)
+			return
+		}
+		typealias OpenFn = @convention(c) (NSObject, Selector, NSString, NSObject, @convention(block) (Bool, NSError?) -> Void) -> Void
+		let function = unsafeBitCast(method_getImplementation(method), to: OpenFn.self)
+
+		var settled = false
+		let handler: @convention(block) (Bool, NSError?) -> Void = { [weak self] success, error in
+			DispatchQueue.main.async {
+				guard !settled else { return }
+				settled = true
+				NSLog("[PPSignShareExtension] LSApplicationWorkspace open route=%@ success=%@ error=%@",
+				      route.rawValue, success ? "true" : "false", error?.localizedDescription ?? "-")
+				if success {
+					completion?(true)
+				} else {
+					self?._fallbackOpenMainApp(url, route: route, completion: completion)
+				}
+			}
+		}
+		function(workspace, selector, hostBundleID as NSString, config, handler)
+
+		// Never leave the sheet hanging if the completion never fires.
+		DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+			guard !settled else { return }
+			settled = true
+			NSLog("[PPSignShareExtension] LSApplicationWorkspace open timed out route=%@", route.rawValue)
+			self?._fallbackOpenMainApp(url, route: route, completion: completion)
+		}
 	}
 
 	/// Second chance when the responder-chain call reported failure: ask the

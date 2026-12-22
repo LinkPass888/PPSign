@@ -197,6 +197,21 @@ extension InstalledAppState {
 		return _iconCache[bundleID]
 	}
 
+	/// Memory → disk, synchronously. The disk PNG is small and memory-mapped,
+	/// and a hit populates the memory cache, so SwiftUI `body` can call this
+	/// on every redraw and still show the icon in the first frame instead of
+	/// flashing the placeholder while an async task resolves it. Only the
+	/// LSApplicationProxy registry probe stays async (see `icon(for:)`).
+	static func cachedOrDiskIcon(for bundleID: String) -> UIImage? {
+		if let cached = cachedIcon(for: bundleID) { return cached }
+		guard let diskIcon = _iconFromDisk(for: bundleID) else { return nil }
+		_iconLock.lock()
+		_iconCache[bundleID] = diskIcon
+		_iconMissCache.removeValue(forKey: bundleID)
+		_iconLock.unlock()
+		return diskIcon
+	}
+
 	/// Screen scale captured once on the main thread, so background icon
 	/// lookups never access `UIScreen.main` off the main actor.
 	@MainActor

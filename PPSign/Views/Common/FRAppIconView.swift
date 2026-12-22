@@ -208,10 +208,10 @@ private struct _InstalledDeviceIconBody: View {
 
 	var body: some View {
 		Group {
-			// Memory-only read (O(1)): never block SwiftUI `body` on disk or
-			// registry lookups. Disk / LSApplicationProxy resolution runs in
-			// the detached task below and publishes back through `loadedIcon`.
-			if let image = InstalledAppState.cachedIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
+			// Memory/disk read only: the icon shows in the first frame.
+			// The LSApplicationProxy registry probe (first-ever load) runs
+			// in the detached task below and publishes via `loadedIcon`.
+			if let image = InstalledAppState.cachedOrDiskIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
 			} else {
