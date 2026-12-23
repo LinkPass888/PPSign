@@ -730,7 +730,11 @@ struct AppIdQuota {
 /// App ID, the bundle ID suffixed by the team ID (`Application::update_bundle_id`);
 /// extensions are signed with the main app's profile and get none.
 fn app_id_quota(bundle_id: &str, team_id: &str, listing: &ListAppIdsResponse) -> AppIdQuota {
-    let main_id = format!("{bundle_id}.{team_id}");
+    // `sign_app` strips a team suffix already on the bundle ID before adding
+    // its own, so an already-resigned app must not be suffixed twice here.
+    let suffix = format!(".{team_id}");
+    let base = bundle_id.strip_suffix(&suffix).unwrap_or(bundle_id);
+    let main_id = format!("{base}.{team_id}");
     let new_ids = if listing.app_ids.iter().any(|a| a.identifier == main_id) {
         Vec::new()
     } else {
@@ -1250,6 +1254,20 @@ mod app_id_quota_tests {
         assert!(quota.new_ids.is_empty());
         assert_eq!(quota.available, Some(8));
         assert_eq!(quota.next_expiry, Some(1_800_000_100));
+    }
+
+    #[test]
+    fn a_team_suffixed_bundle_id_is_not_suffixed_twice() {
+        let quota = app_id_quota(
+            "com.example.App.TEAM123456",
+            "TEAM123456",
+            &listing(
+                vec![app_id("com.example.App.TEAM123456", Some(1_800_000_500))],
+                Some(8),
+            ),
+        );
+        assert!(quota.new_ids.is_empty());
+        assert_eq!(quota.available, Some(8));
     }
 
     #[test]

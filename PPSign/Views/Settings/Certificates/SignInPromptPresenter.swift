@@ -20,6 +20,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 		case twoFactor
 		case team
 		case certs
+		case appIDQuota
 	}
 
 	private static let _retryDelay: TimeInterval = 0.1
@@ -34,6 +35,8 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 	private var _twoFactor: TwoFactorRequest?
 	private var _teams: [TeamChoice]?
 	private var _certs: [(serial: String, name: String, machine: String)]?
+	private var _quotaPrompt: AppIDQuotaPrompt?
+	private var _quotaContinuation: CheckedContinuation<Bool, Never>?
 	private var _isPresenting = false
 	private var _isDismissing = false
 	private var _retryGeneration = 0
@@ -63,6 +66,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 		if _twoFactor != nil { return .twoFactor }
 		if _certs != nil { return .certs }
 		if _teams != nil { return .team }
+		if _quotaPrompt != nil { return .appIDQuota }
 		return nil
 	}
 
@@ -80,6 +84,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 
 		// Drop a host that UIKit already removed from the hierarchy.
 		if let host = _host, !_isPresenting, !_isDismissing, host.presentingViewController == nil {
+			if _kind == .appIDQuota { _finishQuota(false) }
 			_host = nil
 			_kind = nil
 		}
@@ -104,6 +109,21 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 				return
 			}
 			_presentCertAlert(certs)
+			return
+		}
+
+		if kind == .appIDQuota, let prompt = _quotaPrompt {
+			if let host = _host, _kind == .appIDQuota {
+				guard !_isDismissing else { return }
+				host.rootView = _quotaContent(for: prompt)
+				return
+			}
+			guard !_isPresenting, !_isDismissing else { return }
+			if _host != nil || _alert != nil {
+				_dismiss()
+				return
+			}
+			_presentAppIDQuota(prompt)
 			return
 		}
 
@@ -138,6 +158,98 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 		}
 
 		_present(kind)
+	}
+
+	// MARK: - App ID consumption confirmation
+
+	/// Shows the App ID consumption sheet over whatever is on screen (including
+	/// SigningView's full-screen cover) and waits for Install or Cancel.
+	@MainActor
+	func confirmAppIDQuota(_ prompt: AppIDQuotaPrompt) async -> Bool {
+		await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+			_quotaPrompt = prompt
+			_quotaContinuation = continuation
+			_retryCount = 0
+			_reconcile()
+			// Never leave signing waiting if no window can present the sheet.
+			DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+				MainActor.assumeIsolated {
+					guard let self, self._quotaContinuation != nil, self._host == nil,
+					      self._twoFactor == nil, self._teams == nil, self._certs == nil else { return }
+					self._finishQuota(false)
+				}
+			}
+		}
+	}
+
+	func answerAppIDQuota(_ accepted: Bool) {
+		guard _quotaContinuation != nil else { return }
+		_finishQuota(accepted)
+		if _kind == .appIDQuota { _dismiss() }
+	}
+
+	private func _finishQuota(_ accepted: Bool) {
+		let continuation = _quotaContinuation
+		_quotaContinuation = nil
+		_quotaPrompt = nil
+		continuation?.resume(returning: accepted)
+	}
+
+	private func _presentAppIDQuota(_ prompt: AppIDQuotaPrompt) {
+		guard let presenter = _presenter() else {
+			_scheduleRetry()
+			return
+		}
+		guard !presenter.isBeingDismissed, !presenter.isBeingPresented,
+		      presenter.transitionCoordinator == nil, presenter.presentedViewController == nil
+		else {
+			_scheduleRetry()
+			return
+		}
+
+		let host = UIHostingController(rootView: _quotaContent(for: prompt))
+		host.overrideUserInterfaceStyle = presenter.view.window?.overrideUserInterfaceStyle ?? .unspecified
+		host.modalPresentationStyle = .pageSheet
+		if let sheet = host.sheetPresentationController {
+			sheet.detents = [.medium()]
+			sheet.prefersGrabberVisible = false
+			sheet.prefersEdgeAttachedInCompactHeight = true
+		}
+		host.presentationController?.delegate = self
+
+		_host = host
+		_kind = .appIDQuota
+		_isPresenting = true
+
+		presenter.present(host, animated: true) { [weak self] in
+			MainActor.assumeIsolated {
+				guard let self else { return }
+				host.presentationController?.delegate = self
+				self._isPresenting = false
+				self._reconcile()
+			}
+		}
+
+		// UIKit drops a presentation when another transition starts in the same
+		// turn and its completion never fires; recover instead of getting stuck.
+		DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+			MainActor.assumeIsolated {
+				guard let self, self._isPresenting, self._host === host else { return }
+				self._isPresenting = false
+				if host.presentingViewController == nil {
+					if self._kind == .appIDQuota { self._finishQuota(false) }
+					self._host = nil
+					self._kind = nil
+				}
+				self._reconcile()
+			}
+		}
+	}
+
+	private func _quotaContent(for prompt: AppIDQuotaPrompt) -> AnyView {
+		AnyView(AppIDQuotaPromptView(prompt: prompt) { [weak self] accepted in
+			self?.answerAppIDQuota(accepted)
+		})
 	}
 
 	// MARK: - Present / dismiss
@@ -315,6 +427,7 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 		}
 		guard let host = _host, !_isDismissing else { return }
 		_isDismissing = true
+		if _kind == .appIDQuota { _finishQuota(false) }
 
 		let finish: () -> Void = { [weak self, weak host] in
 			MainActor.assumeIsolated {
@@ -362,6 +475,8 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 			inner = AnyView(TeamPromptView(choices: _teams ?? []))
 		case .certs:
 			inner = AnyView(EmptyView())
+		case .appIDQuota:
+			inner = AnyView(EmptyView())
 		}
 		return AnyView(
 			ZStack {
@@ -393,6 +508,8 @@ final class SignInPromptPresenter: NSObject, UIAdaptivePresentationControllerDel
 			if _teams != nil { RustEngine.shared.answerTeam(nil) }
 		case .certs:
 			if _certs != nil { RustEngine.shared.answerCert(nil) }
+		case .appIDQuota:
+			if _quotaPrompt != nil || _quotaContinuation != nil { _finishQuota(false) }
 		case nil:
 			break
 		}
@@ -497,5 +614,134 @@ private struct TeamPromptView: View {
 				}
 			}
 		}
+	}
+}
+
+
+// MARK: - App ID consumption prompt
+
+struct AppIDQuotaPrompt: Equatable {
+	let newIDs: [String]
+	let available: Int?
+	let max: Int?
+	let nextExpiry: Date?
+
+	var cost: Int { newIDs.count }
+
+	var remainingAfter: Int? {
+		guard let available else { return nil }
+		return max(0, available - cost)
+	}
+
+	var isInsufficient: Bool {
+		guard let available else { return false }
+		return cost > available
+	}
+}
+
+private struct AppIDQuotaPromptView: View {
+	let prompt: AppIDQuotaPrompt
+	let onAnswer: (Bool) -> Void
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 16) {
+			HStack(spacing: 12) {
+				Image(systemName: "number")
+					.font(.headline.weight(.bold))
+					.foregroundStyle(Color.accentColor)
+					.frame(width: 34, height: 34)
+					.background(
+						Color.accentColor.opacity(0.14),
+						in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+					)
+				Text(.localized("App IDs Required by This App"))
+					.font(.title3.weight(.bold))
+					.lineLimit(1)
+					.minimumScaleFactor(0.75)
+				Spacer(minLength: 4)
+				Button {
+					onAnswer(false)
+				} label: {
+					Image(systemName: "xmark")
+						.font(.footnote.weight(.bold))
+						.foregroundStyle(.secondary)
+						.frame(width: 32, height: 32)
+						.background(Color(uiColor: .tertiarySystemFill), in: Circle())
+				}
+				.buttonStyle(.plain)
+				.accessibilityLabel(String.localized("Close"))
+			}
+
+			HStack(spacing: 8) {
+				_stat(value: "\(prompt.cost)", label: .localized("Consumed"))
+				_stat(value: prompt.available.map { String($0) } ?? "—", label: .localized("Remaining"))
+				_stat(value: prompt.remainingAfter.map { String($0) } ?? "—", label: .localized("After Install"))
+			}
+
+			Text(_message)
+				.font(.subheadline)
+				.foregroundStyle(prompt.isInsufficient ? Color.red : Color.secondary)
+				.fixedSize(horizontal: false, vertical: true)
+
+			Spacer(minLength: 0)
+
+			Button {
+				onAnswer(true)
+			} label: {
+				Label(.localized("Install"), systemImage: "arrow.down.app")
+					.frame(maxWidth: .infinity)
+			}
+			.buttonStyle(.appProminent)
+			.disabled(prompt.isInsufficient)
+
+			Button {
+				onAnswer(false)
+			} label: {
+				Text(.localized("Cancel"))
+					.frame(maxWidth: .infinity)
+			}
+			.buttonStyle(.appSecondary)
+		}
+		.padding(20)
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+	}
+
+	private func _stat(value: String, label: String) -> some View {
+		VStack(spacing: 4) {
+			Text(value)
+				.font(.title.weight(.bold))
+				.monospacedDigit()
+				.lineLimit(1)
+				.minimumScaleFactor(0.7)
+			Text(label)
+				.font(.footnote)
+				.foregroundStyle(.secondary)
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+		}
+		.frame(maxWidth: .infinity)
+		.padding(.vertical, 14)
+		.background(
+			Color(uiColor: .secondarySystemBackground),
+			in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+		)
+		.overlay(
+			RoundedRectangle(cornerRadius: 14, style: .continuous)
+				.strokeBorder(Color(uiColor: .separator).opacity(0.4), lineWidth: 0.5)
+		)
+	}
+
+	private var _message: String {
+		if prompt.cost == 0 {
+			return .localized("Your Apple ID already has every App ID this app needs. Installing it consumes no App IDs.")
+		}
+		if let available = prompt.available, prompt.cost > available {
+			return .localized("Not enough App IDs left: this app needs %lld but only %lld remain. Delete an unused App ID or wait for one to expire before installing.", prompt.cost, available)
+		}
+		let ids = prompt.newIDs.joined(separator: ", ")
+		if ids.isEmpty {
+			return .localized("Installing this app will register %lld new App ID.", prompt.cost)
+		}
+		return .localized("Installing this app will register %lld new App ID for your Apple ID: %@", prompt.cost, ids)
 	}
 }

@@ -20,10 +20,12 @@ struct AppleIDSettingsView: View {
 	@State private var _customAnisette = ""
 	@State private var _anisetteIsCustom = false
 	@State private var _confirmingDelete: AppleAccount?
+	@AppStorage(AppIDQuotaPromptMode.storageKey) private var _quotaPromptMode: AppIDQuotaPromptMode = .always
 
 	var body: some View {
 		NBList(.localized("Apple ID")) {
 			_accountsSection
+			_appIDConfirmationSection
 			NBSection(.localized("Developer")) {
 				NavigationLink {
 					DevCertificatesView()
@@ -128,6 +130,21 @@ struct AppleIDSettingsView: View {
 			}
 		} footer: {
 			Text(.localized("Sign and install with your own Apple ID, refreshed every 7 days. Passwords are stored in the Keychain on this device and sent only to Apple when signing in."))
+		}
+	}
+
+	// MARK: App ID confirmation
+
+	@ViewBuilder
+	private var _appIDConfirmationSection: some View {
+		NBSection(.localized("App ID Confirmation")) {
+			Picker(.localized("Before Apple ID Signing"), selection: $_quotaPromptMode) {
+				Text(.localized("Always")).tag(AppIDQuotaPromptMode.always)
+				Text(.localized("Only When Consuming App IDs")).tag(AppIDQuotaPromptMode.nonzero)
+				Text(.localized("Off")).tag(AppIDQuotaPromptMode.off)
+			}
+		} footer: {
+			Text(.localized("Ask before signing an app with your Apple ID how many App IDs it will consume. Choose whether to still ask when it consumes none, or turn the prompt off entirely."))
 		}
 	}
 

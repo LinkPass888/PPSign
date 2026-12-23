@@ -9,6 +9,45 @@
 import Foundation
 import SideInstallerFFI
 
+/// What signing an app with the Apple ID would cost in App IDs, from
+/// `si_appid_quota` (lists the team's App IDs; registers nothing).
+struct AppIDQuota: Equatable {
+	/// Bundle IDs (team suffix included) that signing would register.
+	let newIDs: [String]
+	/// How many more App IDs Apple says the team can register now; nil when unknown.
+	let available: Int?
+	/// The team's App ID limit; nil when Apple doesn't say.
+	let max: Int?
+	/// When the team's soonest App ID expires, freeing its slot.
+	let nextExpiry: Date?
+}
+
+/// When to show the App ID consumption confirmation before Apple ID signing.
+enum AppIDQuotaPromptMode: String, CaseIterable, Identifiable {
+	case always
+	case nonzero
+	case off
+
+	static let storageKey = "PPSign.appIDQuotaPromptMode"
+
+	var id: String { rawValue }
+
+	static var current: AppIDQuotaPromptMode {
+		guard let raw = UserDefaults.standard.string(forKey: storageKey),
+		      let mode = AppIDQuotaPromptMode(rawValue: raw)
+		else { return .always }
+		return mode
+	}
+
+	func shouldShow(cost: Int) -> Bool {
+		switch self {
+		case .always: return true
+		case .nonzero: return cost > 0
+		case .off: return false
+		}
+	}
+}
+
 extension RustEngine {
 	struct DevCertificate: Identifiable, Equatable {
 		let name: String
@@ -157,6 +196,28 @@ extension RustEngine {
 				enabledFeatures: entry["enabled_features"] as? [String] ?? []
 			)
 		}
+	}
+
+	/// Lists the selected team's App IDs and reports what signing an app with
+	/// `bundleID` would cost: which App ID `si_sign_ipa` would register and how
+	/// many slots remain. Registers nothing.
+	func appIDQuota(bundleID: String) async throws -> AppIDQuota {
+		try await _ensureSession()
+		guard let session else {
+			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
+		}
+		let json = try await Self._jsonCall { out, error in
+			si_appid_quota(session, bundleID, out, error)
+		}
+		guard let object = json as? [String: Any] else {
+			throw RustEngineError(message: .localized("Couldn't read the App ID quota."))
+		}
+		return AppIDQuota(
+			newIDs: object["new_ids"] as? [String] ?? [],
+			available: (object["available"] as? NSNumber)?.intValue,
+			max: (object["max"] as? NSNumber)?.intValue,
+			nextExpiry: Self._date(object["next_expiry"])
+		)
 	}
 
 	/// Enables capabilities; returns per-capability results JSON.

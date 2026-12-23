@@ -430,6 +430,8 @@ extension SigningView {
 				}
 			} catch {
 				_isSigning = false
+				// Cancelling the App ID consumption prompt is not a failure.
+				if error is AppleIDSignerError { return }
 				if !SigningLog.shared.hasRecordedFailure {
 					SigningLog.shared.recordFailure(error)
 				}

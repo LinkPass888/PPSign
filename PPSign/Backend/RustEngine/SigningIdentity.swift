@@ -58,6 +58,14 @@ enum SigningIdentityStore {
 
 // MARK: - Apple ID signing pipeline
 
+enum AppleIDSignerError: LocalizedError {
+	case cancelled
+
+	var errorDescription: String? {
+		.localized("Cancelled")
+	}
+}
+
 enum AppleIDSigner {
 	// Developer certificate list cache, keyed by account + team. Avoids a
 	// network round-trip (and possibly a certificate session sign-in) before
@@ -97,6 +105,25 @@ enum AppleIDSigner {
 		return nil
 	}
 
+	/// Shows the App ID consumption confirmation when the user's setting asks
+	/// for it. Throws `AppleIDSignerError.cancelled` when the user cancels.
+	@MainActor
+	private static func _confirmAppIDConsumption(bundleID: String, engine: RustEngine) async throws {
+		let mode = AppIDQuotaPromptMode.current
+		guard mode != .off else { return }
+		let quota = try await engine.appIDQuota(bundleID: bundleID)
+		guard mode.shouldShow(cost: quota.newIDs.count) else { return }
+		let accepted = await SignInPromptPresenter.shared.confirmAppIDQuota(
+			AppIDQuotaPrompt(
+				newIDs: quota.newIDs,
+				available: quota.available,
+				max: quota.max,
+				nextExpiry: quota.nextExpiry
+			)
+		)
+		guard accepted else { throw AppleIDSignerError.cancelled }
+	}
+
 	/// Signs `app` with the signed-in Apple ID through the Rust engine and
 	/// registers the result as a Signed library entry, mirroring the
 	/// certificate pipeline's layout (Signed/<uuid>/<App>.app).
@@ -117,6 +144,12 @@ enum AppleIDSigner {
 			}
 			guard let sourceURL = Storage.shared.getAppDirectory(for: app) else {
 				throw RustEngineError(message: .localized("App bundle not found"))
+			}
+
+			// Ask before signing: how many App IDs Apple would register for this
+			// app, and whether the team has enough left.
+			if let bundleID = Bundle(url: sourceURL)?.bundleIdentifier ?? app.identifier {
+				try await _confirmAppIDConsumption(bundleID: bundleID, engine: engine)
 			}
 
 			// Like SideInstaller: when the team already has a certificate but
@@ -204,6 +237,7 @@ enum AppleIDSigner {
 			InstallHistory.shared.record(signed, .signed)
 			return signed
 		} catch {
+			if error is AppleIDSignerError { throw error }
 			log.recordFailure(error)
 			if watchLeft {
 				log.error(ErrorSummary.watchPlaceholderHint)

@@ -832,9 +832,11 @@ class DownloadManager: NSObject, ObservableObject {
 					Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 				}
 			case .failure(let error):
-				// Keep the import so it can still be signed by hand.
-				self.report(for: download, status: "❌ \(String.localized("Signing failed"))") {
-					Toast.error(error.localizedDescription, duration: error is EscapeScanGate.Held ? .long : .sticky)
+				if !(error is AppleIDSignerError) {
+					// Keep the import so it can still be signed by hand.
+					self.report(for: download, status: "❌ \(String.localized("Signing failed"))") {
+						Toast.error(error.localizedDescription, duration: error is EscapeScanGate.Held ? .long : .sticky)
+					}
 				}
 			}
 
