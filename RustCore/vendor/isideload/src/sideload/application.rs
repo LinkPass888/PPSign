@@ -391,7 +391,7 @@ impl Application {
     pub async fn apply_special_app_behavior(
         &mut self,
         special: &Option<SpecialApp>,
-        group_identifier: &str,
+        group_identifiers: &[String],
         cert: &CertificateIdentity,
         device_udid: Option<&str>,
         pairing_file: Option<&[u8]>,
@@ -400,7 +400,7 @@ impl Application {
             return Ok(());
         };
 
-        self.set_alt_info(special, group_identifier, device_udid);
+        self.set_alt_info(special, group_identifiers, device_udid);
 
         if matches!(
             special,
@@ -489,15 +489,20 @@ impl Application {
     fn set_alt_info(
         &mut self,
         special: &SpecialApp,
-        group_identifier: &str,
+        group_identifiers: &[String],
         device_udid: Option<&str>,
     ) {
         if matches!(
             special,
             SpecialApp::SideStoreLc | SpecialApp::SideStore | SpecialApp::AltStore
         ) {
-            let app_groups =
-                plist::Value::Array(vec![plist::Value::String(group_identifier.to_string())]);
+            let app_groups = plist::Value::Array(
+                group_identifiers
+                    .iter()
+                    .cloned()
+                    .map(plist::Value::String)
+                    .collect(),
+            );
             self.bundle.app_info.insert("ALTAppGroups".to_string(), app_groups.clone());
             // Each extension reads the group from its own Info.plist. The widget
             // in AltStore and in SideStore releases up to 0.7.0-alpha opens the
@@ -575,6 +580,11 @@ mod tests {
     use super::*;
 
     const GROUP: &str = "group.com.rileytestut.AltStore.TEAMID";
+    const SIDE_STORE_GROUP: &str = "group.com.SideStore.SideStore.TEAMID";
+
+    fn one_group(identifier: &str) -> Vec<String> {
+        vec![identifier.to_string()]
+    }
 
     /// An `.app` with a widget extension, in its own temp directory that goes
     /// away with it.
@@ -848,7 +858,7 @@ mod tests {
     fn app_groups_reach_the_extensions() {
         for special in [SpecialApp::SideStore, SpecialApp::SideStoreLc, SpecialApp::AltStore] {
             let mut test = TestApp::new(&[("CFBundleIdentifier", "com.example.app")]);
-            test.app.set_alt_info(&special, GROUP, Some("UDID"));
+            test.app.set_alt_info(&special, &one_group(GROUP), Some("UDID"));
 
             assert_eq!(test.main_value("ALTAppGroups"), Some(&groups()), "{special}");
             assert_eq!(test.widget_value("ALTAppGroups"), Some(&groups()), "{special}");
@@ -856,10 +866,22 @@ mod tests {
     }
 
     #[test]
+    fn side_store_lc_gets_both_app_groups_on_the_app_and_extensions() {
+        let identifiers = vec![SIDE_STORE_GROUP.to_string(), GROUP.to_string()];
+        let mut test = TestApp::new(&[("CFBundleIdentifier", "com.example.app")]);
+        test.app
+            .set_alt_info(&SpecialApp::SideStoreLc, &identifiers, Some("UDID"));
+
+        let expected = plist::Value::Array(vec![SIDE_STORE_GROUP.into(), GROUP.into()]);
+        assert_eq!(test.main_value("ALTAppGroups"), Some(&expected));
+        assert_eq!(test.widget_value("ALTAppGroups"), Some(&expected));
+    }
+
+    #[test]
     fn other_apps_get_no_app_groups() {
         for special in [SpecialApp::StikStore, SpecialApp::LiveContainer] {
             let mut test = TestApp::new(&[("CFBundleIdentifier", "com.example.app")]);
-            test.app.set_alt_info(&special, GROUP, Some("UDID"));
+            test.app.set_alt_info(&special, &one_group(GROUP), Some("UDID"));
 
             assert_eq!(test.main_value("ALTAppGroups"), None, "{special}");
             assert_eq!(test.widget_value("ALTAppGroups"), None, "{special}");
@@ -874,12 +896,13 @@ mod tests {
         ];
 
         let mut test = TestApp::new(&shipped);
-        test.app.set_alt_info(&SpecialApp::AltStore, GROUP, Some("DEVICE-UDID"));
+        test.app
+            .set_alt_info(&SpecialApp::AltStore, &one_group(GROUP), Some("DEVICE-UDID"));
         assert_eq!(test.main_value("ALTDeviceID"), Some(&"DEVICE-UDID".into()));
         assert_eq!(test.widget_value("ALTDeviceID"), None);
 
         let mut test = TestApp::new(&shipped);
-        test.app.set_alt_info(&SpecialApp::AltStore, GROUP, None);
+        test.app.set_alt_info(&SpecialApp::AltStore, &one_group(GROUP), None);
         assert_eq!(test.main_value("ALTDeviceID"), Some(&"SHIPPED-UDID".into()));
     }
 
@@ -942,7 +965,8 @@ mod tests {
     #[test]
     fn only_altstore_gets_the_device_udid() {
         let mut test = TestApp::new(&[("CFBundleIdentifier", "com.SideStore.SideStore")]);
-        test.app.set_alt_info(&SpecialApp::SideStore, GROUP, Some("UDID"));
+        test.app
+            .set_alt_info(&SpecialApp::SideStore, &one_group(GROUP), Some("UDID"));
 
         assert_eq!(test.main_value("ALTDeviceID"), None);
     }

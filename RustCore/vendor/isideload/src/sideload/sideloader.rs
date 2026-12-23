@@ -68,6 +68,28 @@ fn renews_own_app_id(app: &SpecialApp) -> bool {
     !matches!(app, SpecialApp::LiveContainer)
 }
 
+/// The App Groups `app`'s App IDs are assigned, in order.
+///
+/// LiveContainer (standalone and in SideStore+LiveContainer) gets both
+/// SideStore's and AltStore's groups, as its official entitlements do. The
+/// SideStore group comes first: it is the active shared container, so any
+/// existing LiveContainer keeps reading its data from it, while the empty
+/// AltStore group is there for JIT-less tools that refuse the active one
+/// (issue #1). Every other app keeps its single group.
+fn app_group_identifiers(
+    special: Option<&SpecialApp>,
+    main_app_id: &str,
+    team_id: &str,
+) -> Vec<String> {
+    match special {
+        Some(SpecialApp::LiveContainer) | Some(SpecialApp::SideStoreLc) => vec![
+            format!("group.com.SideStore.SideStore.{team_id}"),
+            format!("group.com.rileytestut.AltStore.{team_id}"),
+        ],
+        _ => vec![format!("group.{main_app_id}")],
+    }
+}
+
 pub struct Sideloader {
     team_selection: TeamSelection,
     storage: Box<dyn SideloadingStorage>,
@@ -203,25 +225,27 @@ impl Sideloader {
             let main_app_id_str = format!("{}.{}", base_bundle_id, team.team_id);
             app.update_bundle_id(&main_bundle_id, &main_app_id_str)?;
 
-            let group_identifier = format!(
-                "group.{}",
-                if Some(SpecialApp::SideStoreLc) == special {
-                    format!("com.SideStore.SideStore.{}", team.team_id)
-                } else {
-                    main_app_id_str.clone()
-                }
-            );
+            let group_identifiers =
+                app_group_identifiers(special.as_ref(), &main_app_id_str, &team.team_id);
 
-            let (mut app_ids, app_group) = try_join(
+            let (mut app_ids, app_groups) = try_join(
                 app.register_app_ids(&mut app_id_session, &team),
                 async {
                     if !app_group {
                         return Ok(None);
                     }
-                    group_session
-                        .ensure_app_group(&team, &main_app_name, &group_identifier, None)
-                        .await
-                        .map(Some)
+                    // One after another: each `ensure_app_group` lists the
+                    // team's groups first, so running them in parallel could
+                    // race to add the same group twice.
+                    let mut app_groups = Vec::with_capacity(group_identifiers.len());
+                    for identifier in &group_identifiers {
+                        app_groups.push(
+                            group_session
+                                .ensure_app_group(&team, &main_app_name, identifier, None)
+                                .await?,
+                        );
+                    }
+                    Ok(Some(app_groups))
                 },
             )
             .await?;
@@ -240,12 +264,12 @@ impl Sideloader {
             // Each App ID is configured on its own session, all at once.
             try_join_all(app_ids.iter_mut().map(|app_id| {
                 let mut session = app_id_session.clone();
-                let (team, app_group) = (&team, &app_group);
+                let (team, app_groups) = (&team, &app_groups);
                 async move {
-                    if let Some(app_group) = app_group {
+                    if let Some(app_groups) = app_groups {
                         app_id.ensure_group_feature(&mut session, team).await?;
                         session
-                            .assign_app_group(team, app_group, app_id, None)
+                            .assign_app_groups(team, app_groups, app_id, None)
                             .await?;
                     }
                     if memory_limit != MemoryLimit::Off {
@@ -266,10 +290,10 @@ impl Sideloader {
             .await?;
 
             info!("App IDs configured");
-            Ok::<_, Report>((app, special, group_identifier, main_app_id))
+            Ok::<_, Report>((app, special, group_identifiers, main_app_id))
         };
 
-        let ((), cert_identity, (mut app, special, group_identifier, main_app_id)) =
+        let ((), cert_identity, (mut app, special, group_identifiers, main_app_id)) =
             try_join3(registration, certificate, bundle).await?;
 
         // The profile has to come after the device and App IDs are set up; the
@@ -279,7 +303,7 @@ impl Sideloader {
             async {
                 app.apply_special_app_behavior(
                     &special,
-                    &group_identifier,
+                    &group_identifiers,
                     &cert_identity,
                     register_device.map(|(_, udid)| udid),
                     pairing_file,
@@ -464,7 +488,7 @@ impl Sideloader {
 
 #[cfg(test)]
 mod tests {
-    use super::{MemoryLimit, SpecialApp};
+    use super::{MemoryLimit, SpecialApp, app_group_identifiers};
 
     #[test]
     fn memory_limit_leaves_out_the_app_stores_that_refresh_themselves() {
@@ -485,5 +509,37 @@ mod tests {
         for limit in [Off, Required, Preferred] {
             assert_eq!(limit.for_app(None), limit);
         }
+    }
+
+    #[test]
+    fn app_group_identifiers_give_live_container_both_groups_in_order() {
+        let team = "TEAM123456";
+        let side_store = format!("group.com.SideStore.SideStore.{team}");
+        let alt_store = format!("group.com.rileytestut.AltStore.{team}");
+        let lc_id = format!("com.kdt.livecontainer.{team}");
+
+        for special in [SpecialApp::LiveContainer, SpecialApp::SideStoreLc] {
+            assert_eq!(
+                app_group_identifiers(Some(&special), &lc_id, team),
+                vec![side_store.clone(), alt_store.clone()],
+                "{special}"
+            );
+        }
+        assert_eq!(
+            app_group_identifiers(Some(&SpecialApp::SideStore), &format!("com.SideStore.SideStore.{team}"), team),
+            vec![side_store.clone()]
+        );
+        assert_eq!(
+            app_group_identifiers(Some(&SpecialApp::AltStore), &format!("com.rileytestut.AltStore.{team}"), team),
+            vec![alt_store]
+        );
+        assert_eq!(
+            app_group_identifiers(Some(&SpecialApp::StikStore), &format!("app.stik.store.{team}"), team),
+            vec![format!("group.app.stik.store.{team}")]
+        );
+        assert_eq!(
+            app_group_identifiers(None, &format!("com.example.app.{team}"), team),
+            vec![format!("group.com.example.app.{team}")]
+        );
     }
 }

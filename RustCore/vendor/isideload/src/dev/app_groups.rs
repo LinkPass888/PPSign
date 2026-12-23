@@ -70,16 +70,25 @@ pub trait AppGroupsApi {
         Ok(app_group)
     }
 
-    async fn assign_app_group(
+    /// Assigns `app_groups` to the App ID in a single request. The endpoint
+    /// replaces the App ID's whole list of app groups, so passing only one
+    /// group would drop any others it already had.
+    async fn assign_app_groups(
         &mut self,
         team: &DeveloperTeam,
-        app_group: &AppGroup,
+        app_groups: &[AppGroup],
         app_id: &AppId,
         device_type: impl Into<Option<DeveloperDeviceType>> + Send,
     ) -> Result<(), Report> {
+        let application_groups = plist::Value::Array(
+            app_groups
+                .iter()
+                .map(|group| plist::Value::String(group.application_group.clone()))
+                .collect(),
+        );
         let body = plist!(dict {
             "teamId": &team.team_id,
-            "applicationGroups": &app_group.application_group,
+            "applicationGroups": application_groups,
             "appIdId": &app_id.app_id_id,
         });
 
@@ -89,9 +98,20 @@ pub trait AppGroupsApi {
                 body,
             )
             .await
-            .context("Failed to assign developer app group")?;
+            .context("Failed to assign developer app groups")?;
 
         Ok(())
+    }
+
+    async fn assign_app_group(
+        &mut self,
+        team: &DeveloperTeam,
+        app_group: &AppGroup,
+        app_id: &AppId,
+        device_type: impl Into<Option<DeveloperDeviceType>> + Send,
+    ) -> Result<(), Report> {
+        self.assign_app_groups(team, std::slice::from_ref(app_group), app_id, device_type)
+            .await
     }
 
     async fn ensure_app_group(
