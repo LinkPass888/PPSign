@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="repo-icon.png" width="128" alt="PPSign">
+  <img src=".github/images/icon-rounded.svg" width="128" alt="PPSign">
 </p>
 
 <h1 align="center">PPSign</h1>
