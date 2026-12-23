@@ -70,9 +70,9 @@ struct SourcesAddView: View {
 			formContent
 				.toolbar { toolbarContent }
 				.animation(.default, value: _filteredRecommendedSourcesData.map { $0.data.id ?? "" })
-				.alert("Failed to Load PPSign Repos", isPresented: $_showRyukErrorAlert) {
+				.alert(.localized("Failed to Load PPSign Repos"), isPresented: $_showRyukErrorAlert) {
 					Button("OK", role: .cancel) { }
-					Button("Retry") {
+					Button(.localized("Retry")) {
 						Task {
 							await _fetchRyukReposList()
 						}
@@ -173,19 +173,19 @@ struct SourcesAddView: View {
 					Image(systemName: "bolt.fill")
 						.foregroundColor(.orange)
 					VStack(alignment: .leading, spacing: 2) {
-						Text("PPSign Repos")
+						Text(.localized("PPSign Repos"))
 							.font(.headline)
 							.foregroundColor(.primary)
 						if ryukReposCount > 0 {
-							Text("Add \(ryukReposCount) curated repositories")
+							Text(.localized("Add %lld curated repositories", arguments: ryukReposCount))
 								.font(.caption)
 								.foregroundColor(.secondary)
 						} else if ryukReposFetchError != nil {
-							Text("Tap to retry loading repositories")
+							Text(.localized("Tap to retry loading repositories"))
 								.font(.caption)
 								.foregroundColor(.red)
 						} else {
-							Text("Loading repositories...")
+							Text(.localized("Loading repositories..."))
 								.font(.caption)
 								.foregroundColor(.secondary)
 						}
@@ -213,7 +213,7 @@ struct SourcesAddView: View {
 				Text(error)
 					.foregroundColor(.red)
 			} else {
-				Text("Add a collection of popular repositories.")
+				Text(.localized("Add a collection of popular repositories."))
 			}
 		}
 	}

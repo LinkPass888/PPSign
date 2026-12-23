@@ -111,7 +111,7 @@ struct LibraryView: View {
                                     }
                                 }
                                 Button(action: selectAllApps) {
-                                    Text("Select All")
+                                    Text(.localized("Select All"))
                                 }
                             }
                         } else {

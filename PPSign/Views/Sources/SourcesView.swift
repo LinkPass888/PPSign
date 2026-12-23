@@ -297,7 +297,7 @@ struct SourcesView: View {
 						}
 					}
 					Button(action: selectAllSources) {
-						Text("Select All")
+						Text(.localized("Select All"))
 					}
 				}
 			} else {
