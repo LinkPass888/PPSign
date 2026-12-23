@@ -234,13 +234,21 @@ extension InstalledAppState {
 	/// registry, two per runloop hop on the main thread where the probe
 	/// is fast. Unchanged apps never touch the registry again.
 	static func validateIcons(apps: [(bundleID: String, version: String?)], scale: CGFloat? = nil) {
-		let versions = _iconVersions()
-		let stale = apps.filter { app in
-			if cachedOrDiskIcon(for: app.bundleID) == nil { return true }
-			guard let version = app.version else { return false }
-			return versions[app.bundleID] != version
+		// Stale check (disk reads) off the main thread; only new bundle
+		// IDs and version changes ever reach the registry step below.
+		DispatchQueue.global(qos: .utility).async {
+			let versions = _iconVersions()
+			let stale = apps.filter { app in
+				if cachedOrDiskIcon(for: app.bundleID) == nil { return true }
+				guard let version = app.version else { return false }
+				return versions[app.bundleID] != version
+			}
+			guard !stale.isEmpty else { return }
+			_enqueueValidation(stale, scale: scale)
 		}
-		guard !stale.isEmpty else { return }
+	}
+
+	private static func _enqueueValidation(_ stale: [(bundleID: String, version: String?)], scale: CGFloat?) {
 		_prewarmQueueLock.lock()
 		for app in stale where !_prewarmQueued.contains(app.bundleID) {
 			_prewarmQueued.insert(app.bundleID)
