@@ -289,7 +289,7 @@ extension InstalledAppState {
 			if let url = _iconDiskURL(for: id) {
 				try? FileManager.default.removeItem(at: url)
 			}
-			if _ = icon(for: id, scale: scale), let version {
+			if icon(for: id, scale: scale) != nil, let version {
 				versions[id] = version
 			}
 		}
