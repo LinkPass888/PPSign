@@ -183,7 +183,6 @@ private struct _InstalledDeviceIconBody: View {
 
 	@Environment(\.displayScale) private var displayScale
 	@StateObject private var sourceLoader = SourceIconLoader()
-	@ObservedObject private var iconNotifier = InstalledIconNotifier.shared
 	@State private var loadedIcon: UIImage?
 	@State private var deviceLookupFinished = false
 
@@ -192,7 +191,7 @@ private struct _InstalledDeviceIconBody: View {
 			// Memory read only: no file IO or registry probe on the main thread.
 			// The LSApplicationProxy registry probe (first-ever load) runs
 			// in the detached task below and publishes via `loadedIcon`.
-			if let image = { _ = iconNotifier.generation; return InstalledAppState.cachedIcon(for: bundleID) }() ?? loadedIcon ?? sourceLoader.image {
+			if let image = InstalledAppState.cachedIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
 			} else if deviceLookupFinished, let localApp {
@@ -214,9 +213,20 @@ private struct _InstalledDeviceIconBody: View {
 			}
 			loadedIcon = nil
 			let scale = displayScale
-			let resolved = await Task.detached(priority: .userInitiated) {
-				InstalledAppState.icon(for: bundleID, scale: scale)
-			}.value
+			// Unstructured so a list rebuild cancelling this row's task
+			// cannot discard the result; the cache poll below picks it up.
+			Task.detached(priority: .userInitiated) {
+				_ = InstalledAppState.icon(for: bundleID, scale: scale)
+			}
+			var resolved: UIImage?
+			for _ in 0..<50 {
+				if Task.isCancelled { return }
+				if let cached = InstalledAppState.cachedIcon(for: bundleID) {
+					resolved = cached
+					break
+				}
+				try? await Task.sleep(nanoseconds: 100_000_000)
+			}
 			guard !Task.isCancelled else { return }
 			deviceLookupFinished = true
 			if let resolved {
