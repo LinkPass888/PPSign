@@ -24,6 +24,8 @@ public class HeartbeatManager {
 	
 	public var fileManager = FileManager.default
 	var provider: TcpProviderHandle?
+	var directProvider: TcpProviderHandle?
+	let directProviderLock = NSLock()
 	public var heartbeatThread: Thread?
 	
 	public var sessionId: UInt32? = nil

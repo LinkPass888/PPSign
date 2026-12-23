@@ -503,12 +503,13 @@ final class RustEngine: ObservableObject {
 
 	/// Every sideloaded app on the device: installation_proxy entries with
 	/// ProfileValidated (excluding TestFlight), matched to the latest-expiring
-	/// provisioning profile from misagent. Requires the pairing tunnel.
+	/// provisioning profile from misagent. Requires a device connection.
 	func sideloadedApps() async throws -> [SideloadedApp] {
 		try await Task.detached(priority: .userInitiated) {
 			let heartbeat = HeartbeatManager.shared
-			let plists = try Self._installedAppPlists(heartbeat)
-			let profiles = try Self._provisioningProfiles(heartbeat)
+			let directProvider = heartbeat.shouldUseDirectLockdown() ? heartbeat.ensureDirectProvider() : nil
+			let plists = try Self._installedAppPlists(heartbeat, directProvider: directProvider)
+			let profiles = try Self._provisioningProfiles(heartbeat, directProvider: directProvider)
 			return Self._match(apps: plists, profiles: profiles)
 		}.value
 	}
@@ -520,9 +521,16 @@ final class RustEngine: ObservableObject {
 		}
 	}
 
-	private nonisolated static func _installedAppPlists(_ heartbeat: HeartbeatManager) throws -> [[String: Any]] {
+	private nonisolated static func _installedAppPlists(
+		_ heartbeat: HeartbeatManager,
+		directProvider: HeartbeatManager.TcpProviderHandle?
+	) throws -> [[String: Any]] {
 		var client: OpaquePointer?
-		try heartbeat.connectRSD { installation_proxy_connect_rsd($0, $1, &client) }
+		if let directProvider {
+			try _check(installation_proxy_connect(directProvider, &client))
+		} else {
+			try heartbeat.connectRSD { installation_proxy_connect_rsd($0, $1, &client) }
+		}
 		guard let client else { throw RustEngineError(message: "installation_proxy client was null") }
 		defer { installation_proxy_client_free(client) }
 
@@ -554,9 +562,16 @@ final class RustEngine: ObservableObject {
 		return out
 	}
 
-	nonisolated static func _provisioningProfiles(_ heartbeat: HeartbeatManager) throws -> [Data] {
+	nonisolated static func _provisioningProfiles(
+		_ heartbeat: HeartbeatManager,
+		directProvider: HeartbeatManager.TcpProviderHandle?
+	) throws -> [Data] {
 		var client: OpaquePointer?
-		try heartbeat.connectRSD { misagent_connect_rsd($0, $1, &client) }
+		if let directProvider {
+			try _check(misagent_connect(directProvider, &client))
+		} else {
+			try heartbeat.connectRSD { misagent_connect_rsd($0, $1, &client) }
+		}
 		guard let client else { throw RustEngineError(message: "misagent client was null") }
 		defer { misagent_client_free(client) }
 

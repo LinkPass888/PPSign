@@ -107,4 +107,23 @@ extension HeartbeatManager {
 		
 		return pairingFile
 	}
+
+	/// Whether a Classic lockdown pairing record is available.
+	/// On-device pairing writes an rppairing record, which this does not accept.
+	func hasClassicPairing() -> Bool {
+		guard let pairing = getPairing() else { return false }
+		idevice_pairing_file_free(pairing)
+		return true
+	}
+
+	/// Whether the direct (no VPN) lockdown channel should be used.
+	/// Blocks while probing, so call off the main thread.
+	func shouldUseDirectLockdown() -> Bool {
+		guard DirectLockdownTransport.isSupportedOS,
+			  hasClassicPairing(),
+			  !LoopbackVPN.isTunnelUp else {
+			return false
+		}
+		return DirectLockdownTransport.probe().isReachable
+	}
 }

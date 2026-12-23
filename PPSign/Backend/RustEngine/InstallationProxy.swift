@@ -48,7 +48,17 @@ public class InstallationProxy: Identifiable, ObservableObject {
 			
 			let heartbeat = await self._heartbeat
 			
-			if heartbeat.isRsd {
+			// Skip the loopback tunnel when lockdownd answers directly on Wi-Fi or hotspot.
+			let directProvider: HeartbeatManager.TcpProviderHandle? = heartbeat.shouldUseDirectLockdown()
+				? heartbeat.ensureDirectProvider()
+				: nil
+			
+			if let directProvider {
+				if let error = afc_client_connect(directProvider, &afcClient) {
+					defer { idevice_error_free(error) }
+					throw IDeviceSwiftError(error)
+				}
+			} else if heartbeat.isRsd {
 				try heartbeat.connectRSD { afc_client_connect_rsd($0, $1, &afcClient) }
 			} else {
 				guard let provider = heartbeat.provider else {
@@ -127,7 +137,12 @@ public class InstallationProxy: Identifiable, ObservableObject {
 			try await self._updateStatus(with: .installing)
 			
 			
-			if heartbeat.isRsd {
+			if let directProvider {
+				if let error = installation_proxy_connect(directProvider, &installproxy) {
+					defer { idevice_error_free(error) }
+					throw IDeviceSwiftError(error)
+				}
+			} else if heartbeat.isRsd {
 				try heartbeat.connectRSD { installation_proxy_connect_rsd($0, $1, &installproxy) }
 			} else {
 				guard let provider = heartbeat.provider else {

@@ -248,6 +248,50 @@ extension HeartbeatManager {
 		return error
 	}
 
+	// MARK: - Direct Lockdown
+
+	/// Starts the local relay and returns a Classic TCP provider that reaches
+	/// lockdownd through it, without a loopback VPN tunnel.
+	func ensureDirectProvider() -> TcpProviderHandle? {
+		guard DirectLockdownTransport.isSupportedOS else { return nil }
+
+		directProviderLock.lock()
+		defer { directProviderLock.unlock() }
+
+		if let directProvider { return directProvider }
+		guard let pairingFile = getPairing() else { return nil }
+		guard let relayPort = DirectLockdownRelay.shared.ensureStarted() else {
+			idevice_pairing_file_free(pairingFile)
+			return nil
+		}
+
+		var addr = sockaddr_in()
+		memset(&addr, 0, MemoryLayout.size(ofValue: addr))
+		addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+		addr.sin_family = sa_family_t(AF_INET)
+		addr.sin_port = relayPort.bigEndian
+		guard inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) == 1 else {
+			idevice_pairing_file_free(pairingFile)
+			return nil
+		}
+
+		var newProvider: TcpProviderHandle?
+		let error = withUnsafePointer(to: &addr) {
+			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPtr in
+				idevice_tcp_provider_new(sockaddrPtr, pairingFile, "PPSign-Direct", &newProvider)
+			}
+		}
+		if let error {
+			Logger.heartbeat.error("Failed to create direct TCP provider (\(error.pointee.code))")
+			idevice_error_free(error)
+			return nil
+		}
+		guard let newProvider else { return nil }
+		directProvider = newProvider
+		Logger.heartbeat.info("Direct lockdown relay started on port \(relayPort)")
+		return newProvider
+	}
+
 	// MARK: - Start Heartbeat
 
 	private func _startHeartbeat(

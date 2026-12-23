@@ -154,6 +154,12 @@ final class AppInstaller: ObservableObject {
 
 	private func _awaitLoopbackVPN() async throws {
 		guard LoopbackVPN.shouldAutoConnect else { return }
+		if !LoopbackVPN.isTunnelUp {
+			let direct = await Task.detached(priority: .utility) {
+				HeartbeatManager.shared.shouldUseDirectLockdown()
+			}.value
+			if direct { return }
+		}
 		isAwaitingVPN = true
 		defer { isAwaitingVPN = false }
 		guard await LoopbackVPN.ensureConnected() else {

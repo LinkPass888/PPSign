@@ -14,6 +14,8 @@ struct AdvancedSettingsView: View {
 	@AppStorage(LoopbackVPN.autoConnectKey) private var _autoConnectVPN = true
 	@State private var _hasPairingFile = false
 	@State private var _loopbackStatus = ""
+	@State private var _directLockdownStatus = ""
+	@State private var _directLockdownIsOn = false
 	@State private var _isLocalDevVPNInstalled = false
 	@State private var _showWireGuardGuide = false
 
@@ -81,6 +83,12 @@ struct AdvancedSettingsView: View {
 				isOn: LoopbackVPN.isTunnelUp
 			)
 			.settingsAnchor(.localized("Loopback"))
+			_statusRow(
+				title: .localized("Direct Lockdown (No VPN)"),
+				value: _directLockdownStatus,
+				isOn: _directLockdownIsOn
+			)
+			.settingsAnchor(.localized("Direct Lockdown (No VPN)"))
 
 			Button {
 				_showWireGuardGuide = true
@@ -229,5 +237,36 @@ struct AdvancedSettingsView: View {
 		} else {
 			_loopbackStatus = .localized("Off")
 		}
+		_refreshDirectLockdownStatus()
+	}
+
+	private func _refreshDirectLockdownStatus() {
+		_directLockdownStatus = .localized("Checking…")
+		Task {
+			let status = await Task.detached(priority: .utility) {
+				Self._directLockdownStatus()
+			}.value
+			await MainActor.run {
+				_directLockdownIsOn = status.isOn
+				_directLockdownStatus = status.text
+			}
+		}
+	}
+
+	private nonisolated static func _directLockdownStatus() -> (isOn: Bool, text: String) {
+		guard DirectLockdownTransport.isSupportedOS else {
+			return (false, .localized("Requires iOS 26.4 or later"))
+		}
+		guard HeartbeatManager.shared.hasClassicPairing() else {
+			return (false, .localized("No Classic pairing file"))
+		}
+		let result = DirectLockdownTransport.probe()
+		if result.isReachable {
+			return (true, .localized("On · %@", arguments: result.interfaceName ?? ""))
+		}
+		if result.interfaceName == nil {
+			return (false, .localized("No available network interface"))
+		}
+		return (false, .localized("Not reachable"))
 	}
 }
