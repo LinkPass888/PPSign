@@ -110,7 +110,7 @@ enum DownloadedArchive {
 		for entry in archive {
 			let components = entry.path.split(separator: "/", omittingEmptySubsequences: true)
 			guard components.count >= 2 else { continue }
-			if components[0].caseInsensitiveCompare("Payload") == .orderedSame,
+			if components[0].lowercased() == "payload",
 			   components[1].lowercased().hasSuffix(".app") {
 				return true
 			}
