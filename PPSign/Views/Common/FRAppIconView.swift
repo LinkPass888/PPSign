@@ -191,7 +191,7 @@ private struct _InstalledDeviceIconBody: View {
 			// Memory/disk read only: the icon shows in the first frame.
 			// The LSApplicationProxy registry probe (first-ever load) runs
 			// in the detached task below and publishes via `loadedIcon`.
-			if let image = InstalledAppState.cachedOrDiskIcon(for: bundleID) ?? InstalledAppState.icon(for: bundleID, scale: displayScale) ?? loadedIcon ?? sourceLoader.image {
+			if let image = InstalledAppState.cachedOrDiskIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
 			} else if deviceLookupFinished, let localApp {

@@ -9,6 +9,7 @@ import Foundation
 import UIKit
 import Combine
 import CryptoKit
+import ImageIO
 
 struct InstalledAppState: Equatable, CustomStringConvertible {
 	let version: String?
@@ -167,6 +168,8 @@ extension InstalledAppState {
 	/// Recent lookups that found no icon, so every SwiftUI redraw does not
 	/// re-run the expensive registry probe for an app that is not installed.
 	private static var _iconMissCache: [String: Date] = [:]
+	private static var _iconInFlight: Set<String> = []
+	private static let _iconCondition = NSCondition()
 	private static let _iconMissTTL: TimeInterval = 60
 
 	private static let _iconScaleLock = NSLock()
@@ -210,6 +213,28 @@ extension InstalledAppState {
 		_iconMissCache.removeValue(forKey: bundleID)
 		_iconLock.unlock()
 		return diskIcon
+	}
+
+	/// Loads icons for a whole list off the main thread, a few at a time,
+	/// so rows hit the memory cache instead of each probing the registry
+	/// when it first appears.
+	static func prewarmIcons(bundleIDs: [String], scale: CGFloat? = nil) {
+		let ids = Array(Set(bundleIDs)).filter { cachedIcon(for: $0) == nil }
+		guard !ids.isEmpty else { return }
+		DispatchQueue.global(qos: .userInitiated).async {
+			let gate = DispatchSemaphore(value: 4)
+			let group = DispatchGroup()
+			for id in ids {
+				gate.wait()
+				group.enter()
+				DispatchQueue.global(qos: .userInitiated).async {
+					_ = icon(for: id, scale: scale)
+					gate.signal()
+					group.leave()
+				}
+			}
+			group.wait()
+		}
 	}
 
 	/// Screen scale captured once on the main thread, so background icon
@@ -261,6 +286,25 @@ extension InstalledAppState {
 		}
 		_iconLock.unlock()
 
+		// Another row is already resolving this icon; wait for it instead
+		// of issuing a duplicate registry probe.
+		_iconCondition.lock()
+		while _iconInFlight.contains(bundleID) {
+			_iconCondition.wait()
+		}
+		if let cached = _iconCache[bundleID] {
+			_iconCondition.unlock()
+			return cached
+		}
+		_iconInFlight.insert(bundleID)
+		_iconCondition.unlock()
+		defer {
+			_iconCondition.lock()
+			_iconInFlight.remove(bundleID)
+			_iconCondition.broadcast()
+			_iconCondition.unlock()
+		}
+
 		// Disk cache next: skips the LSApplicationProxy IPC entirely on a
 		// warm-install cold launch.
 		if let diskIcon = _iconFromDisk(for: bundleID) {
@@ -275,8 +319,7 @@ extension InstalledAppState {
 
 		if let data = _iconDataUncached(for: bundleID, scale: resolvedScale),
 		   let icon = UIImage(data: data) {
-			_storeIcon(icon, data: data, for: bundleID)
-			return icon
+			return _storeIcon(icon, for: bundleID)
 		}
 
 		// A source bundle ID may be installed with a team suffix
@@ -305,10 +348,10 @@ extension InstalledAppState {
 			}
 			if let data = _iconDataUncached(for: installed.bundleID, scale: resolvedScale),
 			   let icon = UIImage(data: data) {
-				_storeIcon(icon, data: data, for: installed.bundleID)
+				let icon = _storeIcon(icon, for: installed.bundleID)
 				// Also persist under the requested (unsuffixed) ID so the
 				// synchronous first-frame disk read hits next launch.
-				_writeIconToDisk(data, for: bundleID)
+				_iconDiskQueue.async { if let png = icon.pngData() { _writeIconToDisk(png, for: bundleID) } }
 				_iconLock.lock()
 				_iconCache[bundleID] = icon
 				_iconMissCache.removeValue(forKey: bundleID)
@@ -323,22 +366,49 @@ extension InstalledAppState {
 		return nil
 	}
 
-	private static func _storeIcon(_ image: UIImage, data: Data, for bundleID: String) {
+	@discardableResult
+	private static func _storeIcon(_ image: UIImage, for bundleID: String) -> UIImage {
+		let image = _downsampled(image)
 		_iconLock.lock()
 		_iconCache[bundleID] = image
 		_iconMissCache.removeValue(forKey: bundleID)
 		_iconLock.unlock()
-		_writeIconToDisk(data, for: bundleID)
+		// Encode the downsampled icon on the disk queue, not the caller.
+		_iconDiskQueue.async {
+			if let png = image.pngData() { _writeIconToDisk(png, for: bundleID) }
+		}
+		return image
+	}
+
+	/// Icons render at 57pt; keep at most 180px so decode and memory stay
+	/// cheap however large the registry image is.
+	private static func _downsampled(_ image: UIImage) -> UIImage {
+		let maxSide: CGFloat = 180
+		let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+		guard max(pixels.width, pixels.height) > maxSide else {
+			return image.preparingForDisplay() ?? image
+		}
+		let ratio = maxSide / max(pixels.width, pixels.height)
+		let target = CGSize(width: pixels.width * ratio, height: pixels.height * ratio)
+		let format = UIGraphicsImageRendererFormat()
+		format.scale = 1
+		let resized = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+			image.draw(in: CGRect(origin: .zero, size: target))
+		}
+		return resized.preparingForDisplay() ?? resized
 	}
 
 	private static func _iconFromDisk(for bundleID: String) -> UIImage? {
 		guard let url = _iconDiskURL(for: bundleID),
-		      FileManager.default.fileExists(atPath: url.path),
-		      let data = try? Data(contentsOf: url, options: .mappedIfSafe),
-		      !data.isEmpty,
-		      let image = UIImage(data: data)
+		      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+		      let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+			      kCGImageSourceCreateThumbnailFromImageAlways: true,
+			      kCGImageSourceThumbnailMaxPixelSize: 180,
+			      kCGImageSourceCreateThumbnailWithTransform: true,
+		      ] as CFDictionary)
 		else { return nil }
-		return image
+		let image = UIImage(cgImage: cgImage)
+		return image.preparingForDisplay() ?? image
 	}
 
 	private static func _writeIconToDisk(_ data: Data, for bundleID: String) {
