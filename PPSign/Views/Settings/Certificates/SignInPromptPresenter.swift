@@ -630,7 +630,7 @@ struct AppIDQuotaPrompt: Equatable {
 
 	var remainingAfter: Int? {
 		guard let available else { return nil }
-		return max(0, available - cost)
+		return Swift.max(0, available - cost)
 	}
 
 	var isInsufficient: Bool {
@@ -736,12 +736,12 @@ private struct AppIDQuotaPromptView: View {
 			return .localized("Your Apple ID already has every App ID this app needs. Installing it consumes no App IDs.")
 		}
 		if let available = prompt.available, prompt.cost > available {
-			return .localized("Not enough App IDs left: this app needs %lld but only %lld remain. Delete an unused App ID or wait for one to expire before installing.", prompt.cost, available)
+			return .localized("Not enough App IDs left: this app needs %lld but only %lld remain. Delete an unused App ID or wait for one to expire before installing.", arguments: prompt.cost, available)
 		}
 		let ids = prompt.newIDs.joined(separator: ", ")
 		if ids.isEmpty {
-			return .localized("Installing this app will register %lld new App ID.", prompt.cost)
+			return .localized("Installing this app will register %lld new App ID.", arguments: prompt.cost)
 		}
-		return .localized("Installing this app will register %lld new App ID for your Apple ID: %@", prompt.cost, ids)
+		return .localized("Installing this app will register %lld new App ID for your Apple ID: %@", arguments: prompt.cost, ids)
 	}
 }
