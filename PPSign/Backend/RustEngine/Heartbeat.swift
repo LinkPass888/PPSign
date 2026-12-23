@@ -28,7 +28,17 @@ public class HeartbeatManager {
 	/// The local interface address `directProvider` was built for, so it is
 	/// rebuilt when the device switches networks (Wi-Fi ↔ hotspot).
 	var directProviderAddress: String?
+	/// The local interface name (`en0`, `bridge100`, ...) behind `directProvider`, for logs.
+	var directInterfaceName: String?
 	let directProviderLock = NSLock()
+	/// Dedicated thread running the direct-lockdown heartbeat (Marco ↔ Polo).
+	var directHeartbeatThread: Thread?
+	/// Bumped whenever the direct provider is rebuilt or its heartbeat is
+	/// restarted; the loop thread compares it each iteration and exits when stale.
+	var directHeartbeatSession: UInt64 = 0
+	/// Whether a direct-lockdown heartbeat connection is currently established.
+	var directHeartbeatActive = false
+	let directHeartbeatLock = NSLock()
 	public var heartbeatThread: Thread?
 	
 	public var sessionId: UInt32? = nil

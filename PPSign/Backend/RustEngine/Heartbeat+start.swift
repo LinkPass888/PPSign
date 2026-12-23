@@ -250,53 +250,241 @@ extension HeartbeatManager {
 
 	// MARK: - Direct Lockdown
 
+	/// Info about the cached direct provider, for step logging.
+	func directRouteInfo() -> (interface: String, address: String, heartbeatActive: Bool)? {
+		directProviderLock.lock()
+		defer { directProviderLock.unlock() }
+		guard let directInterfaceName, let directProviderAddress else { return nil }
+		return (directInterfaceName, directProviderAddress, isDirectHeartbeatActive)
+	}
+
+	/// Whether a direct-lockdown heartbeat connection is currently established.
+	var isDirectHeartbeatActive: Bool {
+		directHeartbeatLock.lock()
+		defer { directHeartbeatLock.unlock() }
+		return directHeartbeatActive
+	}
+
+	/// Writes important direct-lockdown / heartbeat milestones to OSLog and
+	/// the in-app log file so a failed install can be diagnosed on-device.
+	private func _logDirect(_ message: String) {
+		Logger.heartbeat.info("\(message, privacy: .public)")
+		FileLogger.log(message, category: "heartbeat")
+	}
+
+	private func _logDirectFailure(_ message: String) {
+		Logger.heartbeat.error("\(message, privacy: .public)")
+		FileLogger.error(message, category: "heartbeat")
+	}
+
+	private static func _describeFfiError(_ error: UnsafeMutablePointer<IdeviceFfiError>) -> String {
+		let message = error.pointee.message.map { String(cString: $0) } ?? ""
+		return "code=\(error.pointee.code) subCode=\(error.pointee.sub_code) message=\(message)"
+	}
+
+	private static func _elapsedMilliseconds(since start: TimeInterval) -> Int {
+		Int(((ProcessInfo.processInfo.systemUptime - start) * 1000).rounded())
+	}
+
+	/// Drops the cached direct provider and invalidates its heartbeat loop, if any.
+	/// The heartbeat loop notices the session change on its next iteration and
+	/// frees its own client handle. Caller must hold `directProviderLock`.
+	private func _releaseDirectProviderLocked() {
+		if let directProvider {
+			idevice_provider_free(directProvider)
+		}
+		directProvider = nil
+		directProviderAddress = nil
+		directInterfaceName = nil
+
+		directHeartbeatLock.lock()
+		directHeartbeatSession &+= 1
+		directHeartbeatActive = false
+		directHeartbeatLock.unlock()
+	}
+
 	/// Returns a Classic provider that dials this device's lockdownd directly
 	/// over the local Wi-Fi/hotspot interface, without a relay or loopback VPN.
 	/// Reuses the cached provider while the interface address is unchanged and
 	/// rebuilds it when the address changes (e.g. switching networks).
+	///
+	/// iOS treats direct local-network connections as remote hosts and drops
+	/// newly opened services unless a `com.apple.mobile.heartbeat` (Marco ↔ Polo)
+	/// session is alive. The heartbeat is connected synchronously before the
+	/// provider is returned, then kept alive on its own background thread.
 	func ensureDirectProvider() -> TcpProviderHandle? {
 		directProviderLock.lock()
 		defer { directProviderLock.unlock() }
 
 		guard let interface = DirectLockdownTransport.bestInterface() else {
-			if let directProvider {
-				idevice_provider_free(directProvider)
-				self.directProvider = nil
-				directProviderAddress = nil
-			}
+			_logDirectFailure("Direct lockdown: no available network interface")
+			_releaseDirectProviderLocked()
 			return nil
 		}
 
 		if let directProvider, directProviderAddress == interface.address {
-			return directProvider
+			if isDirectHeartbeatActive {
+				_logDirect("Direct lockdown: reusing provider via \(interface.name) (\(interface.address)), direct heartbeat active")
+				return directProvider
+			}
+			// The previous heartbeat dropped; reconnect it before handing the
+			// cached provider out again. Only do this once the old loop is gone.
+			_logDirect("Direct lockdown: reusing provider via \(interface.name) (\(interface.address)), direct heartbeat inactive; reconnecting heartbeat")
+			if startDirectHeartbeat(provider: directProvider, interface: interface) {
+				return directProvider
+			}
+			_releaseDirectProviderLocked()
+			return nil
 		}
 
 		if let directProvider {
-			Logger.heartbeat.info("Direct lockdown interface changed to \(interface.address), rebuilding provider")
-			idevice_provider_free(directProvider)
-			self.directProvider = nil
-			directProviderAddress = nil
+			_logDirect("Direct lockdown: interface changed \(directInterfaceName ?? "?") (\(directProviderAddress ?? "?")) -> \(interface.name) (\(interface.address)), rebuilding provider")
+		}
+		_releaseDirectProviderLocked()
+
+		guard let pairingFile = getPairing() else {
+			_logDirectFailure("Direct lockdown: no Classic pairing file available")
+			return nil
 		}
 
-		guard let pairingFile = getPairing() else { return nil }
-
 		var newProvider: TcpProviderHandle?
+		let providerStart = ProcessInfo.processInfo.systemUptime
 		let error = si_direct_lockdown_provider_new(interface.address, pairingFile, "PPSign-Direct", &newProvider)
 		if let error {
 			// The pairing file is only consumed on success.
 			idevice_pairing_file_free(pairingFile)
-			Logger.heartbeat.error("Failed to create direct lockdown provider (\(error.pointee.code))")
+			let description = Self._describeFfiError(error)
+			_logDirectFailure("Direct lockdown: si_direct_lockdown_provider_new failed via \(interface.name) (\(interface.address)) \(description)")
 			idevice_error_free(error)
 			return nil
 		}
 		guard let newProvider else {
 			idevice_pairing_file_free(pairingFile)
+			_logDirectFailure("Direct lockdown: si_direct_lockdown_provider_new returned no provider")
 			return nil
 		}
+		_logDirect("Direct lockdown: provider built via \(interface.name) (\(interface.address)) in \(Self._elapsedMilliseconds(since: providerStart))ms")
+
 		directProvider = newProvider
 		directProviderAddress = interface.address
-		Logger.heartbeat.info("Direct lockdown provider ready via \(interface.name) (\(interface.address))")
+		directInterfaceName = interface.name
+
+		guard startDirectHeartbeat(provider: newProvider, interface: interface) else {
+			_releaseDirectProviderLocked()
+			return nil
+		}
+		_logDirect("Direct lockdown: provider ready via \(interface.name) (\(interface.address)) with direct heartbeat")
 		return newProvider
+	}
+
+	/// Connects the direct heartbeat synchronously, then runs the Marco ↔ Polo
+	/// loop on a dedicated background thread that owns `client`.
+	/// Caller must hold `directProviderLock`.
+	private func startDirectHeartbeat(
+		provider: TcpProviderHandle,
+		interface: DirectLockdownTransport.LocalInterface
+	) -> Bool {
+		directHeartbeatLock.lock()
+		directHeartbeatSession &+= 1
+		let session = directHeartbeatSession
+		directHeartbeatActive = false
+		directHeartbeatLock.unlock()
+
+		var client: HeartbeatClientHandle?
+		let connectStart = ProcessInfo.processInfo.systemUptime
+		let connectError = heartbeat_connect(provider, &client)
+		if let connectError {
+			let description = Self._describeFfiError(connectError)
+			_logDirectFailure("Direct heartbeat: heartbeat_connect failed via \(interface.name) (\(interface.address)) \(description)")
+			idevice_error_free(connectError)
+			return false
+		}
+		guard let client else {
+			_logDirectFailure("Direct heartbeat: heartbeat_connect returned no client via \(interface.name) (\(interface.address))")
+			return false
+		}
+
+		directHeartbeatLock.lock()
+		directHeartbeatActive = true
+		directHeartbeatLock.unlock()
+		_logDirect("Direct heartbeat: established via \(interface.name) (\(interface.address)), heartbeat_connect \(Self._elapsedMilliseconds(since: connectStart))ms")
+
+		// The loop thread owns the client handle and frees it after exiting.
+		let thread = Thread { [weak self] in
+			guard let self else {
+				heartbeat_client_free(client)
+				return
+			}
+			self._runDirectHeartbeatLoop(
+				client: client,
+				session: session,
+				interface: interface
+			)
+		}
+		thread.name = "idevice-direct-heartbeat"
+		thread.qualityOfService = .background
+		directHeartbeatThread = thread
+		thread.start()
+		return true
+	}
+
+	/// Marco ↔ Polo loop for the direct lockdown heartbeat. Runs on its own
+	/// thread, which is the only one that touches or frees `client` after
+	/// `startDirectHeartbeat` hands it over.
+	private func _runDirectHeartbeatLoop(
+		client: HeartbeatClientHandle,
+		session: UInt64,
+		interface: DirectLockdownTransport.LocalInterface
+	) {
+		var currentInterval: UInt64 = 15
+		var marcoCount = 0
+		defer {
+			heartbeat_client_free(client)
+			directHeartbeatLock.lock()
+			if directHeartbeatSession == session {
+				directHeartbeatActive = false
+			}
+			let current = directHeartbeatSession
+			directHeartbeatLock.unlock()
+			_logDirect("Direct heartbeat: loop ended session=\(session) currentSession=\(current) marcos=\(marcoCount)")
+		}
+
+		while true {
+			let isCurrent: Bool = {
+				directHeartbeatLock.lock()
+				defer { directHeartbeatLock.unlock() }
+				return directHeartbeatSession == session
+			}()
+			if !isCurrent {
+				_logDirect("Direct heartbeat: session \(session) superseded, stopping loop")
+				return
+			}
+
+			var nextInterval: UInt64 = 0
+			let marcoStart = ProcessInfo.processInfo.systemUptime
+			let marcoResult = heartbeat_get_marco(client, currentInterval, &nextInterval)
+			if let marcoResult {
+				let description = Self._describeFfiError(marcoResult)
+				_logDirectFailure("Direct heartbeat: heartbeat_get_marco failed via \(interface.name) (\(interface.address)) after \(Self._elapsedMilliseconds(since: marcoStart))ms \(description)")
+				idevice_error_free(marcoResult)
+				return
+			}
+			marcoCount += 1
+			if marcoCount == 1 {
+				_logDirect("Direct heartbeat: first Marco received via \(interface.name) (\(interface.address)) interval=\(nextInterval) after \(Self._elapsedMilliseconds(since: marcoStart))ms")
+			}
+
+			currentInterval = nextInterval + 5
+
+			let poloStart = ProcessInfo.processInfo.systemUptime
+			let poloResult = heartbeat_send_polo(client)
+			if let poloResult {
+				let description = Self._describeFfiError(poloResult)
+				_logDirectFailure("Direct heartbeat: heartbeat_send_polo failed via \(interface.name) (\(interface.address)) after \(Self._elapsedMilliseconds(since: poloStart))ms \(description)")
+				idevice_error_free(poloResult)
+				return
+			}
+		}
 	}
 
 	// MARK: - Start Heartbeat
@@ -326,21 +514,24 @@ extension HeartbeatManager {
 			}
 		}
 		
-		if result != nil {
-			Logger.heartbeat.error("Failed to create TCP provider")
-			completion(result?.pointee)
+		if let result {
+			Logger.heartbeat.error("Failed to create TCP provider: \(Self._describeFfiError(result))")
+			completion(result.pointee)
+			idevice_error_free(result)
 			return
 		}
 		
 		var heartbeatClient: HeartbeatClientHandle?
 		let hbConnectResult = heartbeat_connect(provider, &heartbeatClient)
 		
-		if hbConnectResult != nil {
-			Logger.heartbeat.error("Failed to start heartbeat client")
+		if let hbConnectResult {
+			Logger.heartbeat.error("Failed to start heartbeat client (vpn \(self.ipAddress):\(self.port)): \(Self._describeFfiError(hbConnectResult))")
+			idevice_error_free(hbConnectResult)
 			completion(nil)
 			return
 		}
 		
+		Logger.heartbeat.info("Heartbeat (vpn) connected via \(self.ipAddress, privacy: .public):\(self.port)")
 		completion(nil)
 		
 		_runHeartbeatLoop(
@@ -372,8 +563,9 @@ extension HeartbeatManager {
 				&nextInterval
 			)
 
-			if marcoResult != nil {
-				Logger.heartbeat.error("heartbeat_get_marco failed")
+			if let marcoResult {
+				Logger.heartbeat.error("heartbeat_get_marco failed (vpn): \(Self._describeFfiError(marcoResult))")
+				idevice_error_free(marcoResult)
 				heartbeat_client_free(heartbeatClient)
 				return
 			}
@@ -386,8 +578,9 @@ extension HeartbeatManager {
 
 			let poloResult = heartbeat_send_polo(heartbeatClient)
 
-			if poloResult != nil {
-				Logger.heartbeat.error("heartbeat_send_polo failed")
+			if let poloResult {
+				Logger.heartbeat.error("heartbeat_send_polo failed (vpn): \(Self._describeFfiError(poloResult))")
+				idevice_error_free(poloResult)
 				heartbeat_client_free(heartbeatClient)
 				return
 			}

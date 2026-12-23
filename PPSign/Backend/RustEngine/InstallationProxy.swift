@@ -31,7 +31,9 @@ public class InstallationProxy: Identifiable, ObservableObject {
 		var installproxy: InstallationProxyClientHandle?
 		
 		try await Task.detached(priority: .utility) {
+			let installStart = ProcessInfo.processInfo.systemUptime
 			guard FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile()) else {
+				FileLogger.error("install: failed reason=no pairing file", category: "install")
 				throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 			}
 			
@@ -43,45 +45,95 @@ public class InstallationProxy: Identifiable, ObservableObject {
 			let heartbeat = await self._heartbeat
 			
 			// Skip the loopback tunnel when lockdownd answers directly on Wi-Fi or hotspot.
-			let directProvider: HeartbeatManager.TcpProviderHandle? = heartbeat.shouldUseDirectLockdown()
+			let selectStart = ProcessInfo.processInfo.systemUptime
+			let directRequested = heartbeat.shouldUseDirectLockdown()
+			let probeMs = Self._elapsedMs(since: selectStart)
+			let ensureStart = ProcessInfo.processInfo.systemUptime
+			let directProvider: HeartbeatManager.TcpProviderHandle? = directRequested
 				? heartbeat.ensureDirectProvider()
 				: nil
+			let ensureMs = Self._elapsedMs(since: ensureStart)
+
+			let route: String
+			if directProvider != nil {
+				let info = heartbeat.directRouteInfo()
+				let iface = info?.interface ?? "unknown"
+				let addr = info?.address ?? "unknown"
+				let active = info?.heartbeatActive ?? heartbeat.isDirectHeartbeatActive
+				route = "direct interface=\(iface) address=\(addr) heartbeat=\(active ? "active" : "inactive")"
+			} else if heartbeat.isRsd {
+				route = directRequested ? "rsd (direct unavailable)" : "rsd"
+			} else {
+				route = directRequested ? "vpn (direct unavailable)" : "vpn"
+			}
+			FileLogger.log(
+				"install: route=\(route) directRequested=\(directRequested) probeMs=\(probeMs) providerMs=\(ensureMs)",
+				category: "install"
+			)
 			
 			if directProvider == nil, await !heartbeat.isRsd {
-				guard await heartbeat.checkSocketConnection().isConnected else {
+				let socketStatus = heartbeat.checkSocketConnection()
+				let socketError = socketStatus.error.map { " error=\($0)" } ?? ""
+				FileLogger.log(
+					"install: vpn socket reachable=\(socketStatus.isConnected)\(socketError)",
+					category: "install"
+				)
+				guard socketStatus.isConnected else {
 					throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 				}
 			}
 			
+			let afcStart = ProcessInfo.processInfo.systemUptime
+			FileLogger.log("install: afc_connect start route=\(route)", category: "install")
 			if let directProvider {
 				if let error = afc_client_connect(directProvider, &afcClient) {
-					defer { idevice_error_free(error) }
-					throw IDeviceSwiftError(error)
+					let description = Self._describeFfiError(error)
+					let swiftError = IDeviceSwiftError(error)
+					idevice_error_free(error)
+					FileLogger.error("install: afc_connect failed route=\(route) \(description)", category: "install")
+					throw swiftError
 				}
 			} else if heartbeat.isRsd {
-				try heartbeat.connectRSD { afc_client_connect_rsd($0, $1, &afcClient) }
+				do {
+					try heartbeat.connectRSD { afc_client_connect_rsd($0, $1, &afcClient) }
+				} catch {
+					FileLogger.error("install: afc_connect failed route=rsd \(Self._describeError(error))", category: "install")
+					throw error
+				}
 			} else {
 				guard let provider = heartbeat.provider else {
+					FileLogger.error("install: afc_connect failed route=vpn reason=no TCP provider", category: "install")
 					throw IDeviceSwiftError(message: "Cannot find TCP provider")
 				}
 				
-				guard afc_client_connect(provider, &afcClient) == nil else {
-					throw IDeviceSwiftError(message: "Cannot connect to AFC")
+				if let error = afc_client_connect(provider, &afcClient) {
+					let description = Self._describeFfiError(error)
+					let swiftError = IDeviceSwiftError(message: "Cannot connect to AFC")
+					idevice_error_free(error)
+					FileLogger.error("install: afc_connect failed route=vpn \(description)", category: "install")
+					throw swiftError
 				}
 			}
+			FileLogger.log("install: afc_connect ok route=\(route) \(Self._elapsedMs(since: afcStart))ms", category: "install")
 			
 			let stagingDir = "PublicStaging"
 			
-			let afc_make_directory_result =  afc_make_directory(afcClient, stagingDir)
-			guard afc_make_directory_result == nil else {
-				throw IDeviceSwiftError(afc_make_directory_result)
+			if let makeDirError = afc_make_directory(afcClient, stagingDir) {
+				let description = Self._describeFfiError(makeDirError)
+				let swiftError = IDeviceSwiftError(makeDirError)
+				idevice_error_free(makeDirError)
+				FileLogger.error("install: upload afc_make_directory failed \(description)", category: "install")
+				throw swiftError
 			}
 			
 			let remoteDir = "/\(stagingDir)/\(self._uuid).ipa"
 			
-			let afc_file_open_result = afc_file_open(afcClient, remoteDir, AfcWrOnly, &fileHandle)
-			guard afc_file_open_result == nil else {
-				throw IDeviceSwiftError(afc_file_open_result)
+			if let openError = afc_file_open(afcClient, remoteDir, AfcWrOnly, &fileHandle) {
+				let description = Self._describeFfiError(openError)
+				let swiftError = IDeviceSwiftError(openError)
+				idevice_error_free(openError)
+				FileLogger.error("install: upload afc_file_open failed \(description)", category: "install")
+				throw swiftError
 			}
 			
 			try await self._updateStatus(with: .sendingPayload)
@@ -95,12 +147,16 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.int64Value ?? 0
 			)
 			guard totalSize > 0 else {
+				FileLogger.error("install: upload failed reason=empty or unreadable IPA", category: "install")
 				throw IDeviceSwiftError(message: .localized("The IPA file is empty or unreadable"))
 			}
 			
 			let sourceHandle = try FileHandle(forReadingFrom: url)
 			defer { try? sourceHandle.close() }
 			
+			let uploadStart = ProcessInfo.processInfo.systemUptime
+			FileLogger.log("install: upload start bytes=\(totalSize)", category: "install")
+
 			let chunkSize = 8 * 1024 * 1024 // 8 MB
 			var totalBytesWritten: Int64 = 0
 			var lastReportedProgress = -1.0
@@ -115,7 +171,14 @@ public class InstallationProxy: Identifiable, ObservableObject {
 					return afc_file_write(fileHandle, base, chunk.count)
 				}
 				if let writeError {
-					throw IDeviceSwiftError(writeError)
+					let description = Self._describeFfiError(writeError)
+					let swiftError = IDeviceSwiftError(writeError)
+					idevice_error_free(writeError)
+					FileLogger.error(
+						"install: upload failed at \(totalBytesWritten)/\(totalSize) bytes \(description)",
+						category: "install"
+					)
+					throw swiftError
 				}
 				
 				totalBytesWritten += Int64(chunk.count)
@@ -129,30 +192,57 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				}
 			}
 			
-			let afc_file_close_result = afc_file_close(fileHandle)
-			guard afc_file_close_result == nil else {
-				throw IDeviceSwiftError(afc_file_close_result)
+			if let closeError = afc_file_close(fileHandle) {
+				let description = Self._describeFfiError(closeError)
+				let swiftError = IDeviceSwiftError(closeError)
+				idevice_error_free(closeError)
+				FileLogger.error("install: upload afc_file_close failed \(description)", category: "install")
+				throw swiftError
 			}
+			FileLogger.log(
+				"install: upload ok bytes=\(totalBytesWritten) \(Self._elapsedMs(since: uploadStart))ms",
+				category: "install"
+			)
 			
 			try await self._updateStatus(with: .installing)
 			
-			
+			let proxyStart = ProcessInfo.processInfo.systemUptime
+			FileLogger.log("install: installation_proxy_connect start route=\(route)", category: "install")
 			if let directProvider {
 				if let error = installation_proxy_connect(directProvider, &installproxy) {
-					defer { idevice_error_free(error) }
-					throw IDeviceSwiftError(error)
+					let description = Self._describeFfiError(error)
+					let swiftError = IDeviceSwiftError(error)
+					idevice_error_free(error)
+					FileLogger.error("install: installation_proxy_connect failed route=\(route) \(description)", category: "install")
+					throw swiftError
 				}
 			} else if heartbeat.isRsd {
-				try heartbeat.connectRSD { installation_proxy_connect_rsd($0, $1, &installproxy) }
+				do {
+					try heartbeat.connectRSD { installation_proxy_connect_rsd($0, $1, &installproxy) }
+				} catch {
+					FileLogger.error("install: installation_proxy_connect failed route=rsd \(Self._describeError(error))", category: "install")
+					throw error
+				}
 			} else {
 				guard let provider = heartbeat.provider else {
+					FileLogger.error("install: installation_proxy_connect failed route=vpn reason=no TCP provider", category: "install")
 					throw IDeviceSwiftError(message: "Cannot find TCP provider")
 				}
-				let installation_proxy_connect_result = installation_proxy_connect(provider, &installproxy)
-				guard installation_proxy_connect_result == nil else {
-					throw IDeviceSwiftError(installation_proxy_connect_result)
+				if let error = installation_proxy_connect(provider, &installproxy) {
+					let description = Self._describeFfiError(error)
+					let swiftError = IDeviceSwiftError(error)
+					idevice_error_free(error)
+					FileLogger.error("install: installation_proxy_connect failed route=vpn \(description)", category: "install")
+					throw swiftError
 				}
 			}
+			FileLogger.log(
+				"install: installation_proxy_connect ok route=\(route) \(Self._elapsedMs(since: proxyStart))ms",
+				category: "install"
+			)
+
+			let installStepStart = ProcessInfo.processInfo.systemUptime
+			FileLogger.log("install: install start route=\(route) suspend=\(suspend)", category: "install")
 			
 			let installError: UnsafeMutablePointer<IdeviceFfiError>? = remoteDir.withCString { cString in
 				let context = Unmanaged.passUnretained(self).toOpaque()
@@ -174,15 +264,44 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				)
 			}
 			
-			guard installError == nil else {
-				throw IDeviceSwiftError(installError)
+			if let installError {
+				let description = Self._describeFfiError(installError)
+				let swiftError = IDeviceSwiftError(installError)
+				idevice_error_free(installError)
+				FileLogger.error(
+					"install: install failed route=\(route) after \(Self._elapsedMs(since: installStepStart))ms \(description)",
+					category: "install"
+				)
+				throw swiftError
 			}
+			FileLogger.log(
+				"install: install ok route=\(route) \(Self._elapsedMs(since: installStepStart))ms",
+				category: "install"
+			)
 			
 			try await Task.sleep(nanoseconds: 350_000_000)
 			try await self._updateStatus(with: .completed(.success(())))
+			FileLogger.log(
+				"install: completed route=\(route) total=\(Self._elapsedMs(since: installStart))ms",
+				category: "install"
+			)
 		}.value
 	}
 	
+	private static func _describeFfiError(_ error: UnsafeMutablePointer<IdeviceFfiError>?) -> String {
+		guard let error else { return "no error" }
+		let message = error.pointee.message.map { String(cString: $0) } ?? ""
+		return "code=\(error.pointee.code) subCode=\(error.pointee.sub_code) message=\(message)"
+	}
+
+	private static func _describeError(_ error: Error) -> String {
+		"\(type(of: error)): \(error.localizedDescription)"
+	}
+
+	private static func _elapsedMs(since start: TimeInterval) -> Int {
+		Int(((ProcessInfo.processInfo.systemUptime - start) * 1000).rounded())
+	}
+
 	private func _updateStatus(with status: InstallerStatusViewModel.InstallerStatus) async throws {
 		await MainActor.run {
 			self.viewModel.status = status
