@@ -133105,6 +133105,38 @@
           }
         }
       }
+    },
+    "No IPA found in downloaded ZIP" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No IPA found in downloaded ZIP"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下载的 ZIP 中未找到 IPA 文件"
+          }
+        }
+      }
+    },
+    "Could not extract the downloaded ZIP: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not extract the downloaded ZIP: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法解压下载的 ZIP：%@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

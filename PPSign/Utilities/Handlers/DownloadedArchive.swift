@@ -1,0 +1,102 @@
+//
+//  DownloadedArchive.swift
+//  PPSign
+//
+//  Helpers for URL downloads that deliver a ZIP (e.g. GitHub Actions artifacts):
+//  deciding whether a file should be unpacked as a plain ZIP, and finding the
+//  `.ipa` / `.tipa` files inside the single extraction level.
+//
+
+import Foundation
+import ZIPFoundation
+
+enum DownloadedArchiveError: LocalizedError {
+	case noIPA
+	case extractionFailed(String)
+
+	var errorDescription: String? {
+		switch self {
+		case .noIPA:
+			return .localized("No IPA found in downloaded ZIP")
+		case .extractionFailed(let reason):
+			return .localized("Could not extract the downloaded ZIP: %@", arguments: reason)
+		}
+	}
+}
+
+enum DownloadedArchive {
+	private static let _knownNonArchiveExtensions: Set<String> = ["ipa", "tipa", "deb", "plist", "dylib"]
+
+	/// True when the downloaded file is a plain ZIP to unpack once and scan for IPAs.
+	///
+	/// `.ipa` itself is a ZIP, so a file with a known package extension is never
+	/// treated as a plain ZIP. For other files the ZIP magic bytes are checked, and
+	/// an archive that already has a top-level `Payload/*.app` is left to the
+	/// normal IPA import path.
+	static func shouldExpandAsZip(fileURL: URL) -> Bool {
+		let ext = fileURL.pathExtension.lowercased()
+		if ext == "zip" {
+			return true
+		}
+		if _knownNonArchiveExtensions.contains(ext) {
+			return false
+		}
+		guard hasZipMagic(at: fileURL) else {
+			return false
+		}
+		return !containsIPAPayload(at: fileURL)
+	}
+
+	private static func hasZipMagic(at url: URL) -> Bool {
+		guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+		defer { try? handle.close() }
+		guard let data = try? handle.read(upToCount: 4), data.count == 4 else { return false }
+		let bytes = [UInt8](data)
+		guard bytes[0] == 0x50, bytes[1] == 0x4B else { return false }
+		return (bytes[2] == 0x03 && bytes[3] == 0x04) || (bytes[2] == 0x05 && bytes[3] == 0x06)
+	}
+
+	/// Checks whether the archive has a top-level `Payload/*.app` entry (an IPA/TIPA package).
+	private static func containsIPAPayload(at url: URL) -> Bool {
+		guard let archive = try? Archive(url: url, accessMode: .read) else { return false }
+		for entry in archive {
+			let components = entry.path.split(separator: "/", omittingEmptySubsequences: true)
+			guard components.count >= 2 else { continue }
+			if components[0].caseInsensitiveCompare("Payload") == .orderedSame,
+			   components[1].lowercased().hasSuffix(".app") {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// Recursively finds `.ipa` / `.tipa` files in an extracted directory.
+	/// Nested archives are left alone: the ZIP is only ever expanded once.
+	static func findIPAs(in directory: URL) -> [URL] {
+		let fileManager = FileManager.default
+		guard let enumerator = fileManager.enumerator(
+			at: directory,
+			includingPropertiesForKeys: [.isRegularFileKey],
+			options: [.skipsHiddenFiles]
+		) else {
+			return []
+		}
+
+		var results: [URL] = []
+		for case let item as URL in enumerator {
+			let components = item.pathComponents
+			if components.contains("__MACOSX") || item.lastPathComponent.hasPrefix("._") {
+				continue
+			}
+			let ext = item.pathExtension.lowercased()
+			guard ext == "ipa" || ext == "tipa" else { continue }
+			let values = try? item.resourceValues(forKeys: [.isRegularFileKey])
+			if values?.isRegularFile == true {
+				results.append(item)
+			}
+		}
+		return results.sorted {
+			$0.path.localizedStandardCompare($1.path) == .orderedAscending
+		}
+	}
+}

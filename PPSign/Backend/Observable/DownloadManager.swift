@@ -784,6 +784,11 @@ class DownloadManager: NSObject, ObservableObject {
 	func handlePackageFile(url: URL, dl: Download) throws {
 		guard !dl.isImporting else { return }
 
+		if DownloadedArchive.shouldExpandAsZip(fileURL: url) {
+			importDownloadedZip(at: url, dl: dl)
+			return
+		}
+
 		DispatchQueue.main.async {
 			self.objectWillChange.send()
 			dl.progress = 1.0
@@ -811,6 +816,87 @@ class DownloadManager: NSObject, ObservableObject {
 				}
 			}
 		}
+	}
+
+	/// Expands a downloaded ZIP once, then imports each `.ipa` it contains and
+	/// removes the ZIP and extraction directory afterwards.
+	private func importDownloadedZip(at url: URL, dl: Download) {
+		DispatchQueue.main.async {
+			self.objectWillChange.send()
+			dl.progress = 1.0
+			dl.pendingFileURL = url
+			self.beginImport(for: dl)
+		}
+
+		DispatchQueue.global(qos: .userInitiated).async {
+			let fileManager = FileManager.default
+			let extractDir = fileManager.uniqueTemporaryDirectory("FeatherZipDownload")
+			let gate = ProgressGate()
+			do {
+				try fileManager.createDirectoryIfNeeded(at: extractDir)
+				try RustArchive.extract(url, to: extractDir) { progress in
+					guard gate.admit(progress) else { return }
+					DispatchQueue.main.async {
+						dl.unpackageProgress = 0.05 + progress * 0.95
+					}
+				}
+
+				let ipas = DownloadedArchive.findIPAs(in: extractDir)
+				guard !ipas.isEmpty else {
+					throw DownloadedArchiveError.noIPA
+				}
+
+				DispatchQueue.main.async {
+					self.importExpandedIPAs(ipas, downloadedZip: url, extractDir: extractDir, parent: dl)
+				}
+			} catch {
+				try? fileManager.removeItem(at: extractDir)
+				try? fileManager.removeItem(at: url)
+				let wrapped: Error = (error is DownloadedArchiveError)
+					? error
+					: DownloadedArchiveError.extractionFailed(error.localizedDescription)
+				DispatchQueue.main.async {
+					self.objectWillChange.send()
+					dl.unpackageProgress = 1.0
+					let message = wrapped.localizedDescription
+					if self.isAppInBackground {
+						self.sendCompletionNotification(for: dl, status: "❌ \(message)")
+					} else {
+						Toast.error(message, duration: .long)
+					}
+					self.finishImport(of: dl, error: wrapped)
+				}
+			}
+		}
+	}
+
+	private func importExpandedIPAs(_ ipas: [URL], downloadedZip: URL, extractDir: URL, parent: Download) {
+		let cleanup = ExpandedImportCleanup(count: ipas.count) {
+			DispatchQueue.global(qos: .utility).async {
+				try? FileManager.default.removeItem(at: downloadedZip)
+				try? FileManager.default.removeItem(at: extractDir)
+			}
+		}
+
+		objectWillChange.send()
+		for ipa in ipas {
+			let child = Download(
+				id: "FeatherManualDownload_\(UUID().uuidString)",
+				url: ipa,
+				onlyArchiving: true,
+				appName: ipa.deletingPathExtension().lastPathComponent,
+				appDescription: parent.appDescription
+			)
+			child.origin = parent.origin
+			child.action = parent.action
+			child.isActive = true
+			child.onFinish = { cleanup.childFinished() }
+			downloads.append(child)
+			try? handlePackageFile(url: ipa, dl: child)
+		}
+
+		parent.unpackageProgress = 1.0
+		finishImport(of: parent)
 	}
 
 	private func autoSignOrFinish(_ app: AppInfoPresentable, for download: Download) {
@@ -876,6 +962,10 @@ class DownloadManager: NSObject, ObservableObject {
 			downloads.remove(at: index)
 		}
 
+		let onFinish = download.onFinish
+		download.onFinish = nil
+		onFinish?()
+
 		guard isLastDownload else { return }
 
 		// Background archiving needs no completion state; foreground keeps it until reopened.
@@ -883,6 +973,29 @@ class DownloadManager: NSObject, ObservableObject {
 			dismissLiveActivityImmediately()
 		} else {
 			endLiveActivity()
+		}
+	}
+}
+
+/// Counts sibling imports from one expanded ZIP and cleans up their shared files
+/// once the last one finishes.
+private final class ExpandedImportCleanup: @unchecked Sendable {
+	private let lock = NSLock()
+	private var remaining: Int
+	private let cleanup: () -> Void
+
+	init(count: Int, cleanup: @escaping () -> Void) {
+		self.remaining = count
+		self.cleanup = cleanup
+	}
+
+	func childFinished() {
+		lock.lock()
+		remaining -= 1
+		let shouldCleanup = remaining <= 0
+		lock.unlock()
+		if shouldCleanup {
+			cleanup()
 		}
 	}
 }

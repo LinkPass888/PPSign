@@ -41,6 +41,8 @@ class Download: Identifiable, @unchecked Sendable {
 	var task: URLSessionDownloadTask?
 	var resumeData: Data?
 	var pendingFileURL: URL?
+	/// Runs once this download's import finishes (success or failure).
+	var onFinish: (() -> Void)?
 	
 	let id: String
 	let url: URL
