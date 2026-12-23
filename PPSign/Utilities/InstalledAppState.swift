@@ -221,19 +221,39 @@ extension InstalledAppState {
 	static func prewarmIcons(bundleIDs: [String], scale: CGFloat? = nil) {
 		let ids = Array(Set(bundleIDs)).filter { cachedIcon(for: $0) == nil }
 		guard !ids.isEmpty else { return }
-		DispatchQueue.global(qos: .userInitiated).async {
-			let gate = DispatchSemaphore(value: 4)
-			let group = DispatchGroup()
-			for id in ids {
-				gate.wait()
-				group.enter()
-				DispatchQueue.global(qos: .userInitiated).async {
-					_ = icon(for: id, scale: scale)
-					gate.signal()
-					group.leave()
-				}
-			}
-			group.wait()
+		_prewarmQueueLock.lock()
+		for id in ids where !_prewarmQueued.contains(id) {
+			_prewarmQueued.insert(id)
+			_prewarmQueue.append(id)
+		}
+		let shouldStart = !_prewarmRunning
+		if shouldStart { _prewarmRunning = true }
+		_prewarmQueueLock.unlock()
+		guard shouldStart else { return }
+		DispatchQueue.main.async { _prewarmStep(scale: scale) }
+	}
+
+	private static var _prewarmQueue: [String] = []
+	private static var _prewarmQueued: Set<String> = []
+	private static var _prewarmRunning = false
+	private static let _prewarmQueueLock = NSLock()
+
+	/// Two icons per runloop hop on the main thread: the registry probe is
+	/// fast there and slow/serialized off it, and chunking keeps scrolling
+	/// and touches responsive between hops.
+	private static func _prewarmStep(scale: CGFloat?) {
+		_prewarmQueueLock.lock()
+		let batch = Array(_prewarmQueue.prefix(2))
+		_prewarmQueue.removeFirst(batch.count)
+		for id in batch { _prewarmQueued.remove(id) }
+		let more = !_prewarmQueue.isEmpty
+		if !more { _prewarmRunning = false }
+		_prewarmQueueLock.unlock()
+		for id in batch where cachedIcon(for: id) == nil {
+			_ = icon(for: id, scale: scale)
+		}
+		if more {
+			DispatchQueue.main.async { _prewarmStep(scale: scale) }
 		}
 	}
 
@@ -289,19 +309,15 @@ extension InstalledAppState {
 		// Another row is already resolving this icon; wait for it instead
 		// of issuing a duplicate registry probe.
 		_iconCondition.lock()
-		while _iconInFlight.contains(bundleID) {
-			_iconCondition.wait()
-		}
-		if let cached = _iconCache[bundleID] {
+		if _iconInFlight.contains(bundleID) {
 			_iconCondition.unlock()
-			return cached
+			return cachedIcon(for: bundleID)
 		}
 		_iconInFlight.insert(bundleID)
 		_iconCondition.unlock()
 		defer {
 			_iconCondition.lock()
 			_iconInFlight.remove(bundleID)
-			_iconCondition.broadcast()
 			_iconCondition.unlock()
 		}
 

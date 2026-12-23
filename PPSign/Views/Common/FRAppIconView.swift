@@ -215,9 +215,7 @@ private struct _InstalledDeviceIconBody: View {
 			let scale = displayScale
 			// Unstructured so a list rebuild cancelling this row's task
 			// cannot discard the result; the cache poll below picks it up.
-			Task.detached(priority: .userInitiated) {
-				_ = InstalledAppState.icon(for: bundleID, scale: scale)
-			}
+			InstalledAppState.prewarmIcons(bundleIDs: [bundleID], scale: scale)
 			var resolved: UIImage?
 			for _ in 0..<50 {
 				if Task.isCancelled { return }
