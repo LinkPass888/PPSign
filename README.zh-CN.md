@@ -1,5 +1,5 @@
 <p align="center">
-  <img src=".github/images/icon-rounded.svg" width="128" alt="PPSign">
+  <picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/icon-rounded-dark.svg"><source media="(prefers-color-scheme: light)" srcset=".github/images/icon-rounded-light.svg"><img src=".github/images/icon-rounded-light.svg" width="128" alt="PPSign"></picture>
 </p>
 
 <h1 align="center">PPSign</h1>
