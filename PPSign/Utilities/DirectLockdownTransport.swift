@@ -29,13 +29,6 @@ enum DirectLockdownTransport {
 		let address: String
 	}
 
-	/// Direct lockdown needs iOS 26.4 or later.
-	static var isSupportedOS: Bool {
-		ProcessInfo.processInfo.isOperatingSystemAtLeast(
-			OperatingSystemVersion(majorVersion: 26, minorVersion: 4, patchVersion: 0)
-		)
-	}
-
 	/// Local IPv4 interfaces eligible for direct lockdown, best first:
 	/// Wi-Fi (`en0`), personal hotspot (`bridge100`), then any other
 	/// non-loopback, non-point-to-point interface.

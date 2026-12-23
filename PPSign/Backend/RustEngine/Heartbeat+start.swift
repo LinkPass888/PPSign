@@ -253,8 +253,6 @@ extension HeartbeatManager {
 	/// Starts the local relay and returns a Classic TCP provider that reaches
 	/// lockdownd through it, without a loopback VPN tunnel.
 	func ensureDirectProvider() -> TcpProviderHandle? {
-		guard DirectLockdownTransport.isSupportedOS else { return nil }
-
 		directProviderLock.lock()
 		defer { directProviderLock.unlock() }
 

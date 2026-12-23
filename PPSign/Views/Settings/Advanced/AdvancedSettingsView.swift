@@ -254,9 +254,6 @@ struct AdvancedSettingsView: View {
 	}
 
 	private nonisolated static func _directLockdownStatus() -> (isOn: Bool, text: String) {
-		guard DirectLockdownTransport.isSupportedOS else {
-			return (false, .localized("Requires iOS 26.4 or later"))
-		}
 		guard HeartbeatManager.shared.hasClassicPairing() else {
 			return (false, .localized("No Classic pairing file"))
 		}

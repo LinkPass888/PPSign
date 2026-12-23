@@ -133055,23 +133055,6 @@
         }
       }
     },
-    "Requires iOS 26.4 or later" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Requires iOS 26.4 or later"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "需要 iOS 26.4 及以上"
-          }
-        }
-      }
-    },
     "No Classic pairing file" : {
       "extractionState" : "manual",
       "localizations" : {

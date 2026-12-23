@@ -119,8 +119,7 @@ extension HeartbeatManager {
 	/// Whether the direct (no VPN) lockdown channel should be used.
 	/// Blocks while probing, so call off the main thread.
 	func shouldUseDirectLockdown() -> Bool {
-		guard DirectLockdownTransport.isSupportedOS,
-			  hasClassicPairing(),
+		guard hasClassicPairing(),
 			  !LoopbackVPN.isTunnelUp else {
 			return false
 		}
