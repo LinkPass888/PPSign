@@ -6,10 +6,16 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'repos.json'
-      - 'app-repo.json'
+      - 'repo-icon.png'
       - '.github/images/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/workflows/release.yml'
       - 'LICENSE'
+      - 'licenses/**'
+      - 'license_plist.yml'
       - '.gitignore'
+      - '.editorconfig'
+      - 'PPSignTests/**'
   workflow_dispatch:
 
 permissions:
