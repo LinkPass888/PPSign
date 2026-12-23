@@ -177,7 +177,7 @@ struct SourcesAddView: View {
 							.font(.headline)
 							.foregroundColor(.primary)
 						if ryukReposCount > 0 {
-							Text(.localized("Add %lld curated repositories", arguments: ryukReposCount))
+							Text(verbatim: .localized("Add %lld curated repositories", arguments: ryukReposCount))
 								.font(.caption)
 								.foregroundColor(.secondary)
 						} else if ryukReposFetchError != nil {
