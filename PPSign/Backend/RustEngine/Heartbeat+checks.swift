@@ -116,13 +116,22 @@ extension HeartbeatManager {
 		return true
 	}
 
+	/// Whether an RSD pairing record is available.
+	/// On-device pairing writes an rppairing record, which only this accepts.
+	func hasRsdPairing() -> Bool {
+		guard let pairing = getPairingRsd() else { return false }
+		rp_pairing_file_free(pairing)
+		return true
+	}
+
 	/// Whether the direct (no VPN) lockdown channel should be used.
 	/// Blocks while probing, so call off the main thread.
 	func shouldUseDirectLockdown() -> Bool {
-		guard hasClassicPairing(),
-			  !LoopbackVPN.isTunnelUp else {
-			return false
-		}
+		guard hasClassicPairing() else { return false }
+		// A Classic-only pairing file cannot build an RSD tunnel, so skip it
+		// even while the loopback VPN is up.
+		let rsdUnavailable = !hasRsdPairing()
+		guard rsdUnavailable || !LoopbackVPN.isTunnelUp else { return false }
 		return DirectLockdownTransport.probe().isReachable
 	}
 }

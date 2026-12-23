@@ -35,12 +35,6 @@ public class InstallationProxy: Identifiable, ObservableObject {
 				throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 			}
 			
-			if await !self._heartbeat.isRsd {
-				guard await self._heartbeat.checkSocketConnection().isConnected else {
-					throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
-				}
-			}
-			
 			defer {
 				afc_client_free(afcClient)
 				installation_proxy_client_free(installproxy)
@@ -52,6 +46,12 @@ public class InstallationProxy: Identifiable, ObservableObject {
 			let directProvider: HeartbeatManager.TcpProviderHandle? = heartbeat.shouldUseDirectLockdown()
 				? heartbeat.ensureDirectProvider()
 				: nil
+			
+			if directProvider == nil, await !heartbeat.isRsd {
+				guard await heartbeat.checkSocketConnection().isConnected else {
+					throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
+				}
+			}
 			
 			if let directProvider {
 				if let error = afc_client_connect(directProvider, &afcClient) {

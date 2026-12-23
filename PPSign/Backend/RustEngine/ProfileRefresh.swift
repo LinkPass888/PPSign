@@ -93,8 +93,17 @@ extension RustEngine {
 	}
 
 	private nonisolated static func _installProfiles(_ files: [URL]) throws {
+		let heartbeat = HeartbeatManager.shared
+		let directProvider = heartbeat.shouldUseDirectLockdown() ? heartbeat.ensureDirectProvider() : nil
 		var client: OpaquePointer?
-		try HeartbeatManager.shared.connectRSD { misagent_connect_rsd($0, $1, &client) }
+		if let directProvider {
+			if let error = misagent_connect(directProvider, &client) {
+				defer { idevice_error_free(error) }
+				throw IDeviceSwiftError(error)
+			}
+		} else {
+			try heartbeat.connectRSD { misagent_connect_rsd($0, $1, &client) }
+		}
 		guard let client else { throw RustEngineError(message: "misagent client was null") }
 		defer { misagent_client_free(client) }
 		for file in files {
