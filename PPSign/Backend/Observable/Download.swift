@@ -41,6 +41,8 @@ class Download: Identifiable, @unchecked Sendable {
 	var task: URLSessionDownloadTask?
 	var resumeData: Data?
 	var pendingFileURL: URL?
+	/// The HTTP response/URL indicated this download is a ZIP (e.g. Content-Type, rscd/rsct).
+	var isZipHint: Bool = false
 	/// Runs once this download's import finishes (success or failure).
 	var onFinish: (() -> Void)?
 	

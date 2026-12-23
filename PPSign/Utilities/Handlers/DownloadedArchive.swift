@@ -30,21 +30,69 @@ enum DownloadedArchive {
 	/// True when the downloaded file is a plain ZIP to unpack once and scan for IPAs.
 	///
 	/// `.ipa` itself is a ZIP, so a file with a known package extension is never
-	/// treated as a plain ZIP. For other files the ZIP magic bytes are checked, and
-	/// an archive that already has a top-level `Payload/*.app` is left to the
-	/// normal IPA import path.
-	static func shouldExpandAsZip(fileURL: URL) -> Bool {
+	/// treated as a plain ZIP. Otherwise a `.zip` extension, HTTP hints (Content-Type,
+	/// Content-Disposition, presigned `rscd`/`rsct` params) or the ZIP magic bytes mark
+	/// it as a ZIP, preferring the normal IPA import path when it already contains a
+	/// top-level `Payload/*.app`.
+	static func shouldExpandAsZip(fileURL: URL, isZipHint: Bool = false) -> Bool {
 		let ext = fileURL.pathExtension.lowercased()
-		if ext == "zip" {
-			return true
-		}
 		if _knownNonArchiveExtensions.contains(ext) {
 			return false
 		}
-		guard hasZipMagic(at: fileURL) else {
+		if ext == "zip" {
+			return true
+		}
+		guard isZipHint || hasZipMagic(at: fileURL) else {
 			return false
 		}
 		return !containsIPAPayload(at: fileURL)
+	}
+
+	/// Inspects the HTTP response and presigned URL for signs that the payload is a ZIP.
+	/// Does not include the URL in any message: presigned URLs carry sensitive signatures.
+	static func responseIndicatesZip(
+		response: URLResponse?,
+		sourceURL: URL,
+		suggestedFileName: String? = nil
+	) -> Bool {
+		if sourceURL.pathExtension.lowercased() == "zip" {
+			return true
+		}
+		if let suggestedFileName, suggestedFileName.lowercased().hasSuffix(".zip") {
+			return true
+		}
+
+		if let http = response as? HTTPURLResponse {
+			if let contentType = http.value(forHTTPHeaderField: "Content-Type")?.lowercased(),
+			   contentType.contains("zip") {
+				return true
+			}
+			if let disposition = http.value(forHTTPHeaderField: "Content-Disposition")?.removingPercentEncoding?.lowercased(),
+			   disposition.contains("filename"),
+			   disposition.contains(".zip") {
+				return true
+			}
+		}
+
+		if let components = URLComponents(url: sourceURL, resolvingAgainstBaseURL: false) {
+			for item in components.queryItems ?? [] {
+				let raw = item.value ?? ""
+				let value = (raw.removingPercentEncoding ?? raw).lowercased()
+				switch item.name.lowercased() {
+				case "rscd":
+					if value.contains("filename") && value.contains(".zip") {
+						return true
+					}
+				case "rsct":
+					if value.contains("zip") {
+						return true
+					}
+				default:
+					break
+				}
+			}
+		}
+		return false
 	}
 
 	private static func hasZipMagic(at url: URL) -> Bool {

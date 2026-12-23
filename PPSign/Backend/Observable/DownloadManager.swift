@@ -784,7 +784,7 @@ class DownloadManager: NSObject, ObservableObject {
 	func handlePackageFile(url: URL, dl: Download) throws {
 		guard !dl.isImporting else { return }
 
-		if DownloadedArchive.shouldExpandAsZip(fileURL: url) {
+		if DownloadedArchive.shouldExpandAsZip(fileURL: url, isZipHint: dl.isZipHint) {
 			importDownloadedZip(at: url, dl: dl)
 			return
 		}

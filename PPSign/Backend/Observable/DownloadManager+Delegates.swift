@@ -26,6 +26,12 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		
 		let customTempDir = FileManager.default.downloadStaging
 		
+		download.isZipHint = DownloadedArchive.responseIndicatesZip(
+			response: downloadTask.response,
+			sourceURL: download.url,
+			suggestedFileName: downloadTask.response?.suggestedFilename
+		)
+
 		do {
 			try FileManager.default.createDirectoryIfNeeded(at: customTempDir)
 
