@@ -510,6 +510,27 @@ int32_t si_appid_enable(CertSession *session,
                         char **out_json,
                         char **out_error);
 
+// ---------------------------------------------------------------------------
+// Direct lockdown — Classic TCP provider without a relay or loopback VPN
+// ---------------------------------------------------------------------------
+
+// Creates a Classic connection provider that reaches this device's lockdownd
+// directly over its local Wi-Fi or personal-hotspot interface. `local_ipv4`
+// is this iPhone's own IPv4 address on that interface (e.g. "192.168.1.23").
+// Every connection is opened on an AF_INET6 dual-stack socket bound to
+// `::ffff:<local_ipv4>:0` and routed through lo0, then connected to
+// `::ffff:<local_ipv4>:<port>` — for lockdownd's 62078 and for the dynamic
+// service ports StartService returns alike, avoiding the sandbox EPERM a
+// plain 127.0.0.1 connect hits. `pairing_file` is consumed on success and left
+// with the caller on error. On success `*provider` is an IdeviceProviderHandle
+// for afc_client_connect, installation_proxy_connect, misagent_connect, etc.;
+// free it with idevice_provider_free. Returns an IdeviceFfiError on error
+// (free with idevice_error_free), NULL on success.
+struct IdeviceFfiError *si_direct_lockdown_provider_new(const char *local_ipv4,
+                                                       struct IdevicePairingFile *pairing_file,
+                                                       const char *label,
+                                                       struct IdeviceProviderHandle **provider);
+
 #ifdef __cplusplus
 }
 #endif

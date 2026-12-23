@@ -250,43 +250,52 @@ extension HeartbeatManager {
 
 	// MARK: - Direct Lockdown
 
-	/// Starts the local relay and returns a Classic TCP provider that reaches
-	/// lockdownd through it, without a loopback VPN tunnel.
+	/// Returns a Classic provider that dials this device's lockdownd directly
+	/// over the local Wi-Fi/hotspot interface, without a relay or loopback VPN.
+	/// Reuses the cached provider while the interface address is unchanged and
+	/// rebuilds it when the address changes (e.g. switching networks).
 	func ensureDirectProvider() -> TcpProviderHandle? {
 		directProviderLock.lock()
 		defer { directProviderLock.unlock() }
 
-		if let directProvider { return directProvider }
-		guard let pairingFile = getPairing() else { return nil }
-		guard let relayPort = DirectLockdownRelay.shared.ensureStarted() else {
-			idevice_pairing_file_free(pairingFile)
+		guard let interface = DirectLockdownTransport.bestInterface() else {
+			if let directProvider {
+				idevice_provider_free(directProvider)
+				self.directProvider = nil
+				directProviderAddress = nil
+			}
 			return nil
 		}
 
-		var addr = sockaddr_in()
-		memset(&addr, 0, MemoryLayout.size(ofValue: addr))
-		addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-		addr.sin_family = sa_family_t(AF_INET)
-		addr.sin_port = relayPort.bigEndian
-		guard inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr) == 1 else {
-			idevice_pairing_file_free(pairingFile)
-			return nil
+		if let directProvider, directProviderAddress == interface.address {
+			return directProvider
 		}
+
+		if let directProvider {
+			Logger.heartbeat.info("Direct lockdown interface changed to \(interface.address), rebuilding provider")
+			idevice_provider_free(directProvider)
+			self.directProvider = nil
+			directProviderAddress = nil
+		}
+
+		guard let pairingFile = getPairing() else { return nil }
 
 		var newProvider: TcpProviderHandle?
-		let error = withUnsafePointer(to: &addr) {
-			$0.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPtr in
-				idevice_tcp_provider_new(sockaddrPtr, pairingFile, "PPSign-Direct", &newProvider)
-			}
-		}
+		let error = si_direct_lockdown_provider_new(interface.address, pairingFile, "PPSign-Direct", &newProvider)
 		if let error {
-			Logger.heartbeat.error("Failed to create direct TCP provider (\(error.pointee.code))")
+			// The pairing file is only consumed on success.
+			idevice_pairing_file_free(pairingFile)
+			Logger.heartbeat.error("Failed to create direct lockdown provider (\(error.pointee.code))")
 			idevice_error_free(error)
 			return nil
 		}
-		guard let newProvider else { return nil }
+		guard let newProvider else {
+			idevice_pairing_file_free(pairingFile)
+			return nil
+		}
 		directProvider = newProvider
-		Logger.heartbeat.info("Direct lockdown relay started on port \(relayPort)")
+		directProviderAddress = interface.address
+		Logger.heartbeat.info("Direct lockdown provider ready via \(interface.name) (\(interface.address))")
 		return newProvider
 	}
 

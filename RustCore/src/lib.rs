@@ -12,6 +12,7 @@ mod archive;
 mod apple_session;
 mod certs;
 mod deb;
+mod direct_lockdown;
 mod entitlements;
 mod error_text;
 mod ffi_util;

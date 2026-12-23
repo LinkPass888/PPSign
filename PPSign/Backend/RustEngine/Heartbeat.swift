@@ -25,6 +25,9 @@ public class HeartbeatManager {
 	public var fileManager = FileManager.default
 	var provider: TcpProviderHandle?
 	var directProvider: TcpProviderHandle?
+	/// The local interface address `directProvider` was built for, so it is
+	/// rebuilt when the device switches networks (Wi-Fi ↔ hotspot).
+	var directProviderAddress: String?
 	let directProviderLock = NSLock()
 	public var heartbeatThread: Thread?
 	
