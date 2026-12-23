@@ -163,14 +163,30 @@ extension InstalledAppState {
 
 	// MARK: - Installed icon cache (memory + disk)
 
+	/// Per-row icon updates for `FRAppIconView`. A non-nil image is a resolved
+	/// icon; nil means the registry probe finished with no icon available and
+	/// the row should fall back to its local bundle/source icon. Always sent on
+	/// the main thread so subscribers can mutate SwiftUI `@State` safely.
+	static let iconUpdates = PassthroughSubject<(bundleID: String, image: UIImage?), Never>()
+
 	private static let _iconLock = NSLock()
 	private static var _iconCache: [String: UIImage] = [:]
 	/// Recent lookups that found no icon, so every SwiftUI redraw does not
 	/// re-run the expensive registry probe for an app that is not installed.
 	private static var _iconMissCache: [String: Date] = [:]
-	private static var _iconInFlight: Set<String> = []
-	private static let _iconCondition = NSCondition()
 	private static let _iconMissTTL: TimeInterval = 60
+
+	/// Emits an icon update for one bundle ID. Callers must release `_iconLock`
+	/// before calling this; hops to the main thread when needed.
+	private static func _emitIconUpdate(bundleID: String, image: UIImage?) {
+		if Thread.isMainThread {
+			iconUpdates.send((bundleID: bundleID, image: image))
+		} else {
+			DispatchQueue.main.async {
+				iconUpdates.send((bundleID: bundleID, image: image))
+			}
+		}
+	}
 
 	private static let _iconScaleLock = NSLock()
 	private static var _cachedScreenScale: CGFloat?
@@ -212,6 +228,7 @@ extension InstalledAppState {
 		_iconCache[bundleID] = diskIcon
 		_iconMissCache.removeValue(forKey: bundleID)
 		_iconLock.unlock()
+		_emitIconUpdate(bundleID: bundleID, image: diskIcon)
 		return diskIcon
 	}
 
@@ -227,6 +244,25 @@ extension InstalledAppState {
 		DispatchQueue.global(qos: .userInitiated).async {
 			for id in ids { _ = cachedOrDiskIcon(for: id) }
 		}
+	}
+
+	/// Entry point for `FRAppIconView` on a memory/disk miss: a memory hit
+	/// publishes immediately, a fresh negative cache publishes nil, otherwise
+	/// the bundle ID joins the main-thread chunked registry probe queue
+	/// (deduplicated through `_prewarmQueued`).
+	static func requestRegistryIcon(for bundleID: String, version: String? = nil, scale: CGFloat? = nil) {
+		if let cached = cachedIcon(for: bundleID) {
+			_emitIconUpdate(bundleID: bundleID, image: cached)
+			return
+		}
+		_iconLock.lock()
+		let missedAt = _iconMissCache[bundleID]
+		_iconLock.unlock()
+		if let missedAt, Date().timeIntervalSince(missedAt) < _iconMissTTL {
+			_emitIconUpdate(bundleID: bundleID, image: nil)
+			return
+		}
+		_enqueueValidation([(bundleID: bundleID, version: version)], scale: scale)
 	}
 
 	/// Silent validation after cached icons are on screen: only apps whose
@@ -284,8 +320,15 @@ extension InstalledAppState {
 			// Fetch a fresh registry icon first; the existing memory/disk
 			// cache is only replaced once the new one succeeds, so a failed
 			// probe or a killed process never loses the old icon.
-			if _fetchFreshIcon(for: id, scale: scale) != nil, let version {
-				versions[id] = version
+			if _fetchFreshIcon(for: id, scale: scale) != nil {
+				if let version { versions[id] = version }
+			} else if cachedIcon(for: id) == nil && _iconFromDisk(for: id) == nil {
+				// Confirmed miss: neither memory nor disk has an icon, so
+				// record it and let the row stop waiting and fall back.
+				_iconLock.lock()
+				_iconMissCache[id] = Date()
+				_iconLock.unlock()
+				_emitIconUpdate(bundleID: id, image: nil)
 			}
 		}
 		UserDefaults.standard.set(versions, forKey: _iconVersionsKey)
@@ -352,21 +395,6 @@ extension InstalledAppState {
 		}
 		_iconLock.unlock()
 
-		// Another row is already resolving this icon; wait for it instead
-		// of issuing a duplicate registry probe.
-		_iconCondition.lock()
-		if _iconInFlight.contains(bundleID) {
-			_iconCondition.unlock()
-			return cachedIcon(for: bundleID)
-		}
-		_iconInFlight.insert(bundleID)
-		_iconCondition.unlock()
-		defer {
-			_iconCondition.lock()
-			_iconInFlight.remove(bundleID)
-			_iconCondition.unlock()
-		}
-
 		// Disk cache next: skips the LSApplicationProxy IPC entirely on a
 		// warm-install cold launch.
 		if let diskIcon = _iconFromDisk(for: bundleID) {
@@ -374,6 +402,7 @@ extension InstalledAppState {
 			_iconCache[bundleID] = diskIcon
 			_iconMissCache.removeValue(forKey: bundleID)
 			_iconLock.unlock()
+			_emitIconUpdate(bundleID: bundleID, image: diskIcon)
 			return diskIcon
 		}
 
@@ -396,6 +425,7 @@ extension InstalledAppState {
 				_iconCache[bundleID] = cached
 				_iconMissCache.removeValue(forKey: bundleID)
 				_iconLock.unlock()
+				_emitIconUpdate(bundleID: bundleID, image: cached)
 				return cached
 			}
 			if let diskIcon = _iconFromDisk(for: installed.bundleID) {
@@ -409,6 +439,8 @@ extension InstalledAppState {
 				_iconMissCache.removeValue(forKey: bundleID)
 				_iconMissCache.removeValue(forKey: installed.bundleID)
 				_iconLock.unlock()
+				_emitIconUpdate(bundleID: bundleID, image: diskIcon)
+				_emitIconUpdate(bundleID: installed.bundleID, image: diskIcon)
 				return diskIcon
 			}
 			if let data = _iconDataUncached(for: installed.bundleID, scale: resolvedScale),
@@ -420,6 +452,7 @@ extension InstalledAppState {
 				_iconCache[bundleID] = icon
 				_iconMissCache.removeValue(forKey: bundleID)
 				_iconLock.unlock()
+				_emitIconUpdate(bundleID: bundleID, image: icon)
 				return icon
 			}
 		}
@@ -443,6 +476,7 @@ extension InstalledAppState {
 		_iconCache[bundleID] = displayImage
 		_iconMissCache.removeValue(forKey: bundleID)
 		_iconLock.unlock()
+		_emitIconUpdate(bundleID: bundleID, image: displayImage)
 		_writeIconToDisk(data, for: bundleID)
 		return displayImage
 	}

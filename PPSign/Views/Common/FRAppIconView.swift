@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import Combine
 
 @MainActor
 final class FRIconCache {
@@ -189,8 +190,8 @@ private struct _InstalledDeviceIconBody: View {
 	var body: some View {
 		Group {
 			// Memory read only: no file IO or registry probe on the main thread.
-			// The LSApplicationProxy registry probe (first-ever load) runs
-			// in the detached task below and publishes via `loadedIcon`.
+			// The first-ever LSApplicationProxy probe runs on the main-thread
+			// chunked queue and publishes through `InstalledAppState.iconUpdates`.
 			if let image = InstalledAppState.cachedIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
@@ -223,18 +224,16 @@ private struct _InstalledDeviceIconBody: View {
 				deviceLookupFinished = true
 				return
 			}
-			// Disk miss: probe the system registry on the background thread
-			// (it persists the result to memory + disk) instead of polling.
-			let resolved = await Task.detached(priority: .userInitiated) {
-				InstalledAppState.icon(for: bundleID, scale: scale)
-			}.value
-			guard !Task.isCancelled else { return }
+			// Disk miss: join the main-thread chunked registry probe queue
+			// (deduplicated); the result arrives through `iconUpdates`.
+			InstalledAppState.requestRegistryIcon(for: bundleID, scale: scale)
+		}
+		.onReceive(InstalledAppState.iconUpdates) { update in
+			guard update.bundleID == bundleID else { return }
 			deviceLookupFinished = true
-			if let resolved {
-				loadedIcon = resolved
-				return
-			}
-			if let sourceIconURL {
+			if let image = update.image {
+				loadedIcon = image
+			} else if loadedIcon == nil, let sourceIconURL {
 				sourceLoader.load(bundleID: bundleID, url: sourceIconURL)
 			}
 		}
