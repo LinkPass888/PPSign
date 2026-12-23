@@ -398,12 +398,6 @@ struct LibraryView: View {
     }
 
     private func _refreshInstalledStates() {
-        let deviceApps = _displayDeviceApps
-        InstalledAppState.prewarmIcons(bundleIDs: deviceApps.map(\.bundleID))
-        // Validate cached icons independent of device reachability: missing
-        // or version-changed icons get persisted to disk on cold start too,
-        // instead of waiting for a successful enumeration.
-        InstalledAppState.validateIcons(apps: deviceApps.map { ($0.bundleID, $0.version) })
         var states: [String: InstalledAppState] = [:]
         // One registry snapshot + index per refresh instead of one per app.
         let bundleIndex = InstalledAppState.bundleIndex()
@@ -455,7 +449,6 @@ struct LibraryView: View {
         do {
             _deviceApps = try await RustEngine.shared.sideloadedApps()
             _deviceAppsLoaded = true
-            InstalledAppState.validateIcons(apps: _displayDeviceApps.map { ($0.bundleID, $0.version) })
             UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
             AppUpdateChecker.shared.recompute()
         } catch {}

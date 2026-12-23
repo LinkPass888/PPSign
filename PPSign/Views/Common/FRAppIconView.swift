@@ -7,6 +7,8 @@
 
 import SwiftUI
 import Combine
+import Nuke
+import NukeUI
 
 @MainActor
 final class FRIconCache {
@@ -157,9 +159,13 @@ struct FRAppIconView: View {
 	}
 }
 
-/// Renders an installed (device) app's icon from the system registry:
-/// `InstalledAppState.icon(for:)` is the reliable source for an app this
-/// sandbox does not own, and falls back to the source icon when unavailable.
+/// Shows an installed (device) app's icon. A source icon goes straight
+/// through NukeUI's `LazyImage`, the same memory + disk cache the source
+/// pages use. Without one — or while it loads or fails — the device icon
+/// comes from the same `ImagePipeline.shared` cache under a stable
+/// `ppsign-device-icon://<bundleID>` key, filled on a miss from
+/// `LSApplicationProxy`; only when that is empty does the local signed
+/// bundle render, and finally the placeholder.
 struct FRInstalledAppIconView: View {
 	let bundleID: String
 	let localApp: AppInfoPresentable?
@@ -167,38 +173,49 @@ struct FRInstalledAppIconView: View {
 	let size: CGFloat
 
 	var body: some View {
-		// Always the device route first, even when a local Signed record
-		// exists: it reads the memory/disk cache synchronously and falls
-		// back to LSApplicationProxy, while the local bundle route renders
-		// through IconServices asynchronously on every cold launch. The
-		// local record is only the last-resort fallback inside.
-		_InstalledDeviceIconBody(bundleID: bundleID, localApp: localApp, sourceIconURL: sourceIconURL, size: size)
+		if let sourceIconURL {
+			LazyImage(url: sourceIconURL) { state in
+				if let image = state.image {
+					image.appIconStyle(size: size)
+				} else {
+					_DeviceIconBody(bundleID: bundleID, localApp: localApp, size: size)
+				}
+			}
+		} else {
+			_DeviceIconBody(bundleID: bundleID, localApp: localApp, size: size)
+		}
 	}
 }
 
-private struct _InstalledDeviceIconBody: View {
+private struct _DeviceIconBody: View {
 	let bundleID: String
 	let localApp: AppInfoPresentable?
-	let sourceIconURL: URL?
 	let size: CGFloat
 
 	@Environment(\.displayScale) private var displayScale
-	@StateObject private var sourceLoader = SourceIconLoader()
 	@State private var loadedIcon: UIImage?
-	@State private var deviceLookupFinished = false
+	@State private var lookupFinished = false
+
+	private var _request: ImageRequest? {
+		var components = URLComponents()
+		components.scheme = "ppsign-device-icon"
+		components.host = "icon"
+		components.path = "/\(bundleID)"
+		guard let url = components.url else { return nil }
+		return ImageRequest(url: url)
+	}
+
+	private var _memoryIcon: UIImage? {
+		guard let request = _request else { return nil }
+		return ImagePipeline.shared.cache[request]?.image
+	}
 
 	var body: some View {
 		Group {
-			// Memory read only: no file IO or registry probe on the main thread.
-			// The first-ever LSApplicationProxy probe runs on the main-thread
-			// chunked queue and publishes through `InstalledAppState.iconUpdates`.
-			if let image = InstalledAppState.cachedIcon(for: bundleID) ?? loadedIcon ?? sourceLoader.image {
+			if let image = _memoryIcon ?? loadedIcon {
 				Image(uiImage: image)
 					.appIconStyle(size: size)
-			} else if deviceLookupFinished, let localApp {
-				// Device registry came up empty; only then pay for
-				// rendering the local bundle's icon. A source icon, if it
-				// arrives later, still replaces it above.
+			} else if lookupFinished, let localApp {
 				FRAppIconView(app: localApp, size: size)
 			} else {
 				Image("App_Unknown")
@@ -206,40 +223,38 @@ private struct _InstalledDeviceIconBody: View {
 			}
 		}
 		.task(id: bundleID) {
-			deviceLookupFinished = false
-			if let cached = InstalledAppState.cachedIcon(for: bundleID) {
-				loadedIcon = cached
-				deviceLookupFinished = true
-				return
-			}
-			loadedIcon = nil
-			let scale = displayScale
-			// Fast path: disk cache read off the main thread.
-			let diskIcon = await Task.detached(priority: .userInitiated) {
-				InstalledAppState.cachedOrDiskIcon(for: bundleID)
-			}.value
-			guard !Task.isCancelled else { return }
-			if let diskIcon {
-				loadedIcon = diskIcon
-				deviceLookupFinished = true
-				return
-			}
-			// Disk miss: join the main-thread chunked registry probe queue
-			// (deduplicated); the result arrives through `iconUpdates`.
-			InstalledAppState.requestRegistryIcon(for: bundleID, scale: scale)
+			await _load()
 		}
-		.onReceive(InstalledAppState.iconUpdates) { update in
-			guard update.bundleID == bundleID else { return }
-			deviceLookupFinished = true
-			if let image = update.image {
-				loadedIcon = image
-			} else if loadedIcon == nil, let sourceIconURL {
-				sourceLoader.load(bundleID: bundleID, url: sourceIconURL)
+	}
+
+	private func _load() async {
+		loadedIcon = nil
+		lookupFinished = false
+		guard let request = _request else {
+			lookupFinished = true
+			return
+		}
+		let cache = ImagePipeline.shared.cache
+		if cache[request] != nil {
+			lookupFinished = true
+			return
+		}
+		let scale = displayScale
+		let bundleID = bundleID
+		let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+			// Nuke's disk cache first, then the system registry for a miss.
+			if let disk = cache.cachedImage(for: request, caches: .disk) {
+				return disk.image
 			}
-		}
-		.onDisappear {
-			sourceLoader.cancel()
-		}
+			guard let data = InstalledAppState.iconDataUncached(for: bundleID, scale: scale),
+			      let decoded = UIImage(data: data) else { return nil }
+			cache.storeCachedData(data, for: request)
+			cache.storeCachedImage(ImageContainer(image: decoded, data: data), for: request, caches: .memory)
+			return decoded
+		}.value
+		guard !Task.isCancelled else { return }
+		loadedIcon = image
+		lookupFinished = true
 	}
 }
 
