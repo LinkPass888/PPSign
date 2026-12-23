@@ -246,6 +246,7 @@ extension OnDevicePairing {
 		guard size > 0 else {
 			return .failure(PairingError(.localized("Couldn't save the pairing file")))
 		}
+		HeartbeatManager.excludePairingFileFromBackup(at: outPath)
 		return .success(())
 	}
 

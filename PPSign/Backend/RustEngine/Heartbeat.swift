@@ -86,8 +86,21 @@ public class HeartbeatManager {
 	}
 	
 	/// Returns (idevice) pairing file path
-	/// - Returns: `Documents/Feather/pairingFile.plist`
+	/// - Returns: `Library/Application Support/pairingFile.plist`
 	static public func pairingFile() -> String {
-		FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.appendingPathComponent("pairingFile.plist").relativePath
+		let url = URL.applicationSupportDirectory.appendingPathComponent("pairingFile.plist")
+		try? FileManager.default.createDirectory(
+			at: url.deletingLastPathComponent(),
+			withIntermediateDirectories: true
+		)
+		return url.relativePath
+	}
+
+	/// Marks the pairing file as excluded from device backups.
+	static public func excludePairingFileFromBackup(at path: String) {
+		var url = URL(fileURLWithPath: path)
+		var values = URLResourceValues()
+		values.isExcludedFromBackup = true
+		try? url.setResourceValues(values)
 	}
 }
