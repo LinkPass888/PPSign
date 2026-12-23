@@ -450,7 +450,7 @@ struct LibraryView: View {
         do {
             _deviceApps = try await RustEngine.shared.sideloadedApps()
             _deviceAppsLoaded = true
-            InstalledAppState.prewarmIcons(bundleIDs: _displayDeviceApps.map(\.bundleID))
+            InstalledAppState.validateIcons(apps: _displayDeviceApps.map { ($0.bundleID, $0.version) })
             UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
             AppUpdateChecker.shared.recompute()
         } catch {}

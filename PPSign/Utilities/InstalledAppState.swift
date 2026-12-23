@@ -218,42 +218,76 @@ extension InstalledAppState {
 	/// Loads icons for a whole list off the main thread, a few at a time,
 	/// so rows hit the memory cache instead of each probing the registry
 	/// when it first appears.
+	/// Launch/library-entry prewarm: disk cache only, off the main thread.
+	/// Icons are downsampled and display-prepared on read, so rows show
+	/// them in the first frame with no registry probe and no placeholder.
 	static func prewarmIcons(bundleIDs: [String], scale: CGFloat? = nil) {
 		let ids = Array(Set(bundleIDs)).filter { cachedIcon(for: $0) == nil }
 		guard !ids.isEmpty else { return }
+		DispatchQueue.global(qos: .userInitiated).async {
+			for id in ids { _ = cachedOrDiskIcon(for: id) }
+		}
+	}
+
+	/// Silent validation after cached icons are on screen: only apps whose
+	/// version changed (or that have no cached icon) go through the
+	/// registry, two per runloop hop on the main thread where the probe
+	/// is fast. Unchanged apps never touch the registry again.
+	static func validateIcons(apps: [(bundleID: String, version: String?)], scale: CGFloat? = nil) {
+		let versions = _iconVersions()
+		let stale = apps.filter { app in
+			if cachedOrDiskIcon(for: app.bundleID) == nil { return true }
+			guard let version = app.version else { return false }
+			return versions[app.bundleID] != version
+		}
+		guard !stale.isEmpty else { return }
 		_prewarmQueueLock.lock()
-		for id in ids where !_prewarmQueued.contains(id) {
-			_prewarmQueued.insert(id)
-			_prewarmQueue.append(id)
+		for app in stale where !_prewarmQueued.contains(app.bundleID) {
+			_prewarmQueued.insert(app.bundleID)
+			_prewarmQueue.append((app.bundleID, app.version))
 		}
 		let shouldStart = !_prewarmRunning
 		if shouldStart { _prewarmRunning = true }
 		_prewarmQueueLock.unlock()
 		guard shouldStart else { return }
-		DispatchQueue.main.async { _prewarmStep(scale: scale) }
+		DispatchQueue.main.async { _validateStep(scale: scale) }
 	}
 
-	private static var _prewarmQueue: [String] = []
+	private static var _prewarmQueue: [(String, String?)] = []
 	private static var _prewarmQueued: Set<String> = []
 	private static var _prewarmRunning = false
 	private static let _prewarmQueueLock = NSLock()
+	private static let _iconVersionsKey = "PPSign.iconVersions"
 
-	/// Two icons per runloop hop on the main thread: the registry probe is
-	/// fast there and slow/serialized off it, and chunking keeps scrolling
-	/// and touches responsive between hops.
-	private static func _prewarmStep(scale: CGFloat?) {
+	private static func _iconVersions() -> [String: String] {
+		UserDefaults.standard.dictionary(forKey: _iconVersionsKey) as? [String: String] ?? [:]
+	}
+
+	private static func _validateStep(scale: CGFloat?) {
 		_prewarmQueueLock.lock()
 		let batch = Array(_prewarmQueue.prefix(2))
 		_prewarmQueue.removeFirst(batch.count)
-		for id in batch { _prewarmQueued.remove(id) }
+		for (id, _) in batch { _prewarmQueued.remove(id) }
 		let more = !_prewarmQueue.isEmpty
 		if !more { _prewarmRunning = false }
 		_prewarmQueueLock.unlock()
-		for id in batch where cachedIcon(for: id) == nil {
-			_ = icon(for: id, scale: scale)
+		var versions = _iconVersions()
+		for (id, version) in batch {
+			// Force a fresh registry read: drop the stale caches first.
+			_iconLock.lock()
+			_iconCache.removeValue(forKey: id)
+			_iconMissCache.removeValue(forKey: id)
+			_iconLock.unlock()
+			if let url = _iconDiskURL(for: id) {
+				try? FileManager.default.removeItem(at: url)
+			}
+			if _ = icon(for: id, scale: scale), let version {
+				versions[id] = version
+			}
 		}
+		UserDefaults.standard.set(versions, forKey: _iconVersionsKey)
 		if more {
-			DispatchQueue.main.async { _prewarmStep(scale: scale) }
+			DispatchQueue.main.async { _validateStep(scale: scale) }
 		}
 	}
 
