@@ -11,6 +11,16 @@ import Combine
 import CryptoKit
 import ImageIO
 
+/// Bumped whenever an icon lands in the memory cache, so rows already on
+/// screen redraw instead of waiting for a tab switch.
+@MainActor
+final class InstalledIconNotifier: ObservableObject {
+	static let shared = InstalledIconNotifier()
+	@Published private(set) var generation = 0
+	private init() {}
+	func bump() { generation += 1 }
+}
+
 struct InstalledAppState: Equatable, CustomStringConvertible {
 	let version: String?
 	let build: String?
@@ -312,6 +322,7 @@ extension InstalledAppState {
 			_iconCache[bundleID] = diskIcon
 			_iconMissCache.removeValue(forKey: bundleID)
 			_iconLock.unlock()
+			_notifyIconReady()
 			return diskIcon
 		}
 
@@ -366,6 +377,11 @@ extension InstalledAppState {
 		return nil
 	}
 
+
+	private static func _notifyIconReady() {
+		DispatchQueue.main.async { InstalledIconNotifier.shared.bump() }
+	}
+
 	@discardableResult
 	private static func _storeIcon(_ image: UIImage, for bundleID: String) -> UIImage {
 		let image = _downsampled(image)
@@ -377,6 +393,7 @@ extension InstalledAppState {
 		_iconDiskQueue.async {
 			if let png = image.pngData() { _writeIconToDisk(png, for: bundleID) }
 		}
+		_notifyIconReady()
 		return image
 	}
 
