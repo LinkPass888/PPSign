@@ -281,15 +281,10 @@ extension InstalledAppState {
 		_prewarmQueueLock.unlock()
 		var versions = _iconVersions()
 		for (id, version) in batch {
-			// Force a fresh registry read: drop the stale caches first.
-			_iconLock.lock()
-			_iconCache.removeValue(forKey: id)
-			_iconMissCache.removeValue(forKey: id)
-			_iconLock.unlock()
-			if let url = _iconDiskURL(for: id) {
-				try? FileManager.default.removeItem(at: url)
-			}
-			if icon(for: id, scale: scale) != nil, let version {
+			// Fetch a fresh registry icon first; the existing memory/disk
+			// cache is only replaced once the new one succeeds, so a failed
+			// probe or a killed process never loses the old icon.
+			if _fetchFreshIcon(for: id, scale: scale) != nil, let version {
 				versions[id] = version
 			}
 		}
@@ -297,6 +292,15 @@ extension InstalledAppState {
 		if more {
 			DispatchQueue.main.async { _validateStep(scale: scale) }
 		}
+	}
+
+	/// Registry probe that bypasses the memory/disk caches and overwrites
+	/// both only when a valid icon is returned.
+	private static func _fetchFreshIcon(for bundleID: String, scale: CGFloat?) -> UIImage? {
+		let resolvedScale = _resolvedScale(scale)
+		guard let data = _iconDataUncached(for: bundleID, scale: resolvedScale),
+		      let icon = _storeIcon(data: data, for: bundleID) else { return nil }
+		return icon
 	}
 
 	/// Screen scale captured once on the main thread, so background icon
@@ -376,8 +380,8 @@ extension InstalledAppState {
 		let resolvedScale = _resolvedScale(scale)
 
 		if let data = _iconDataUncached(for: bundleID, scale: resolvedScale),
-		   let icon = UIImage(data: data) {
-			return _storeIcon(icon, for: bundleID)
+		   let icon = _storeIcon(data: data, for: bundleID) {
+			return icon
 		}
 
 		// A source bundle ID may be installed with a team suffix
@@ -395,7 +399,10 @@ extension InstalledAppState {
 				return cached
 			}
 			if let diskIcon = _iconFromDisk(for: installed.bundleID) {
-				if let data = diskIcon.pngData() { _writeIconToDisk(data, for: bundleID) }
+				if let url = _iconDiskURL(for: installed.bundleID),
+				   let data = try? Data(contentsOf: url) {
+					_writeIconToDisk(data, for: bundleID)
+				}
 				_iconLock.lock()
 				_iconCache[installed.bundleID] = diskIcon
 				_iconCache[bundleID] = diskIcon
@@ -405,11 +412,10 @@ extension InstalledAppState {
 				return diskIcon
 			}
 			if let data = _iconDataUncached(for: installed.bundleID, scale: resolvedScale),
-			   let icon = UIImage(data: data) {
-				let icon = _storeIcon(icon, for: installed.bundleID)
+			   let icon = _storeIcon(data: data, for: installed.bundleID) {
 				// Also persist under the requested (unsuffixed) ID so the
 				// synchronous first-frame disk read hits next launch.
-				_iconDiskQueue.async { if let png = icon.pngData() { _writeIconToDisk(png, for: bundleID) } }
+				_writeIconToDisk(data, for: bundleID)
 				_iconLock.lock()
 				_iconCache[bundleID] = icon
 				_iconMissCache.removeValue(forKey: bundleID)
@@ -424,18 +430,21 @@ extension InstalledAppState {
 		return nil
 	}
 
+	/// Stores a freshly fetched icon: the memory cache gets the downsampled
+	/// display-ready image, while the original PNG data is written atomically
+	/// to disk. Re-encoding a `preparingForDisplay()` image with `pngData()`
+	/// can fail on iOS and lose the disk copy, so the raw bytes are persisted
+	/// as-is and downsampled again when read back.
 	@discardableResult
-	private static func _storeIcon(_ image: UIImage, for bundleID: String) -> UIImage {
-		let image = _downsampled(image)
+	private static func _storeIcon(data: Data, for bundleID: String) -> UIImage? {
+		guard let image = UIImage(data: data) else { return nil }
+		let displayImage = _downsampled(image)
 		_iconLock.lock()
-		_iconCache[bundleID] = image
+		_iconCache[bundleID] = displayImage
 		_iconMissCache.removeValue(forKey: bundleID)
 		_iconLock.unlock()
-		// Encode the downsampled icon on the disk queue, not the caller.
-		_iconDiskQueue.async {
-			if let png = image.pngData() { _writeIconToDisk(png, for: bundleID) }
-		}
-		return image
+		_writeIconToDisk(data, for: bundleID)
+		return displayImage
 	}
 
 	/// Icons render at 57pt; keep at most 180px so decode and memory stay

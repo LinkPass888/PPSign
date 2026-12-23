@@ -213,18 +213,21 @@ private struct _InstalledDeviceIconBody: View {
 			}
 			loadedIcon = nil
 			let scale = displayScale
-			// Unstructured so a list rebuild cancelling this row's task
-			// cannot discard the result; the cache poll below picks it up.
-			InstalledAppState.prewarmIcons(bundleIDs: [bundleID], scale: scale)
-			var resolved: UIImage?
-			for _ in 0..<50 {
-				if Task.isCancelled { return }
-				if let cached = InstalledAppState.cachedIcon(for: bundleID) {
-					resolved = cached
-					break
-				}
-				try? await Task.sleep(nanoseconds: 100_000_000)
+			// Fast path: disk cache read off the main thread.
+			let diskIcon = await Task.detached(priority: .userInitiated) {
+				InstalledAppState.cachedOrDiskIcon(for: bundleID)
+			}.value
+			guard !Task.isCancelled else { return }
+			if let diskIcon {
+				loadedIcon = diskIcon
+				deviceLookupFinished = true
+				return
 			}
+			// Disk miss: probe the system registry on the background thread
+			// (it persists the result to memory + disk) instead of polling.
+			let resolved = await Task.detached(priority: .userInitiated) {
+				InstalledAppState.icon(for: bundleID, scale: scale)
+			}.value
 			guard !Task.isCancelled else { return }
 			deviceLookupFinished = true
 			if let resolved {

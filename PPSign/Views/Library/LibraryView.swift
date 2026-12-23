@@ -398,7 +398,12 @@ struct LibraryView: View {
     }
 
     private func _refreshInstalledStates() {
-        InstalledAppState.prewarmIcons(bundleIDs: _displayDeviceApps.map(\.bundleID))
+        let deviceApps = _displayDeviceApps
+        InstalledAppState.prewarmIcons(bundleIDs: deviceApps.map(\.bundleID))
+        // Validate cached icons independent of device reachability: missing
+        // or version-changed icons get persisted to disk on cold start too,
+        // instead of waiting for a successful enumeration.
+        InstalledAppState.validateIcons(apps: deviceApps.map { ($0.bundleID, $0.version) })
         var states: [String: InstalledAppState] = [:]
         // One registry snapshot + index per refresh instead of one per app.
         let bundleIndex = InstalledAppState.bundleIndex()
