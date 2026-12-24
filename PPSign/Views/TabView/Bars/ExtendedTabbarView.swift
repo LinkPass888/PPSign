@@ -129,7 +129,7 @@ struct ExtendedTabbarView: View {
                     _isAddingPresenting = true
                 }
             }
-            .defaultVisibility(.hidden, for: .tabBar)
+            .tabPlacement(.sidebarOnly)
             .hidden(horizontalSizeClass == .compact)
         }
         .tabViewStyle(.sidebarAdaptable)

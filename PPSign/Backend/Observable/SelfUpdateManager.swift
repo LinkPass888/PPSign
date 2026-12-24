@@ -223,18 +223,23 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	// MARK: - Install
 
-	/// One cancellable task per run, cancelling on sheet dismiss stops the poll republishing
+	/// One cancellable task per run.
 	@MainActor
 	func beginUpdate(to release: SelfUpdateRelease) {
 		_flow?.cancel()
 		_flow = Task { await performUpdate(to: release) }
 	}
 
+	/// Called when the update sheet goes away. An update in progress keeps running in the
+	/// background; only an idle, finished or failed flow is cleared for the next presentation.
 	@MainActor
 	func endFlow() {
-		_flow?.cancel()
-		_flow = nil
-		if case .failed = phase {} else {
+		switch phase {
+		case .downloading, .importing, .signing, .installing:
+			return
+		case .idle, .done, .failed:
+			_flow?.cancel()
+			_flow = nil
 			phase = .idle
 			installProgress = 0
 		}

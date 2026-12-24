@@ -23,13 +23,6 @@ struct SelfUpdateSheet: View {
 		}
 	}
 
-	private var _locksDismiss: Bool {
-		switch _manager.phase {
-		case .downloading, .importing, .signing: return true
-		default: return false
-		}
-	}
-
 	var body: some View {
 		NBNavigationView(release.isInstalled ? .localized("Reinstall") : .localized("Update Available"), displayMode: .inline) {
 			ZStack {
@@ -56,10 +49,8 @@ struct SelfUpdateSheet: View {
 				ToolbarItem(placement: .topBarTrailing) {
 					Button(.localized("Close")) { dismiss() }
 						.appToolbarAction()
-						.disabled(_locksDismiss)
 				}
 			}
-			.interactiveDismissDisabled(_locksDismiss)
 			.onDisappear { _manager.endFlow() }
 		}
 	}
@@ -160,13 +151,10 @@ struct SelfUpdateSheet: View {
 
 			Spacer()
 
-			if !_locksDismiss {
-				Button(.localized("Close")) {
-					_manager.phase = .idle
-					dismiss()
-				}
-				.buttonStyle(.appSecondary)
+			Button(.localized("Close")) {
+				dismiss()
 			}
+			.buttonStyle(.appSecondary)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.padding()
