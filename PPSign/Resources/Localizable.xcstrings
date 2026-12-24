@@ -30859,6 +30859,23 @@
         }
       }
     },
+    "Direct connection to this device failed (%@). Turn on the loopback VPN and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Direct connection to this device failed (%@). Turn on the loopback VPN and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直接连接这台设备失败（%@）。请打开回环 VPN 后重试。"
+          }
+        }
+      }
+    },
     "Disable Liquid Glass" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -53087,6 +53104,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无已忽略的应用"
+          }
+        }
+      }
+    },
+    "No RSD port answered on %@ (tried %@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No RSD port answered on %@ (tried %@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 上没有响应 RSD 的端口（已尝试 %@）"
+          }
+        }
+      }
+    },
+    "No active Wi-Fi or hotspot interface" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No active Wi-Fi or hotspot interface"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有可用的 Wi-Fi 或热点网络接口"
           }
         }
       }

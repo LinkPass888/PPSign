@@ -117,6 +117,28 @@ const DIAL_MAX_ROUNDS: u32 = 6;
 /// how many replacements a device that keeps rejecting us is asked for.
 const DIAL_MAX_HANDSHAKES: u32 = 3;
 
+/// Time a loopback-bound RPPairing connect to the device's RSD port may take.
+/// The caller normally probes the port first with a lo0-bound connection, so a
+/// live port answers at once; this only bounds one that black-holes the SYN.
+const RPPAIRING_CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// How a tunnel's TCP connections are opened.
+#[derive(Clone, Copy, Debug)]
+enum DialBinding {
+    /// Plain `TcpStream::connect`, routed by the kernel. Used over the loopback
+    /// VPN (`10.7.0.1`) and for RemoteXPC.
+    Plain,
+    /// Bind `::ffff:<local_ipv4>:0` and route through `lo0` (`IPV6_BOUND_IF`),
+    /// the same socket treatment `DirectLockdownProvider` (Rust) and
+    /// `DirectLockdownTransport` (Swift) use for Classic lockdown. iOS only
+    /// accepts the app's connections to the device's own ports when they are
+    /// opened this way: a plain connect to the same address completes the TCP
+    /// handshake and then gets reset (`ECONNRESET`) as soon as the RPPairing
+    /// exchange begins. Every host dialled on this path is an IPv4 address of
+    /// this device on a local interface.
+    Loopback(Ipv4Addr),
+}
+
 /// The host that worked, remembered so later tunnels in the same session dial
 /// it first instead of re-walking the list. Process-wide: the process is the
 /// session, and a wrong guess here only costs one refused connect.
@@ -141,7 +163,11 @@ impl TunnelFailure {
 
 /// `createListener` hands back a port and no host, so the host has to be
 /// guessed. These are the guesses, best first, without duplicates.
-fn tunnel_host_candidates(rsd_host: IpAddr, extra: &[IpAddr]) -> Vec<(IpAddr, HostSource)> {
+fn tunnel_host_candidates(
+    rsd_host: IpAddr,
+    extra: &[IpAddr],
+    binding: DialBinding,
+) -> Vec<(IpAddr, HostSource)> {
     let mut out: Vec<(IpAddr, HostSource)> = Vec::new();
     fn push(out: &mut Vec<(IpAddr, HostSource)>, ip: IpAddr, source: HostSource) {
         if !out.iter().any(|(seen, _)| *seen == ip) {
@@ -149,19 +175,32 @@ fn tunnel_host_candidates(rsd_host: IpAddr, extra: &[IpAddr]) -> Vec<(IpAddr, Ho
         }
     }
 
-    // A host that already worked goes first, but the rest stay behind it: a VPN
-    // reconnect can renumber the tunnel under a cached address.
-    if let Ok(cached) = CACHED_TUNNEL_HOST.lock()
-        && let Some(ip) = *cached
-    {
-        push(&mut out, ip, HostSource::SessionCache);
+    match binding {
+        DialBinding::Plain => {
+            // A host that already worked goes first, but the rest stay behind
+            // it: a VPN reconnect can renumber the tunnel under a cached
+            // address.
+            if let Ok(cached) = CACHED_TUNNEL_HOST.lock()
+                && let Some(ip) = *cached
+            {
+                push(&mut out, ip, HostSource::SessionCache);
+            }
+            push(&mut out, rsd_host, HostSource::RsdPeer);
+            push(
+                &mut out,
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                HostSource::LoopbackDefault,
+            );
+        }
+        DialBinding::Loopback(_) => {
+            // Through lo0 only the device's own address is the device; 127.0.0.1
+            // is where a loopback VPN forwards it, not a host of its own. The
+            // session cache is left alone too: it belongs to the VPN path, and
+            // remembering a LAN address there would make the VPN path dial it
+            // first without the lo0 binding that address needs.
+            push(&mut out, rsd_host, HostSource::RsdPeer);
+        }
     }
-    push(&mut out, rsd_host, HostSource::RsdPeer);
-    push(
-        &mut out,
-        IpAddr::V4(Ipv4Addr::LOCALHOST),
-        HostSource::LoopbackDefault,
-    );
     for ip in extra {
         push(&mut out, *ip, HostSource::PairingInterface);
     }
@@ -211,22 +250,70 @@ async fn dial_once(
     total: usize,
     round: u32,
     left: Duration,
+    binding: DialBinding,
 ) -> DialOutcome {
     info!(
         "tunnel dial: connecting to {addr} — host from {}, candidate {}/{total}, \
-         round {round}/{DIAL_MAX_ROUNDS} ({:.1}s left in the dial budget)",
+         round {round}/{DIAL_MAX_ROUNDS} ({:.1}s left in the dial budget){}",
         source.label(),
         index + 1,
-        left.as_secs_f64()
+        left.as_secs_f64(),
+        match binding {
+            DialBinding::Plain => String::new(),
+            DialBinding::Loopback(local_ipv4) => format!(" via lo0 from {local_ipv4}"),
+        }
     );
 
     let cap = left.min(DIAL_ATTEMPT_TIMEOUT);
-    match tokio::time::timeout(cap, TcpStream::connect(addr)).await {
-        Ok(Ok(stream)) => {
+    let connected: Result<TcpStream, std::io::Error> = match binding {
+        DialBinding::Plain => match tokio::time::timeout(cap, TcpStream::connect(addr)).await {
+            Ok(result) => result,
+            Err(_) => {
+                warn!(
+                    "tunnel dial: {addr} did not answer within {:.1}s in round {round} — \
+                     no refusal either, so the connection is being dropped rather than rejected",
+                    cap.as_secs_f64()
+                );
+                return DialOutcome::TimedOut;
+            }
+        },
+        DialBinding::Loopback(local_ipv4) => match addr {
+            SocketAddr::V4(v4) => {
+                let destination = *v4.ip();
+                let port = v4.port();
+                match tokio::task::spawn_blocking(move || {
+                    connect_via_loopback(local_ipv4, destination, port, cap)
+                })
+                .await
+                {
+                    Ok(Ok(std_stream)) => TcpStream::from_std(std_stream),
+                    Ok(Err(e)) => Err(e),
+                    Err(join_error) => Err(std::io::Error::other(format!(
+                        "loopback-bound dial task failed: {join_error}"
+                    ))),
+                }
+            }
+            SocketAddr::V6(_) => Err(std::io::Error::new(
+                ErrorKind::InvalidInput,
+                "loopback-bound dial needs an IPv4 destination",
+            )),
+        },
+    };
+
+    match connected {
+        Ok(stream) => {
             info!("tunnel dial: {addr} accepted the connection in round {round}");
             DialOutcome::Connected(stream)
         }
-        Ok(Err(e)) => {
+        Err(e) if e.kind() == ErrorKind::TimedOut => {
+            warn!(
+                "tunnel dial: {addr} did not answer within {:.1}s in round {round} — \
+                 no refusal either, so the connection is being dropped rather than rejected",
+                cap.as_secs_f64()
+            );
+            DialOutcome::TimedOut
+        }
+        Err(e) => {
             // Logged here, not once the sweep drains, so the console shows
             // which address produced which errno as it happens.
             warn!(
@@ -240,15 +327,217 @@ async fn dial_once(
                 DialOutcome::Failed(e)
             }
         }
-        Err(_) => {
-            warn!(
-                "tunnel dial: {addr} did not answer within {:.1}s in round {round} — \
-                 no refusal either, so the connection is being dropped rather than rejected",
-                cap.as_secs_f64()
-            );
-            DialOutcome::TimedOut
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Loopback-bound connect (direct RSD, no loopback VPN)
+// ---------------------------------------------------------------------------
+
+/// Opens a TCP connection to `destination:port` on an `AF_INET6` dual-stack
+/// socket bound to `::ffff:<local_ipv4>:0` and routed through `lo0`
+/// (`IPV6_BOUND_IF`). Returns the socket non-blocking, ready for
+/// `tokio::net::TcpStream::from_std`; `timeout` bounds the connect itself.
+///
+/// This is the socket setup `DirectLockdownProvider::connect_blocking` in
+/// RustCore's `direct_lockdown.rs` uses (and `DirectLockdownTransport` on the
+/// Swift side); the two live in crates that don't see each other, so the
+/// recipe is kept here as well.
+fn connect_via_loopback(
+    local_ipv4: Ipv4Addr,
+    destination: Ipv4Addr,
+    port: u16,
+    timeout: Duration,
+) -> std::io::Result<std::net::TcpStream> {
+    #[cfg(target_vendor = "apple")]
+    {
+        use std::os::fd::FromRawFd;
+
+        // SAFETY: every libc call below is checked; on error the fd is closed
+        // here, on success ownership moves into the returned `TcpStream`.
+        unsafe {
+            let fd = libc::socket(libc::AF_INET6, libc::SOCK_STREAM, 0);
+            if fd < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            match configure_loopback_and_connect(fd, local_ipv4, destination, port, timeout) {
+                Ok(()) => Ok(<std::net::TcpStream as FromRawFd>::from_raw_fd(fd)),
+                Err(e) => {
+                    libc::close(fd);
+                    Err(e)
+                }
+            }
         }
     }
+    #[cfg(not(target_vendor = "apple"))]
+    {
+        let _ = (local_ipv4, destination, port, timeout);
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "loopback-bound dial is only available on Apple platforms",
+        ))
+    }
+}
+
+/// `::ffff:<ipv4>` sockaddr_in6 for binding (port 0) or connecting.
+#[cfg(target_vendor = "apple")]
+fn mapped_sockaddr(ipv4: Ipv4Addr, port: u16) -> libc::sockaddr_in6 {
+    // SAFETY: sockaddr_in6 is a plain-old-data C struct; zero is a valid
+    // initialiser (family/port/addr are set below).
+    let mut addr: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+    addr.sin6_len = std::mem::size_of::<libc::sockaddr_in6>() as u8;
+    addr.sin6_family = libc::AF_INET6 as libc::sa_family_t;
+    addr.sin6_port = port.to_be();
+    let octets = ipv4.octets();
+    addr.sin6_addr.s6_addr = [
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, octets[0], octets[1], octets[2], octets[3],
+    ];
+    addr
+}
+
+/// # Safety
+/// `fd` must be a fresh, open IPv6 TCP socket.
+#[cfg(target_vendor = "apple")]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn configure_loopback_and_connect(
+    fd: libc::c_int,
+    local_ipv4: Ipv4Addr,
+    destination: Ipv4Addr,
+    port: u16,
+    timeout: Duration,
+) -> std::io::Result<()> {
+    use std::time::Instant;
+
+    #[cfg(target_vendor = "apple")]
+    fn setsockopt_checked<T>(
+        fd: libc::c_int,
+        level: libc::c_int,
+        name: libc::c_int,
+        value: &T,
+    ) -> std::io::Result<()> {
+        let rc = unsafe {
+            libc::setsockopt(
+                fd,
+                level,
+                name,
+                value as *const T as *const libc::c_void,
+                std::mem::size_of::<T>() as libc::socklen_t,
+            )
+        };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    // Dual-stack socket: the addresses used are IPv4-mapped IPv6.
+    let v6_only: libc::c_int = 0;
+    setsockopt_checked(fd, libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, &v6_only)?;
+
+    // Never raise SIGPIPE on a closed socket; tokio expects plain errors.
+    let no_sigpipe: libc::c_int = 1;
+    setsockopt_checked(fd, libc::SOL_SOCKET, libc::SO_NOSIGPIPE, &no_sigpipe)?;
+
+    // Route through lo0, as DirectLockdownTransport does on the Swift side:
+    // bound to this iPhone's own Wi-Fi/hotspot address, iOS accepts the
+    // connection on its local services.
+    let lo0 = libc::if_nametoindex(b"lo0\0".as_ptr() as *const libc::c_char);
+    if lo0 == 0 {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "loopback interface lo0 not found",
+        ));
+    }
+    let if_index: libc::c_uint = lo0;
+    setsockopt_checked(fd, libc::IPPROTO_IPV6, libc::IPV6_BOUND_IF, &if_index)?;
+
+    let source = mapped_sockaddr(local_ipv4, 0);
+    if libc::bind(
+        fd,
+        &source as *const libc::sockaddr_in6 as *const libc::sockaddr,
+        std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
+    ) != 0
+    {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    let flags = libc::fcntl(fd, libc::F_GETFL, 0);
+    if flags < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    if libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    let target = mapped_sockaddr(destination, port);
+    let connect_result = libc::connect(
+        fd,
+        &target as *const libc::sockaddr_in6 as *const libc::sockaddr,
+        std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t,
+    );
+
+    if connect_result != 0 {
+        let err = std::io::Error::last_os_error();
+        let in_progress = err
+            .raw_os_error()
+            .map(|code| code == libc::EINPROGRESS || code == libc::EINTR)
+            .unwrap_or(false);
+        if !in_progress {
+            return Err(err);
+        }
+
+        let mut pfd = libc::pollfd {
+            fd,
+            events: libc::POLLOUT,
+            revents: 0,
+        };
+        let deadline = Instant::now() + timeout;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "connection timed out",
+                ));
+            }
+            let timeout_ms = remaining.as_millis().min(i32::MAX as u128) as libc::c_int;
+            let rc = libc::poll(&mut pfd, 1, timeout_ms);
+            if rc > 0 {
+                break;
+            }
+            if rc == 0 {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "connection timed out",
+                ));
+            }
+            let err = std::io::Error::last_os_error();
+            if err.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(err);
+        }
+
+        let mut socket_error: libc::c_int = 0;
+        let mut len = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        let rc = libc::getsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_ERROR,
+            &mut socket_error as *mut libc::c_int as *mut libc::c_void,
+            &mut len,
+        );
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        if socket_error != 0 {
+            return Err(std::io::Error::from_raw_os_error(socket_error));
+        }
+    }
+
+    // Stays non-blocking: tokio's `TcpStream::from_std` wants it that way.
+    Ok(())
 }
 
 /// Turn a live CDTunnel into the adapter + RSD handshake every `_connect_rsd`
@@ -310,6 +599,7 @@ async fn finish_tunnel(
     rpc: &mut RemotePairingClient<impl RpPairingSocketProvider>,
     connect_addr: SocketAddr,
     extra_hosts: &[IpAddr],
+    binding: DialBinding,
 ) -> Result<(TcpAdapterHandle, RsdHandshake), TunnelFailure> {
     use idevice::remote_pairing::connect_tls_psk_tunnel_native;
 
@@ -317,7 +607,7 @@ async fn finish_tunnel(
         .create_tcp_listener()
         .await
         .map_err(TunnelFailure::other)?;
-    let candidates = tunnel_host_candidates(connect_addr.ip(), extra_hosts);
+    let candidates = tunnel_host_candidates(connect_addr.ip(), extra_hosts, binding);
     info!(
         "tunnel dial: createListener opened port {tunnel_port} and named no host; \
          trying {} candidate(s) over up to {DIAL_MAX_ROUNDS} round(s) within {:.0}s: {}",
@@ -359,7 +649,16 @@ async fn finish_tunnel(
                 rsd_peer_tried = true;
             }
 
-            let stream = match dial_once(addr, *source, index, candidates.len(), round, left).await
+            let stream = match dial_once(
+                addr,
+                *source,
+                index,
+                candidates.len(),
+                round,
+                left,
+                binding,
+            )
+            .await
             {
                 DialOutcome::Connected(stream) => stream,
                 DialOutcome::Refused(e) => {
@@ -392,8 +691,11 @@ async fn finish_tunnel(
             }
             // Worth remembering even if the handshake then fails: it is the
             // only host the next run has any evidence for, and the cache only
-            // decides what order the candidates are tried in.
-            if let Ok(mut cached) = CACHED_TUNNEL_HOST.lock() {
+            // decides what order the candidates are tried in. Only the plain
+            // (VPN) path uses the cache; see `tunnel_host_candidates`.
+            if matches!(binding, DialBinding::Plain)
+                && let Ok(mut cached) = CACHED_TUNNEL_HOST.lock()
+            {
                 *cached = Some(*host);
             }
 
@@ -741,7 +1043,7 @@ pub unsafe extern "C" fn tunnel_create_remotexpc(
         rpc.connect(rpf, async || get_pin(pin_callback, &ctx))
             .await?;
 
-        finish_tunnel(&mut rpc, socket_addr, &[])
+        finish_tunnel(&mut rpc, socket_addr, &[], DialBinding::Plain)
             .await
             .map_err(|f| f.error)
     });
@@ -834,6 +1136,106 @@ pub unsafe extern "C" fn tunnel_create_rppairing_multihost(
     out_adapter: *mut *mut AdapterHandle,
     out_handshake: *mut *mut RsdHandshakeHandle,
 ) -> *mut IdeviceFfiError {
+    unsafe {
+        create_rppairing_tunnel(
+            addr,
+            addr_len,
+            hostname,
+            pairing_file,
+            pin_callback,
+            pin_context,
+            extra_hosts,
+            extra_host_count,
+            out_failure_kind,
+            out_adapter,
+            out_handshake,
+            DialBinding::Plain,
+        )
+    }
+}
+
+/// [`tunnel_create_rppairing_multihost`] for a device reached directly, without
+/// the loopback VPN: the RPPairing connection to `addr` and every tunnel dial
+/// to the port `createListener` returns are opened bound to
+/// `::ffff:<local_ipv4>:0` and routed through `lo0` (`IPV6_BOUND_IF`), like the
+/// Classic lockdown direct transport. `local_ipv4` is this device's own IPv4
+/// address on the local interface that reaches the device (e.g. `192.168.1.14`)
+/// and `addr` is that same address with the RSD port.
+///
+/// `127.0.0.1` and the session host cache of the plain path are not used here:
+/// without a loopback VPN there is no forwarder on `127.0.0.1`, and a cached
+/// LAN address dialled plainly from the VPN path would be reset. Failures keep
+/// the underlying socket error in the returned `IdeviceFfiError` (the RSD
+/// connect and pair-verify steps surface it as `Socket(...)`).
+///
+/// # Safety
+/// Same contract as [`tunnel_create_rppairing_multihost`], plus `local_ipv4`
+/// must be a valid NUL-terminated C string holding an IPv4 address.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn tunnel_create_rppairing_loopback(
+    addr: *const idevice_sockaddr,
+    addr_len: idevice_socklen_t,
+    hostname: *const c_char,
+    pairing_file: *mut RpPairingFileHandle,
+    pin_callback: Option<extern "C" fn(context: *mut c_void) -> *const c_char>,
+    pin_context: *mut c_void,
+    local_ipv4: *const c_char,
+    extra_hosts: *const *const c_char,
+    extra_host_count: usize,
+    out_failure_kind: *mut TunnelFailureKind,
+    out_adapter: *mut *mut AdapterHandle,
+    out_handshake: *mut *mut RsdHandshakeHandle,
+) -> *mut IdeviceFfiError {
+    let Some(local_ipv4) = (!local_ipv4.is_null())
+        .then(|| unsafe { CStr::from_ptr(local_ipv4) }.to_str().ok())
+        .flatten()
+        .and_then(|s| s.trim().parse::<Ipv4Addr>().ok())
+    else {
+        if !out_failure_kind.is_null() {
+            unsafe { *out_failure_kind = TunnelFailureKind::TunnelFailureOther };
+        }
+        return ffi_err!(IdeviceError::FfiInvalidArg);
+    };
+
+    unsafe {
+        create_rppairing_tunnel(
+            addr,
+            addr_len,
+            hostname,
+            pairing_file,
+            pin_callback,
+            pin_context,
+            extra_hosts,
+            extra_host_count,
+            out_failure_kind,
+            out_adapter,
+            out_handshake,
+            DialBinding::Loopback(local_ipv4),
+        )
+    }
+}
+
+/// Shared body of the RPPairing tunnel entry points: connect, pair-verify,
+/// open a tunnel listener and dial it with `binding`.
+///
+/// # Safety
+/// See [`tunnel_create_rppairing_multihost`].
+#[allow(clippy::too_many_arguments)]
+unsafe fn create_rppairing_tunnel(
+    addr: *const idevice_sockaddr,
+    addr_len: idevice_socklen_t,
+    hostname: *const c_char,
+    pairing_file: *mut RpPairingFileHandle,
+    pin_callback: Option<extern "C" fn(context: *mut c_void) -> *const c_char>,
+    pin_context: *mut c_void,
+    extra_hosts: *const *const c_char,
+    extra_host_count: usize,
+    out_failure_kind: *mut TunnelFailureKind,
+    out_adapter: *mut *mut AdapterHandle,
+    out_handshake: *mut *mut RsdHandshakeHandle,
+    binding: DialBinding,
+) -> *mut IdeviceFfiError {
     let set_kind = |kind: TunnelFailureKind| {
         if !out_failure_kind.is_null() {
             unsafe { *out_failure_kind = kind };
@@ -872,17 +1274,62 @@ pub unsafe extern "C" fn tunnel_create_rppairing_multihost(
     let res = run_sync_local(async {
         // Connect directly and use raw RPPairing protocol
         info!("tunnel dial: opening the RPPairing connection to {socket_addr}");
-        let stream = TcpStream::connect(socket_addr).await.map_err(|e| {
-            warn!(
-                "tunnel dial: RPPairing connect to {socket_addr} failed: {e} (kind {:?}, os error {:?})",
-                e.kind(),
-                e.raw_os_error()
-            );
-            TunnelFailure::new(
-                TunnelFailureKind::TunnelFailureRsdUnreachable,
-                IdeviceError::InternalError(format!("connect: {e}")),
-            )
-        })?;
+        let stream = match binding {
+            DialBinding::Plain => TcpStream::connect(socket_addr).await.map_err(|e| {
+                warn!(
+                    "tunnel dial: RPPairing connect to {socket_addr} failed: {e} (kind {:?}, os error {:?})",
+                    e.kind(),
+                    e.raw_os_error()
+                );
+                TunnelFailure::new(
+                    TunnelFailureKind::TunnelFailureRsdUnreachable,
+                    IdeviceError::InternalError(format!("connect: {e}")),
+                )
+            })?,
+            DialBinding::Loopback(local_ipv4) => {
+                let SocketAddr::V4(v4) = socket_addr else {
+                    let message = format!(
+                        "loopback-bound connect needs an IPv4 address, got {socket_addr}"
+                    );
+                    warn!("tunnel dial: {message}");
+                    return Err(TunnelFailure::new(
+                        TunnelFailureKind::TunnelFailureRsdUnreachable,
+                        IdeviceError::InternalError(message),
+                    ));
+                };
+                let destination = *v4.ip();
+                let port = v4.port();
+                let std_stream = tokio::task::spawn_blocking(move || {
+                    connect_via_loopback(local_ipv4, destination, port, RPPAIRING_CONNECT_TIMEOUT)
+                })
+                .await
+                .map_err(|join_error| {
+                    TunnelFailure::new(
+                        TunnelFailureKind::TunnelFailureRsdUnreachable,
+                        IdeviceError::InternalError(format!(
+                            "loopback-bound connect task failed: {join_error}"
+                        )),
+                    )
+                })?
+                .map_err(|e| {
+                    warn!(
+                        "tunnel dial: loopback-bound RPPairing connect from {local_ipv4} to {socket_addr} failed: {e} (kind {:?}, os error {:?})",
+                        e.kind(),
+                        e.raw_os_error()
+                    );
+                    TunnelFailure::new(
+                        TunnelFailureKind::TunnelFailureRsdUnreachable,
+                        IdeviceError::Socket(e),
+                    )
+                })?;
+                TcpStream::from_std(std_stream).map_err(|e| {
+                    TunnelFailure::new(
+                        TunnelFailureKind::TunnelFailureRsdUnreachable,
+                        IdeviceError::Socket(e),
+                    )
+                })?
+            }
+        };
         let conn = RpPairingSocket::new(stream);
 
         let mut rpc = RemotePairingClient::new(conn, &host);
@@ -893,7 +1340,7 @@ pub unsafe extern "C" fn tunnel_create_rppairing_multihost(
                 TunnelFailure::new(TunnelFailureKind::TunnelFailurePairVerify, e)
             })?;
 
-        finish_tunnel(&mut rpc, socket_addr, &extras).await
+        finish_tunnel(&mut rpc, socket_addr, &extras, binding).await
     });
 
     match res {

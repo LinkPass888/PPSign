@@ -183,16 +183,24 @@ extension HeartbeatManager {
 		}
 		defer { rp_pairing_file_free(pairingFile) }
 
+		// Without the loopback VPN, the device is only reachable directly:
+		// 10.7.0.1 is the VPN's own address, and dialling it with the VPN off
+		// hangs each TCP connect while holding `_rsdLock`, so the caller would
+		// spin for ever. Try the direct tunnel and report its failure right away.
+		if !LoopbackVPN.isTunnelUp {
+			guard let failure = _connectDirectRSDTunnel(pairingFile: pairingFile) else {
+				return
+			}
+			throw IDeviceSwiftError(message: String.localized(
+				"Direct connection to this device failed (%@). Turn on the loopback VPN and try again.",
+				arguments: failure
+			))
+		}
+
 		var address = sockaddr_in()
 		address.sin_family = sa_family_t(AF_INET)
 		guard inet_pton(AF_INET, ipAddress, &address.sin_addr) == 1 else {
 			throw IDeviceSwiftError(message: "Invalid IP address")
-		}
-
-		// Without the loopback VPN, try the device's own Wi-Fi/hotspot address
-		// directly before falling back to the VPN address below.
-		if !LoopbackVPN.isTunnelUp, _connectDirectRSDTunnel(pairingFile: pairingFile) {
-			return
 		}
 
 		var lastError: IDeviceSwiftError?
@@ -229,14 +237,21 @@ extension HeartbeatManager {
 
 	/// Dials the device's RSD listener at its own local IPv4 addresses
 	/// (Wi-Fi `en0`, hotspot `bridge100`, ...) instead of the loopback VPN's
-	/// `ipAddress`. `tunnel_create_rppairing` opens a plain TCP connection to
-	/// the address it is given, so each candidate port is first checked with a
-	/// lo0-bound probe; a dead address never stalls the fallback to the VPN.
-	private func _connectDirectRSDTunnel(pairingFile: RpPairingFileHandle) -> Bool {
+	/// `ipAddress`. Each connection goes through
+	/// `tunnel_create_rppairing_loopback`, which opens its sockets bound to the
+	/// interface's own address and routed through `lo0` like
+	/// `DirectLockdownTransport`: a plain TCP connect to the same address
+	/// completes and then gets reset (`ECONNRESET`) as soon as RPPairing starts.
+	/// Each candidate port is still checked with a lo0-bound probe first, so a
+	/// dead address never stalls the sweep.
+	///
+	/// - Returns: `nil` when the tunnel came up, otherwise a description of why
+	///   the direct attempt failed, for the error shown to the user.
+	private func _connectDirectRSDTunnel(pairingFile: RpPairingFileHandle) -> String? {
 		let interfaces = DirectLockdownTransport.localInterfaces()
 		guard !interfaces.isEmpty else {
 			_logDirect("Direct RSD tunnel: no local interface available")
-			return false
+			return String.localized("No active Wi-Fi or hotspot interface")
 		}
 
 		var ports: [UInt16] = []
@@ -246,6 +261,7 @@ extension HeartbeatManager {
 		var seenPorts: Set<UInt16> = []
 		ports = ports.filter { seenPorts.insert($0).inserted }
 
+		var failures: [String] = []
 		for interface in interfaces {
 			var address = sockaddr_in()
 			address.sin_family = sa_family_t(AF_INET)
@@ -254,20 +270,64 @@ extension HeartbeatManager {
 			for port in ports {
 				guard DirectLockdownTransport.isPortReachable(interface: interface, port: port) else { continue }
 				address.sin_port = CFSwapInt16HostToBig(port)
-				if let error = _createRSDTunnel(address, pairingFile: pairingFile) {
+				if let error = _createDirectRSDTunnel(address, localAddress: interface.address, pairingFile: pairingFile) {
 					let description = Self._describeFfiError(error)
+					failures.append("\(interface.name) \(interface.address):\(port) \(description)")
 					_logDirectFailure("Direct RSD tunnel via \(interface.name) \(interface.address):\(port) failed: \(description)")
 					idevice_error_free(error)
 					continue
 				}
 				Self._rsdPort = port
 				_logDirect("RSD tunnel connected directly via \(interface.name) \(interface.address):\(port)")
-				return true
+				return nil
 			}
 		}
 
-		_logDirect("Direct RSD tunnel unavailable; falling back to \(ipAddress)")
-		return false
+		let detail: String
+		if failures.isEmpty {
+			let addresses = interfaces.map { "\($0.name) \($0.address)" }.joined(separator: ", ")
+			let tried = ports.map(String.init).joined(separator: ", ")
+			detail = String.localized("No RSD port answered on %@ (tried %@)", arguments: addresses, tried)
+		} else {
+			detail = failures.joined(separator: "; ")
+		}
+		_logDirect("Direct RSD tunnel unavailable: \(detail)")
+		return detail
+	}
+
+	private func _createDirectRSDTunnel(
+		_ address: sockaddr_in,
+		localAddress: String,
+		pairingFile: RpPairingFileHandle
+	) -> UnsafeMutablePointer<IdeviceFfiError>? {
+		var address = address
+		var newAdapter: AdapterHandle?
+		var newHandshake: RsdHandshakeHandle?
+
+		let error = withUnsafePointer(to: &address) {
+			$0.withMemoryRebound(to: idevice_sockaddr.self, capacity: 1) { ptr in
+				tunnel_create_rppairing_loopback(
+					ptr,
+					socklen_t(MemoryLayout<sockaddr_in>.size),
+					"IdeviceKit",
+					pairingFile,
+					nil,
+					nil,
+					localAddress,
+					nil,
+					0,
+					nil,
+					&newAdapter,
+					&newHandshake
+				)
+			}
+		}
+
+		if error == nil {
+			adapter = newAdapter
+			handshake = newHandshake
+		}
+		return error
 	}
 
 	private func _createRSDTunnel(_ address: sockaddr_in, pairingFile: RpPairingFileHandle) -> UnsafeMutablePointer<IdeviceFfiError>? {
