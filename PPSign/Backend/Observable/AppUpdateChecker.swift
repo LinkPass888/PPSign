@@ -285,7 +285,7 @@ final class AppUpdateChecker: ObservableObject {
 			guard !Task.isCancelled else { return }
 
 			_sourceIDs = result.sourceIDs
-			libraryKeys = result.libraryKeys
+			self.libraryKeys = result.libraryKeys
 			_candidateUniqueIDs = Set(result.updates.flatMap { update in
 				update.candidates.map { $0.app.currentUniqueId }
 			})
