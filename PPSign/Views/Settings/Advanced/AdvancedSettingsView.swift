@@ -34,7 +34,7 @@ struct AdvancedSettingsView: View {
 			_deviceIPSection
 		}
 		.onAppear(perform: _refreshStatus)
-		.onChange(of: _hasOnDevicePairing) { _, _ in _refreshStatus() }
+		.onChange(of: _hasOnDevicePairing) { _ in _refreshStatus() }
 		.sheet(isPresented: $_showWireGuardGuide) {
 			NavigationStack {
 				_wireGuardGuide
