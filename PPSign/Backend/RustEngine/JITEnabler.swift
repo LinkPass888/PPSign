@@ -35,6 +35,10 @@ enum JITEnabler {
 			category: "jit"
 		)
 
+		// The session's RSD handshake lists the device's services, and
+		// debugproxy only appears in it once the Developer Disk Image is on.
+		try JITDeveloperDiskImage.prepare()
+
 		let session = try JITSession()
 		defer { session.close() }
 		FileLogger.log("JIT: tunnel up (\(session.route))", category: "jit")
@@ -43,9 +47,17 @@ enum JITEnabler {
 		let pid = try session.launchSuspended(bundleID: bundleID)
 		FileLogger.log("JIT: launched \(name) suspended (PID \(pid))", category: "jit")
 
-		var proxy = try session.openInitialProxy()
-		try _startWithoutAck(proxy, name: name)
-		try _attach(pid: pid, proxy: proxy, name: name)
+		var proxy: OpaquePointer
+		do {
+			proxy = try session.openInitialProxy()
+			try _startWithoutAck(proxy, name: name)
+			try _attach(pid: pid, proxy: proxy, name: name)
+		} catch {
+			// A launched but never attached app stays suspended; kill it so
+			// it doesn't sit frozen on a black screen.
+			session.terminate(pid: pid, name: name)
+			throw error
+		}
 		FileLogger.log("JIT: attached to \(name)", category: "jit")
 
 		guard proto.staysAttached else {
@@ -651,9 +663,37 @@ final class JITSession {
 
 	private func openProxy() throws -> OpaquePointer {
 		var new: OpaquePointer?
-		try Self.check(debug_proxy_connect_rsd(adapter, handshake, &new), "debug_proxy_connect_rsd")
+		if let error = debug_proxy_connect_rsd(adapter, handshake, &new) {
+			let message = error.pointee.message.map { String(cString: $0) } ?? ""
+			let code = error.pointee.code
+			let subCode = error.pointee.sub_code
+			idevice_error_free(error)
+			if code == 21 {
+				// ServiceNotFound: com.apple.internal.dt.remote.debugproxy isn't
+				// in the RSD handshake, which takes a mounted DDI (cryptex).
+				throw IDeviceSwiftError(
+					code,
+					message: String.localized("debugserver isn't available on this iPhone yet. Its Developer Disk Image (Cryptex) may not be mounted — turn on the loopback VPN and try again.")
+				)
+			}
+			throw IDeviceSwiftError(message: "debug_proxy_connect_rsd failed (\(message) code=\(code) sub=\(subCode))")
+		}
 		guard let new else { throw RustEngineError(message: "debug proxy was null") }
 		return new
+	}
+
+	/// Kills an app that was launched but never attached to, so a failed
+	/// attach doesn't leave it suspended on a black screen.
+	func terminate(pid: UInt64, name: String) {
+		guard let processControl else { return }
+		if let error = process_control_kill_app(processControl, pid) {
+			let message = error.pointee.message.map { String(cString: $0) } ?? ""
+			let code = error.pointee.code
+			idevice_error_free(error)
+			FileLogger.log("JIT: couldn't kill \(name) (PID \(pid)) after failed attach (code=\(code) \(message))", category: "jit")
+		} else {
+			FileLogger.log("JIT: killed \(name) (PID \(pid)) after failed attach", category: "jit")
+		}
 	}
 
 	private static func check(_ error: UnsafeMutablePointer<IdeviceFfiError>?, _ step: String) throws {

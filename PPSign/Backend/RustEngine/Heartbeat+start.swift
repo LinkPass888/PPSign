@@ -333,49 +333,25 @@ extension HeartbeatManager {
 		throw lastError ?? IDeviceSwiftError(message: "Cannot create RSD tunnel")
 	}
 
-	/// Opens the VPN-free RSD tunnel: a lo0-bound dual-stack socket to this
-	/// iPhone's own lockdownd:62078 (the same socket treatment
-	/// `DirectLockdownTransport` uses) and the CoreDeviceProxy chain from that
-	/// socket to the RSD handshake. No pairing record is read: the socket is
-	/// the transport and the RSD services authenticate as over the VPN route.
+	/// Opens the VPN-free RSD tunnel through the direct Classic provider: it
+	/// dials this iPhone's own lockdownd over the local Wi-Fi/hotspot
+	/// interface, asks lockdownd for
+	/// `com.apple.internal.devicecompute.CoreDeviceProxy` (session + StartService,
+	/// as every other direct service does — a raw lockdown socket has no such
+	/// service open) and builds the RSD handshake from that tunnel's software
+	/// adapter.
 	private func _openDirectLockdownTunnel() throws -> (adapter: AdapterHandle, handshake: RsdHandshakeHandle, route: String) {
-		let interfaces = DirectLockdownTransport.localInterfaces()
-		guard !interfaces.isEmpty else {
-			_logDirectFailure("Direct lockdown: no active Wi-Fi or hotspot interface")
-			throw IDeviceSwiftError(message: String.localized("No active Wi-Fi or hotspot interface"))
+		guard let directProvider = ensureDirectProvider() else {
+			_logDirectFailure("Direct RSD: no direct lockdown provider available")
+			throw IDeviceSwiftError(message: String.localized("Direct connection to this device failed. Turn on the loopback VPN and try again."))
 		}
+		let info = directRouteInfo()
+		let interfaceName = info?.interface ?? "?"
+		let interfaceAddress = info?.address ?? "?"
 
-		var opened: (interface: DirectLockdownTransport.LocalInterface, fd: Int32)?
-		var lastFailure = "Connection failed"
-		for interface in interfaces {
-			switch DirectLockdownTransport.openSocket(interface: interface) {
-			case .success(let fd):
-				opened = (interface, fd)
-			case .failure(let error):
-				lastFailure = "\(interface.name) \(interface.address): \(error.message)"
-				_logDirectFailure("Direct lockdown: no connection over \(interface.name) (\(interface.address)): \(error.message)")
-			}
-			if opened != nil { break }
-		}
-		guard let opened else {
-			throw IDeviceSwiftError(message: lastFailure)
-		}
-
-		// idevice_from_fd works on a duplicate, so this descriptor stays ours;
-		// it hangs up when the tunnel isn't up in time and is closed either way.
-		let limit = _SetupLimit(closing: opened.fd, after: 10)
-		defer { limit.end() }
-		_logDirect("Direct lockdown: socket to lockdownd:62078 over \(opened.interface.name) (\(opened.interface.address)), no VPN")
-
-		var device: OpaquePointer?
-		let fdError = "PPSign-Direct".withCString { label in
-			idevice_from_fd(opened.fd, label, &device)
-		}
-		try Self._checkStep(fdError, "idevice_from_fd")
-		guard let device else { throw RustEngineError(message: "idevice handle from fd was null") }
-
+		let start = ProcessInfo.processInfo.systemUptime
 		var proxy: OpaquePointer?
-		try Self._checkStep(core_device_proxy_new(device, &proxy), "CoreDeviceProxy")
+		try Self._checkStep(core_device_proxy_connect(directProvider, &proxy), "CoreDeviceProxy")
 		guard let proxy else { throw RustEngineError(message: "CoreDeviceProxy handle was null") }
 		var proxyOwned = true
 		defer { if proxyOwned { core_device_proxy_free(proxy) } }
@@ -384,8 +360,9 @@ extension HeartbeatManager {
 		try Self._checkStep(core_device_proxy_get_server_rsd_port(proxy, &rsdPort), "RSD port")
 
 		var newAdapter: OpaquePointer?
-		try Self._checkStep(core_device_proxy_create_tcp_adapter(proxy, &newAdapter), "CoreDeviceProxy adapter")
+		// Takes ownership of `proxy` whether or not it succeeds.
 		proxyOwned = false
+		try Self._checkStep(core_device_proxy_create_tcp_adapter(proxy, &newAdapter), "CoreDeviceProxy adapter")
 		guard let newAdapter else { throw RustEngineError(message: "CoreDeviceProxy adapter was null") }
 		var adapterOwned = true
 		defer { if adapterOwned { adapter_free(newAdapter) } }
@@ -397,13 +374,14 @@ extension HeartbeatManager {
 		defer { if streamOwned { idevice_stream_free(stream) } }
 
 		var newHandshake: OpaquePointer?
-		try Self._checkStep(rsd_handshake_new(stream, &newHandshake), "RSD handshake")
+		// Takes ownership of `stream` whether or not it succeeds.
 		streamOwned = false
+		try Self._checkStep(rsd_handshake_new(stream, &newHandshake), "RSD handshake")
 		guard let newHandshake else { throw RustEngineError(message: "RSD handshake was null") }
 
 		adapterOwned = false
-		let route = "\(opened.interface.name) \(opened.interface.address) (RSD port \(rsdPort))"
-		_logDirect("Direct lockdown: tunnel up over CoreDeviceProxy, \(route)")
+		let route = "\(interfaceName) \(interfaceAddress) (RSD port \(rsdPort))"
+		_logDirect("Direct RSD: CoreDeviceProxy connected over \(interfaceName) (\(interfaceAddress)) port=\(rsdPort) in \(Self._elapsedMilliseconds(since: start))ms")
 		return (newAdapter, newHandshake, route)
 	}
 
@@ -802,34 +780,5 @@ extension HeartbeatManager {
 		}
 
 		heartbeat_client_free(heartbeatClient)
-	}
-}
-
-/// Hangs up on a direct lockdown socket whose tunnel isn't up in time, and
-/// closes it whichever way the tunnel ends (idevice works on its own duplicate).
-private final class _SetupLimit {
-	private var fd: Int32?
-	private var active = true
-	private let lock = NSLock()
-
-	init(closing fd: Int32, after seconds: TimeInterval) {
-		self.fd = fd
-		DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds) { [self] in
-			lock.lock()
-			let shouldShutdown = active
-			active = false
-			let current = self.fd
-			lock.unlock()
-			if shouldShutdown, let current { _ = shutdown(current, SHUT_RDWR) }
-		}
-	}
-
-	func end() {
-		lock.lock()
-		active = false
-		let current = fd
-		fd = nil
-		lock.unlock()
-		if let current { close(current) }
 	}
 }

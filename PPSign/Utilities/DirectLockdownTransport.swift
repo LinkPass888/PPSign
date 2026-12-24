@@ -78,32 +78,6 @@ enum DirectLockdownTransport {
 		localInterfaces().first
 	}
 
-	/// Opens a TCP socket to this device's lockdownd through the best local
-	/// interface. Returns the connected (blocking) file descriptor, or `nil`.
-	static func openSocket(port: UInt16 = 62078, timeout: TimeInterval = 2.0) -> Int32? {
-		for interface in localInterfaces() {
-			if case .success(let fd) = connect(interface: interface, port: port, timeout: timeout) {
-				return fd
-			}
-		}
-		return nil
-	}
-
-	/// Opens a TCP socket to lockdownd sourced from one specific interface,
-	/// returning the connected (blocking) descriptor or the reason it failed.
-	static func openSocket(
-		interface: LocalInterface,
-		port: UInt16 = 62078,
-		timeout: TimeInterval = 2.5
-	) -> Result<Int32, DirectLockdownConnectError> {
-		switch connect(interface: interface, port: port, timeout: timeout) {
-		case .success(let fd):
-			return .success(fd)
-		case .failure(let error):
-			return .failure(error)
-		}
-	}
-
 	/// Checks whether lockdownd answers directly on a local interface.
 	static func probe(port: UInt16 = 62078, timeout: TimeInterval = 1.5) -> ProbeResult {
 		let interfaces = localInterfaces()
