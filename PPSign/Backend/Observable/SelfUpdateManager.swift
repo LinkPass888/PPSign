@@ -103,7 +103,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	var isServerConfigured: Bool { serverBaseURL != nil }
 
 	var hasPairing: Bool {
-		FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+		HeartbeatManager.hasAnyPairingFile()
 	}
 
 	var canSelfInstall: Bool {

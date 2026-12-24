@@ -47,9 +47,7 @@ enum SpecialAppHandoff {
 	static func run(app: AppInfoPresentable) async {
 		guard let kind = kind(bundleID: app.identifier, app: app),
 			  let bundleID = app.identifier else { return }
-		let pairingPath = HeartbeatManager.pairingFile()
-		guard FileManager.default.fileExists(atPath: pairingPath),
-			  let pairing = FileManager.default.contents(atPath: pairingPath) else { return }
+		guard let pairing = HeartbeatManager.mergedPairingData() else { return }
 
 		var files: [(path: String, data: Data)] = []
 		var prefsEdits: [(path: String, edit: ([String: Any]) -> [String: Any])] = []

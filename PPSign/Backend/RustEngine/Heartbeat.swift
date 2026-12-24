@@ -85,15 +85,70 @@ public class HeartbeatManager {
 		}
 	}
 	
-	/// Returns (idevice) pairing file path
+	/// Returns the legacy single pairing file path, kept for compatibility
+	/// with installs that paired before the dual-slot layout.
 	/// - Returns: `Library/Application Support/pairingFile.plist`
 	static public func pairingFile() -> String {
-		let url = URL.applicationSupportDirectory.appendingPathComponent("pairingFile.plist")
+		_pairingPath("pairingFile.plist")
+	}
+
+	/// Classic (lockdown) pairing file slot.
+	/// - Returns: `Library/Application Support/pairing-classic.plist`
+	static public func classicPairingFile() -> String {
+		_pairingPath("pairing-classic.plist")
+	}
+
+	/// RP (`rppairing`, RSD/JIT) pairing file slot.
+	/// - Returns: `Library/Application Support/pairing-rsd.plist`
+	static public func rsdPairingFile() -> String {
+		_pairingPath("pairing-rsd.plist")
+	}
+
+	private static func _pairingPath(_ fileName: String) -> String {
+		let url = URL.applicationSupportDirectory.appendingPathComponent(fileName)
 		try? FileManager.default.createDirectory(
 			at: url.deletingLastPathComponent(),
 			withIntermediateDirectories: true
 		)
 		return url.relativePath
+	}
+
+	/// Pairing file to export: the Classic slot, then the RP slot, then the
+	/// legacy file. nil when none exists.
+	static public func exportPairingPath() -> String? {
+		for path in [classicPairingFile(), rsdPairingFile(), pairingFile()]
+			where FileManager.default.fileExists(atPath: path) {
+			return path
+		}
+		return nil
+	}
+
+	/// Pairing file path handed to the signing engine: it only reads the RP
+	/// record (for AltStore), so prefer the RP slot, then the legacy file.
+	static public func signingPairingPath() -> String? {
+		for path in [rsdPairingFile(), pairingFile(), classicPairingFile()]
+			where FileManager.default.fileExists(atPath: path) {
+			return path
+		}
+		return nil
+	}
+
+	/// Both slots merged into one plist for SideStore/AltStore handoff, with
+	/// the slot files taking precedence over the legacy file.
+	static public func mergedPairingData() -> Data? {
+		let fileManager = FileManager.default
+		var merged: [String: Any] = [:]
+		var found = false
+		for path in [pairingFile(), classicPairingFile(), rsdPairingFile()]
+			where fileManager.fileExists(atPath: path) {
+			guard let data = fileManager.contents(atPath: path),
+				  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+			else { continue }
+			merged.merge(plist) { _, new in new }
+			found = true
+		}
+		guard found else { return nil }
+		return try? PropertyListSerialization.data(fromPropertyList: merged, format: .xml, options: 0)
 	}
 
 	/// Marks the pairing file as excluded from device backups.

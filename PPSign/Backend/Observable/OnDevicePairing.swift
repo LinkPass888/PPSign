@@ -45,7 +45,7 @@ final class OnDevicePairing: ObservableObject {
 	// this name. Installs already paired keep the legacy name so their pairing
 	// is not orphaned; fresh pairings use the new PPSign identity.
 	nonisolated private static var _hostName: String {
-		FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile()) ? "RyukSign" : "PPSign"
+		HeartbeatManager.hasAnyPairingFile() ? "RyukSign" : "PPSign"
 	}
 	nonisolated private static let _hostModel = "Mac17,7"
 	nonisolated private static let _notificationID = "PPSign.pairing"
@@ -96,7 +96,14 @@ final class OnDevicePairing: ObservableObject {
 	}
 
 	func reset() {
-		try? FileManager.default.removeItem(atPath: HeartbeatManager.pairingFile())
+		try? FileManager.default.removeItem(atPath: HeartbeatManager.rsdPairingFile())
+		// The legacy single file may hold an old on-device RP record; remove it
+		// too, unless it is the user's Classic pairing.
+		let legacy = HeartbeatManager.pairingFile()
+		if FileManager.default.fileExists(atPath: legacy),
+		   !HeartbeatManager.isClassicPairingFile(at: legacy) {
+			try? FileManager.default.removeItem(atPath: legacy)
+		}
 		UserDefaults.standard.removeObject(forKey: Self._altIRKKey)
 		state = .idle
 	}
@@ -195,7 +202,7 @@ extension OnDevicePairing {
 		session: UUID,
 		cancelHandle: OpaquePointer?
 	) -> Result<Void, PairingError>? {
-		let outPath = HeartbeatManager.pairingFile()
+		let outPath = HeartbeatManager.rsdPairingFile()
 		let altIRK = UserDefaults.standard.string(forKey: _altIRKKey) ?? ""
 		let ctx = UnsafeMutableRawPointer(Unmanaged.passUnretained(shared).toOpaque())
 

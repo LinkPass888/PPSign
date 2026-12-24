@@ -39,7 +39,7 @@ enum LoopbackVPN {
 	}
 
 	static var shouldAutoConnect: Bool {
-		isAutoConnectEnabled && FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+		isAutoConnectEnabled && HeartbeatManager.hasAnyPairingFile()
 	}
 
 	@MainActor

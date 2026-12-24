@@ -13,6 +13,10 @@ struct AdvancedSettingsView: View {
 	@AppStorage(DeviceIPSettings.key) private var _deviceIP = DeviceIPSettings.defaultAddress
 	@AppStorage(LoopbackVPN.autoConnectKey) private var _autoConnectVPN = true
 	@State private var _hasPairingFile = false
+	@State private var _hasClassicPairing = false
+	@State private var _hasRsdPairing = false
+	@State private var _hasOnDevicePairing = false
+	@State private var _exportPairingURL: URL?
 	@State private var _loopbackStatus = ""
 	@State private var _directLockdownStatus = ""
 	@State private var _directLockdownIsOn = false
@@ -30,6 +34,7 @@ struct AdvancedSettingsView: View {
 			_deviceIPSection
 		}
 		.onAppear(perform: _refreshStatus)
+		.onChange(of: _hasOnDevicePairing) { _, _ in _refreshStatus() }
 		.sheet(isPresented: $_showWireGuardGuide) {
 			NavigationStack {
 				_wireGuardGuide
@@ -49,8 +54,13 @@ struct AdvancedSettingsView: View {
 	@ViewBuilder
 	private var _pairingSection: some View {
 		if #available(iOS 27.0, *) {
-			OnDevicePairingSection(hasPairingFile: $_hasPairingFile)
+			OnDevicePairingSection(hasPairingFile: $_hasOnDevicePairing)
 			NBSection(.localized("Pairing File")) {
+				_statusRow(
+					title: .localized("Pairing"),
+					value: _pairingStatusText,
+					isOn: _hasPairingFile
+				)
 				_importPairingButton
 				_exportPairingButton
 			} footer: {
@@ -60,7 +70,7 @@ struct AdvancedSettingsView: View {
 			NBSection(.localized("Pairing")) {
 				_statusRow(
 					title: .localized("Pairing"),
-					value: _hasPairingFile ? .localized("Paired") : .localized("Not paired"),
+					value: _pairingStatusText,
 					isOn: _hasPairingFile
 				)
 				_importPairingButton
@@ -70,6 +80,13 @@ struct AdvancedSettingsView: View {
 				Text(.localized("Pairing lets PPSign talk to this device over the loopback tunnel, like a computer would."))
 			}
 		}
+	}
+
+	private var _pairingStatusText: String {
+		if _hasClassicPairing && _hasRsdPairing { return .localized("Paired (Classic + RP)") }
+		if _hasClassicPairing { return .localized("Paired (Classic only)") }
+		if _hasRsdPairing { return .localized("Paired (RP only)") }
+		return .localized("Not paired")
 	}
 
 	// MARK: Loopback
@@ -157,16 +174,28 @@ struct AdvancedSettingsView: View {
 		Button(.localized("Import Pairing File"), systemImage: "square.and.arrow.down") {
 			DocumentPicker.open([.xmlPropertyList, .plist, .mobiledevicepairing], folder: .pairing) { urls in
 				guard let url = urls.first else { return }
-				FR.movePairing(url)
+				let result = FR.movePairing(url)
 				_refreshStatus()
+				switch result {
+				case .classic:
+					Toast.success(.localized("Classic pairing file imported"), systemImage: "checkmark.seal.fill")
+				case .rsd:
+					Toast.success(.localized("RP pairing file imported"), systemImage: "checkmark.seal.fill")
+				case .both:
+					Toast.success(.localized("Pairing file imported to both slots"), systemImage: "checkmark.seal.fill")
+				case .unrecognized:
+					Toast.error(.localized("Unrecognized pairing file"), duration: .long)
+				case .failed:
+					Toast.error(.localized("Couldn't save the pairing file"), duration: .sticky)
+				}
 			}
 		}
 	}
 
 	@ViewBuilder
 	private var _exportPairingButton: some View {
-		if _hasPairingFile {
-			ShareLink(item: URL(fileURLWithPath: HeartbeatManager.pairingFile())) {
+		if let url = _exportPairingURL {
+			ShareLink(item: url) {
 				Label(.localized("Export Pairing File"), systemImage: "square.and.arrow.up")
 			}
 		}
@@ -230,7 +259,13 @@ struct AdvancedSettingsView: View {
 	}
 
 	private func _refreshStatus() {
-		_hasPairingFile = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+		let hasClassic = HeartbeatManager.hasClassicPairingFile()
+		let hasRsd = HeartbeatManager.hasRsdPairingFile()
+		_hasClassicPairing = hasClassic
+		_hasRsdPairing = hasRsd
+		_hasPairingFile = hasClassic || hasRsd
+		_hasOnDevicePairing = hasRsd
+		_exportPairingURL = HeartbeatManager.exportPairingPath().map { URL(fileURLWithPath: $0) }
 		_isLocalDevVPNInstalled = LoopbackVPN.isAppInstalled
 		if let carrier = LoopbackVPN.carrierName {
 			_loopbackStatus = .localized("On · %@", arguments: carrier)
@@ -254,7 +289,7 @@ struct AdvancedSettingsView: View {
 	}
 
 	private nonisolated static func _directLockdownStatus() -> (isOn: Bool, text: String) {
-		guard HeartbeatManager.shared.hasClassicPairing() else {
+		guard HeartbeatManager.hasClassicPairingFile() else {
 			return (false, .localized("No Classic pairing file"))
 		}
 		let result = DirectLockdownTransport.probe()

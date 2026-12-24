@@ -467,13 +467,13 @@ final class RustEngine: ObservableObject {
 		guard let session else {
 			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
 		}
-		let pairing = HeartbeatManager.pairingFile()
+		let pairing = HeartbeatManager.signingPairingPath() ?? ""
 		let result: Result<String, Error> = await Task.detached(priority: .userInitiated) {
 			var signed: UnsafeMutablePointer<CChar>?
 			var error: UnsafeMutablePointer<CChar>?
 			let rc = si_sign_ipa(
 				session, path, udid ?? "", deviceName ?? "",
-				FileManager.default.fileExists(atPath: pairing) ? pairing : "",
+				pairing,
 				2, 1, "", &signed, &error
 			)
 			if rc == 0, let signed {

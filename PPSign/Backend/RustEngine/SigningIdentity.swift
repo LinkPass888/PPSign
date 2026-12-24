@@ -95,9 +95,10 @@ enum AppleIDSigner {
 		if let udid = MobileGestalt().getStringForName("UniqueDeviceID"), !udid.isEmpty {
 			return udid
 		}
-		let path = HeartbeatManager.pairingFile()
-		if let data = FileManager.default.contents(atPath: path),
-		   let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+		for path in [HeartbeatManager.classicPairingFile(), HeartbeatManager.rsdPairingFile(), HeartbeatManager.pairingFile()] {
+			guard let data = FileManager.default.contents(atPath: path),
+				  let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+			else { continue }
 			for key in ["UDID", "UniqueDeviceID", "DeviceID"] {
 				if let value = plist[key] as? String, !value.isEmpty { return value }
 			}

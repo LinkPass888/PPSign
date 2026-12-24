@@ -140,8 +140,7 @@ extension AboutView {
             configurationSection += "  - Server type: `\(serverType)`\n"
             configurationSection += "  - IP Fix: `\(ipFix)`\n"
         case 1: // idevice
-            let pairingPath = HeartbeatManager.pairingFile()
-            let pairingExists = FileManager.default.fileExists(atPath: pairingPath)
+            let pairingExists = HeartbeatManager.hasAnyPairingFile()
             let pairingStatus = pairingExists ? "`Present`" : "`Not Present`"
             configurationSection += "- Install method: `idevice`\n"
             configurationSection += "  - Pairing file: \(pairingStatus)\n"

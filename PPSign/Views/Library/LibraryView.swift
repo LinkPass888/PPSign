@@ -431,7 +431,7 @@ struct LibraryView: View {
             UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
             AppUpdateChecker.shared.recompute()
         }
-        _isPaired = FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile())
+        _isPaired = HeartbeatManager.hasAnyPairingFile()
         if _isPaired {
             Task { await _loadDeviceApps() }
         }

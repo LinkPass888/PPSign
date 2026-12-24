@@ -11,6 +11,7 @@ import ZsignC
 import NimbleJSON
 import AltSourceKit
 import OSLog
+import SideInstallerFFI
 
 enum FR {
 	static func handlePackageFile(
@@ -139,16 +140,50 @@ enum FR {
 		return true
 	}
 	
-	static func movePairing(_ url: URL) {
-		let fileManager = FileManager.default
-		let dest = URL(fileURLWithPath: HeartbeatManager.pairingFile())
-		
-		try? fileManager.removeFileIfNeeded(at: dest)
-		
-		try? fileManager.copyItem(at: url, to: dest)
-		
-		HeartbeatManager.excludePairingFileFromBackup(at: dest.path)
+	enum PairingImportResult {
+		case classic
+		case rsd
+		case both
+		case unrecognized
+		case failed
+	}
+
+	/// Imports a pairing file into the matching slot(s). A Classic record goes
+	/// into the Classic slot, an RP record into the RP slot, and a combined
+	/// file into both; the other slot is never overwritten.
+	@discardableResult
+	static func movePairing(_ url: URL) -> PairingImportResult {
+		let source = url.path
+		let isClassic = HeartbeatManager.isClassicPairingFile(at: source)
+		let isRsd = HeartbeatManager.isRsdPairingFile(at: source)
+		guard isClassic || isRsd else {
+			FileLogger.error("pairing import: unrecognized pairing file", category: "pairing")
+			return .unrecognized
+		}
+
+		let classicStored = isClassic
+			&& _storePairingFile(from: url, to: HeartbeatManager.classicPairingFile())
+		let rsdStored = isRsd
+			&& _storePairingFile(from: url, to: HeartbeatManager.rsdPairingFile())
+		guard classicStored || rsdStored else { return .failed }
+
 		HeartbeatManager.shared.start(true)
+		if classicStored && rsdStored { return .both }
+		return classicStored ? .classic : .rsd
+	}
+
+	private static func _storePairingFile(from url: URL, to path: String) -> Bool {
+		let fileManager = FileManager.default
+		let dest = URL(fileURLWithPath: path)
+		do {
+			try fileManager.removeFileIfNeeded(at: dest)
+			try fileManager.copyItem(at: url, to: dest)
+			HeartbeatManager.excludePairingFileFromBackup(at: dest.path)
+			return true
+		} catch {
+			FileLogger.error("pairing import: \(error.localizedDescription)", category: "pairing")
+			return false
+		}
 	}
 	
 	static func downloadSSLCertificates(completion: @escaping (Bool) -> Void) {

@@ -32,7 +32,7 @@ public class InstallationProxy: Identifiable, ObservableObject {
 		
 		try await Task.detached(priority: .utility) {
 			let installStart = ProcessInfo.processInfo.systemUptime
-			guard FileManager.default.fileExists(atPath: HeartbeatManager.pairingFile()) else {
+			guard HeartbeatManager.hasAnyPairingFile() else {
 				FileLogger.error("install: failed reason=no pairing file", category: "install")
 				throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 			}
