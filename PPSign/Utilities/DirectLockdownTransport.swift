@@ -128,6 +128,21 @@ enum DirectLockdownTransport {
 
 	// MARK: - Private
 
+	/// Whether `port` accepts a lo0-bound connection through `interface`,
+	/// closing the socket immediately afterwards. Lets callers gate a direct
+	/// dial on a port that actually listens instead of waiting out a dead one.
+	static func isPortReachable(
+		interface: LocalInterface,
+		port: UInt16,
+		timeout: TimeInterval = 1.0
+	) -> Bool {
+		guard case .success(let fd) = connect(interface: interface, port: port, timeout: timeout) else {
+			return false
+		}
+		close(fd)
+		return true
+	}
+
 	/// `::ffff:<ipv4>` sockaddr_in6 for binding or connecting.
 	private static func mappedAddress(_ ipv4: String, port: UInt16) -> sockaddr_in6? {
 		var address = sockaddr_in6()

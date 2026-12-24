@@ -30,7 +30,7 @@ struct JITView: View {
 						.foregroundStyle(.secondary)
 				}
 				ForEach(_apps) { app in
-					HStack(spacing: 12) {
+					HStack(spacing: 10) {
 						VStack(alignment: .leading, spacing: 2) {
 							Text(app.name ?? app.bundleID)
 								.font(.body.weight(.semibold))
@@ -41,9 +41,8 @@ struct JITView: View {
 								.lineLimit(1)
 								.truncationMode(.middle)
 						}
-						.layoutPriority(1)
 						Spacer(minLength: 4)
-						HStack(spacing: 14) {
+						HStack(spacing: 10) {
 							Menu {
 								ForEach(JITMode.allCases) { mode in
 									Button {
@@ -60,6 +59,7 @@ struct JITView: View {
 							} label: {
 								HStack(spacing: 3) {
 									Text(JITMode.mode(for: app.bundleID).title)
+										.lineLimit(1)
 									Image(systemName: "chevron.down")
 										.font(.caption2.weight(.semibold))
 								}
@@ -83,7 +83,34 @@ struct JITView: View {
 							.buttonStyle(.borderless)
 							.disabled(_enabling != nil)
 						}
+						.layoutPriority(1)
+						.fixedSize(horizontal: true, vertical: false)
 						if _enabling == app.bundleID { ProgressView() }
+					}
+					.contentShape(Rectangle())
+					.contextMenu {
+						Button {
+							_enable(app)
+						} label: {
+							Label(.localized("Enable JIT"), systemImage: "bolt.horizontal.circle")
+						}
+						.disabled(_enabling != nil)
+						Menu {
+							ForEach(JITMode.allCases) { mode in
+								Button {
+									JITMode.setMode(mode, for: app.bundleID)
+									_modeTick += 1
+								} label: {
+									if JITMode.mode(for: app.bundleID) == mode {
+										Label(mode.title, systemImage: "checkmark")
+									} else {
+										Text(mode.title)
+									}
+								}
+							}
+						} label: {
+							Label(.localized("JIT Mode"), systemImage: "slider.horizontal.3")
+						}
 					}
 				}
 			} footer: {
