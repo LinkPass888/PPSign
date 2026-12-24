@@ -39,9 +39,15 @@ struct JITView: View {
 	@State private var _enabling: String?
 	@State private var _error: String?
 	@State private var _modeTick = 0
+	@StateObject private var _jitProgress = JITProgressModel()
 
 	var body: some View {
 		NBList(.localized("JIT")) {
+			if let step = _jitProgress.step {
+				Section {
+					_jitProgressRow(step)
+				}
+			}
 			NBSection(.localized("Sideloaded Apps")) {
 				if _apps.isEmpty {
 					if _isLoading {
@@ -191,15 +197,44 @@ struct JITView: View {
 	private func _enable(_ app: RustEngine.SideloadedApp) {
 		_enabling = app.bundleID
 		_error = nil
+		let progress = _jitProgress
 		Task {
 			do {
-				try await JITEnabler.enable(bundleID: app.bundleID, name: app.name ?? app.bundleID)
+				try await JITEnabler.enable(
+					bundleID: app.bundleID,
+					name: app.name ?? app.bundleID,
+					onProgress: { step in progress.report(step) }
+				)
 				Toast.success(.localized("JIT enabled"), systemImage: "bolt.horizontal.circle.fill")
 			} catch {
 				_error = error.localizedDescription
 			}
+			progress.clear()
 			_enabling = nil
 		}
+	}
+
+	/// Compact status row shown while a JIT launch checks, downloads and
+	/// mounts the Developer Disk Image and launches the app.
+	@ViewBuilder
+	private func _jitProgressRow(_ step: JITProgressStep) -> some View {
+		VStack(alignment: .leading, spacing: 6) {
+			HStack(spacing: 8) {
+				if step.progress == nil {
+					ProgressView()
+						.controlSize(.small)
+				}
+				Text(step.message)
+					.font(.footnote)
+					.foregroundStyle(.secondary)
+					.lineLimit(1)
+					.minimumScaleFactor(0.75)
+			}
+			if let value = step.progress {
+				ProgressView(value: value)
+			}
+		}
+		.padding(.vertical, 2)
 	}
 }
 

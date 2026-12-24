@@ -133307,6 +133307,78 @@
           }
         }
       }
+    },
+
+    "Checking Developer Disk Image…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking Developer Disk Image…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在检查开发者镜像…"
+          }
+        }
+      }
+    },
+
+    "Downloading Developer Disk Image (%lld/%lld · %lld%%)…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading Developer Disk Image (%lld/%lld · %lld%%)…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在下载开发者镜像 (%lld/%lld · %lld%%)…"
+          }
+        }
+      }
+    },
+
+    "Mounting Developer Disk Image…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mounting Developer Disk Image…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在挂载开发者镜像…"
+          }
+        }
+      }
+    },
+
+    "Launching app…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Launching app…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在启动应用…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

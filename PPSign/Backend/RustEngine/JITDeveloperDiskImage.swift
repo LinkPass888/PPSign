@@ -77,8 +77,10 @@ enum JITDeveloperDiskImage {
 
 	/// Makes sure this iPhone has the Developer Disk Image (debugserver) on
 	/// it. Checks the device first; when it's missing, downloads the image
-	/// into Caches if needed and installs/mounts it.
-	static func prepare() throws {
+	/// into Caches if needed and installs/mounts it. Reports each step to
+	/// `onProgress` for the UI.
+	static func prepare(onProgress: @escaping @Sendable (JITProgressStep) -> Void = { _ in }) throws {
+		onProgress(.checkingDeveloperDiskImage)
 		if let present = try presentImage() {
 			FileLogger.log("JIT: DDI already mounted (\(present))", category: "jit")
 			return
@@ -89,9 +91,10 @@ enum JITDeveloperDiskImage {
 			do {
 				if !isDownloaded(variant) {
 					FileLogger.log("JIT: downloading DDI (\(variant.logName))…", category: "jit")
-					try downloadMissing(variant)
+					try downloadMissing(variant, onProgress: onProgress)
 					FileLogger.log("JIT: DDI downloaded (\(variant.logName))", category: "jit")
 				}
+				onProgress(.mountingDeveloperDiskImage)
 				let tunnel = try openTunnel(withHeartbeat: true)
 				defer { tunnel.close() }
 				switch variant {
@@ -301,12 +304,25 @@ enum JITDeveloperDiskImage {
 	}
 
 	/// Fetches whichever of `variant`'s files are missing from the cache.
-	private static func downloadMissing(_ variant: Variant) throws {
+	/// Progress is over all of the variant's files, cached ones included.
+	private static func downloadMissing(
+		_ variant: Variant,
+		onProgress: @escaping @Sendable (JITProgressStep) -> Void
+	) throws {
 		let directory = variant.directory
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-		for name in variant.files where !isDownloaded(name, in: directory) {
-			let temporary = try download(name, variant: variant)
-			let destination = directory.appendingPathComponent(name)
+		let files = variant.files
+		let missing = files.enumerated().filter { !isDownloaded($0.element, in: directory) }
+		for (offset, item) in missing.enumerated() {
+			let number = item.offset + 1
+			let completed = files.count - missing.count + offset
+			let report: @Sendable (Double) -> Void = { fraction in
+				let overall = (Double(completed) + fraction) / Double(files.count)
+				onProgress(.downloadingDeveloperDiskImage(file: number, fileCount: files.count, progress: overall))
+			}
+			report(0)
+			let temporary = try download(item.element, variant: variant, onProgress: report)
+			let destination = directory.appendingPathComponent(item.element)
 			try? FileManager.default.removeItem(at: destination)
 			try FileManager.default.moveItem(at: temporary, to: destination)
 		}
@@ -326,7 +342,11 @@ enum JITDeveloperDiskImage {
 
 	/// Downloads `name` from the first source that hands it over, checks it,
 	/// and returns the validated temporary file.
-	private static func download(_ name: String, variant: Variant) throws -> URL {
+	private static func download(
+		_ name: String,
+		variant: Variant,
+		onProgress: @escaping @Sendable (Double) -> Void
+	) throws -> URL {
 		var firstError: Error?
 		for url in sources(of: name, in: variant) {
 			let host = url.host ?? "?"
@@ -334,7 +354,7 @@ enum JITDeveloperDiskImage {
 				.appendingPathComponent("\(UUID().uuidString)-\(name)")
 			do {
 				FileLogger.log("JIT: DDI \(name) from \(host)…", category: "jit")
-				try transfer(URLRequest(url: url), to: temporary)
+				try transfer(URLRequest(url: url), to: temporary, onProgress: onProgress)
 				try validate(temporary, named: name)
 				return temporary
 			} catch is CancellationError {
@@ -350,35 +370,73 @@ enum JITDeveloperDiskImage {
 	}
 
 	/// Downloads `request` to `destination` on URLSession's own queue and
-	/// waits for it (the JIT session runs on a thread of its own).
-	private static func transfer(_ request: URLRequest, to destination: URL) throws {
+	/// waits for it (the JIT session runs on a thread of its own). Reports
+	/// the fraction of the file received as it arrives.
+	private static func transfer(
+		_ request: URLRequest,
+		to destination: URL,
+		onProgress: @escaping @Sendable (Double) -> Void
+	) throws {
 		var request = request
 		request.timeoutInterval = 120
 		let configuration = URLSessionConfiguration.ephemeral
 		configuration.timeoutIntervalForRequest = 120
 		configuration.timeoutIntervalForResource = 600
 		configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-		let session = URLSession(configuration: configuration)
+		let done = DispatchSemaphore(value: 0)
+		let transfer = _TransferDelegate(destination: destination, done: done, onProgress: onProgress)
+		let session = URLSession(configuration: configuration, delegate: transfer, delegateQueue: nil)
 		defer { session.finishTasksAndInvalidate() }
 
-		let done = DispatchSemaphore(value: 0)
-		let outcome = _TransferOutcome()
-		session.downloadTask(with: request) { location, response, error in
-			defer { done.signal() }
-			if let error {
-				outcome.set(.failure(error))
-				return
-			}
-			guard let http = response as? HTTPURLResponse else {
-				outcome.set(.failure(RustEngineError(message: "no HTTP response")))
+		session.downloadTask(with: request).resume()
+		done.wait()
+		let result: Result<Void, Error> = transfer.result() ?? .failure(RustEngineError(message: "download ended without a result"))
+		try result.get()
+	}
+
+	/// Carries a download's progress and result from URLSession's queue back
+	/// to the waiting caller.
+	private final class _TransferDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+		private let destination: URL
+		private let done: DispatchSemaphore
+		private let onProgress: @Sendable (Double) -> Void
+		private let lock = NSLock()
+		private var value: Result<Void, Error>?
+		private var reported = -1.0
+
+		init(
+			destination: URL,
+			done: DispatchSemaphore,
+			onProgress: @escaping @Sendable (Double) -> Void
+		) {
+			self.destination = destination
+			self.done = done
+			self.onProgress = onProgress
+		}
+
+		func urlSession(
+			_ session: URLSession,
+			downloadTask: URLSessionDownloadTask,
+			didWriteData bytesWritten: Int64,
+			totalBytesWritten: Int64,
+			totalBytesExpectedToWrite: Int64
+		) {
+			guard totalBytesExpectedToWrite > 0 else { return }
+			let fraction = min(max(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite), 0), 1)
+			lock.lock()
+			let shouldReport = fraction - reported >= 0.005 || fraction >= 1
+			if shouldReport { reported = fraction }
+			lock.unlock()
+			if shouldReport { onProgress(fraction) }
+		}
+
+		func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+			guard let http = downloadTask.response as? HTTPURLResponse else {
+				set(.failure(RustEngineError(message: "no HTTP response")))
 				return
 			}
 			guard (200..<300).contains(http.statusCode) else {
-				outcome.set(.failure(RustEngineError(message: "HTTP \(http.statusCode)")))
-				return
-			}
-			guard let location else {
-				outcome.set(.failure(RustEngineError(message: "no downloaded file")))
+				set(.failure(RustEngineError(message: "HTTP \(http.statusCode)")))
 				return
 			}
 			do {
@@ -386,38 +444,38 @@ enum JITDeveloperDiskImage {
 				let received = (attributes[.size] as? Int) ?? 0
 				let expected = Int(http.expectedContentLength)
 				if received == 0 {
-					outcome.set(.failure(RustEngineError(message: "empty download")))
+					set(.failure(RustEngineError(message: "empty download")))
 				} else if expected > 0, received != expected {
-					outcome.set(.failure(RustEngineError(message: "incomplete download (\(received)/\(expected) bytes)")))
+					set(.failure(RustEngineError(message: "incomplete download (\(received)/\(expected) bytes)")))
 				} else {
 					try? FileManager.default.removeItem(at: destination)
 					try FileManager.default.moveItem(at: location, to: destination)
-					outcome.set(.success(()))
+					set(.success(()))
 				}
 			} catch {
-				outcome.set(.failure(error))
+				set(.failure(error))
 			}
-		}.resume()
-		done.wait()
-		let result: Result<Void, Error> = outcome.get() ?? .failure(RustEngineError(message: "download ended without a result"))
-		try result.get()
-	}
-
-	/// Carries the download result from URLSession's queue back to the caller.
-	private final class _TransferOutcome: @unchecked Sendable {
-		private let lock = NSLock()
-		private var value: Result<Void, Error>?
-
-		func set(_ result: Result<Void, Error>) {
-			lock.lock()
-			value = result
-			lock.unlock()
 		}
 
-		func get() -> Result<Void, Error>? {
+		func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+			if let error {
+				set(.failure(error))
+			} else if result() == nil {
+				set(.failure(RustEngineError(message: "no downloaded file")))
+			}
+			done.signal()
+		}
+
+		func result() -> Result<Void, Error>? {
 			lock.lock()
 			defer { lock.unlock() }
 			return value
+		}
+
+		private func set(_ result: Result<Void, Error>) {
+			lock.lock()
+			if value == nil { value = result }
+			lock.unlock()
 		}
 	}
 

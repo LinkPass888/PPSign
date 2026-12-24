@@ -12,14 +12,18 @@ import SideInstallerFFI
 
 enum JITEnabler {
 	@MainActor
-	static func enable(bundleID: String, name: String) async throws {
+	static func enable(
+		bundleID: String,
+		name: String,
+		onProgress: @escaping @Sendable (JITProgressStep) -> Void = { _ in }
+	) async throws {
 		let mode = JITMode.mode(for: bundleID)
 		let proto = JITApps.resolve(mode, appName: name)
 		let keepAlive = JITKeepAlive()
 		keepAlive.start()
 		do {
 			try await Task.detached(priority: .userInitiated) {
-				try _enable(bundleID: bundleID, name: name, proto: proto)
+				try _enable(bundleID: bundleID, name: name, proto: proto, onProgress: onProgress)
 			}.value
 		} catch {
 			FileLogger.error("JIT: \(name) failed: \(_describe(error))", category: "jit")
@@ -29,7 +33,12 @@ enum JITEnabler {
 		keepAlive.stop()
 	}
 
-	private nonisolated static func _enable(bundleID: String, name: String, proto: JITProtocol) throws {
+	private nonisolated static func _enable(
+		bundleID: String,
+		name: String,
+		proto: JITProtocol,
+		onProgress: @escaping @Sendable (JITProgressStep) -> Void
+	) throws {
 		FileLogger.log(
 			"JIT: start \(name) (\(bundleID)) mode=\(proto.name) device=\(_machine()) iOS=\(ProcessInfo.processInfo.operatingSystemVersionString) TXM=\(JITDevice.preparesRegions)",
 			category: "jit"
@@ -37,7 +46,8 @@ enum JITEnabler {
 
 		// The session's RSD handshake lists the device's services, and
 		// debugproxy only appears in it once the Developer Disk Image is on.
-		try JITDeveloperDiskImage.prepare()
+		try JITDeveloperDiskImage.prepare(onProgress: onProgress)
+		onProgress(.launchingApp)
 
 		let session = try JITSession()
 		defer { session.close() }
