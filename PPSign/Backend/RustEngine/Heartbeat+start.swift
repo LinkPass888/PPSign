@@ -818,7 +818,7 @@ private final class _SetupLimit {
 			lock.lock()
 			let shouldShutdown = active
 			active = false
-			let current = fd
+			let current = self.fd
 			lock.unlock()
 			if shouldShutdown, let current { _ = shutdown(current, SHUT_RDWR) }
 		}

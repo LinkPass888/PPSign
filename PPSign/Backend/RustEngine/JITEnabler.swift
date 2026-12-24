@@ -11,21 +11,22 @@ import Foundation
 import SideInstallerFFI
 
 enum JITEnabler {
+	@MainActor
 	static func enable(bundleID: String, name: String) async throws {
 		let mode = JITMode.mode(for: bundleID)
 		let proto = JITApps.resolve(mode, appName: name)
 		let keepAlive = JITKeepAlive()
-		await keepAlive.start()
+		keepAlive.start()
 		do {
 			try await Task.detached(priority: .userInitiated) {
 				try _enable(bundleID: bundleID, name: name, proto: proto)
 			}.value
 		} catch {
 			FileLogger.error("JIT: \(name) failed: \(_describe(error))", category: "jit")
-			await keepAlive.stop()
+			keepAlive.stop()
 			throw error
 		}
-		await keepAlive.stop()
+		keepAlive.stop()
 	}
 
 	private nonisolated static func _enable(bundleID: String, name: String, proto: JITProtocol) throws {
