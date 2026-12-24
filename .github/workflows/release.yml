@@ -72,8 +72,16 @@ jobs:
           awk -v ver="## ${VERSION}" '
             $0 == ver { found=1; next }
             found && /^## / { exit }
-            found { print }
-          ' CHANGELOG.md | sed -e '1{/^$/d}' > release-notes.md
+            found {
+              if (!started && $0 == "") next
+              started = 1
+              buf[++n] = $0
+            }
+            END {
+              while (n > 0 && buf[n] == "") n--
+              for (i = 1; i <= n; i++) print buf[i]
+            }
+          ' CHANGELOG.md > release-notes.md
           if [ ! -s release-notes.md ]; then
             echo "::error::CHANGELOG.md 里没有 ${VERSION} 的更新日志"
             exit 1
