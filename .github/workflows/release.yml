@@ -67,6 +67,18 @@ jobs:
           VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/*.app/Info.plist)
           echo "VERSION=${VERSION}" >> $GITHUB_ENV
 
+      - name: Append version to IPA filename
+        run: |
+          if [ -f upload/PPSign.ipa ]; then
+            mv upload/PPSign.ipa "upload/PPSign-v${VERSION}.ipa"
+          else
+            for f in upload/*.ipa; do
+              [ -f "$f" ] || continue
+              mv "$f" "${f%.ipa}-v${VERSION}.ipa"
+            done
+          fi
+          ls -la upload/
+
       - name: Extract changelog
         run: |
           awk -v ver="## ${VERSION}" '
