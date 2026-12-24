@@ -6,6 +6,7 @@
 import Foundation
 import UIKit
 import OSLog
+import Darwin
 import SideInstallerFFI
 
 // MARK: - Class extension: start
@@ -146,6 +147,19 @@ extension HeartbeatManager {
 
 	private static let _rsdLock = NSLock()
 	private static var _rsdPort: UInt16?
+	private static let _rsdHeartbeatLock = NSLock()
+	private static var _rsdHeartbeat: RSDHeartbeat?
+
+	/// A dedicated RSD tunnel for one JIT debugger session, so other UI calls
+	/// (app lists, installs) rebuilding the shared tunnel can't end it.
+	struct DedicatedRSDTunnel {
+		let adapter: AdapterHandle
+		let handshake: RsdHandshakeHandle
+		let route: String
+		/// True for the VPN-free direct lockdown route; its heartbeat is already
+		/// answering over the tunnel.
+		let direct: Bool
+	}
 
 	func connectRSD(_ connect: (AdapterHandle, RsdHandshakeHandle) -> UnsafeMutablePointer<IdeviceFfiError>?) throws {
 		Self._rsdLock.lock()
@@ -169,6 +183,7 @@ extension HeartbeatManager {
 	}
 
 	private func _rebuildRSDTunnel() throws {
+		_stopSharedRSDHeartbeat()
 		if let handshake {
 			rsd_handshake_free(handshake)
 			self.handshake = nil
@@ -178,24 +193,40 @@ extension HeartbeatManager {
 			self.adapter = nil
 		}
 
+		// Without the loopback VPN, 10.7.0.1 is unreachable. Use the same
+		// VPN-free route SideInstaller 2.7.0 uses: a lo0-bound dual-stack
+		// socket to this iPhone's own lockdownd:62078, then CoreDeviceProxy
+		// for the RSD tunnel. (An RPPairing dial to 49152 on the LAN address
+		// is reset by the device itself.)
+		if !LoopbackVPN.isTunnelUp {
+			do {
+				let opened = try _openDirectLockdownTunnel()
+				adapter = opened.adapter
+				handshake = opened.handshake
+				if let heartbeat = _startRSDHeartbeat(
+					adapter: opened.adapter,
+					handshake: opened.handshake,
+					label: "Direct tunnel heartbeat"
+				) {
+					Self._rsdHeartbeatLock.lock()
+					Self._rsdHeartbeat = heartbeat
+					Self._rsdHeartbeatLock.unlock()
+				}
+				return
+			} catch {
+				let detail = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+				_logDirectFailure("Direct RSD tunnel unavailable: \(detail)")
+				throw IDeviceSwiftError(message: String.localized(
+					"Direct connection to this device failed (%@). Turn on the loopback VPN and try again.",
+					arguments: detail
+				))
+			}
+		}
+
 		guard let pairingFile = getPairingRsd() else {
 			throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
 		}
 		defer { rp_pairing_file_free(pairingFile) }
-
-		// Without the loopback VPN, the device is only reachable directly:
-		// 10.7.0.1 is the VPN's own address, and dialling it with the VPN off
-		// hangs each TCP connect while holding `_rsdLock`, so the caller would
-		// spin for ever. Try the direct tunnel and report its failure right away.
-		if !LoopbackVPN.isTunnelUp {
-			guard let failure = _connectDirectRSDTunnel(pairingFile: pairingFile) else {
-				return
-			}
-			throw IDeviceSwiftError(message: String.localized(
-				"Direct connection to this device failed (%@). Turn on the loopback VPN and try again.",
-				arguments: failure
-			))
-		}
 
 		var address = sockaddr_in()
 		address.sin_family = sa_family_t(AF_INET)
@@ -235,99 +266,174 @@ extension HeartbeatManager {
 		throw lastError ?? IDeviceSwiftError(message: "Cannot create RSD tunnel")
 	}
 
-	/// Dials the device's RSD listener at its own local IPv4 addresses
-	/// (Wi-Fi `en0`, hotspot `bridge100`, ...) instead of the loopback VPN's
-	/// `ipAddress`. Each connection goes through
-	/// `tunnel_create_rppairing_loopback`, which opens its sockets bound to the
-	/// interface's own address and routed through `lo0` like
-	/// `DirectLockdownTransport`: a plain TCP connect to the same address
-	/// completes and then gets reset (`ECONNRESET`) as soon as RPPairing starts.
-	/// Each candidate port is still checked with a lo0-bound probe first, so a
-	/// dead address never stalls the sweep.
-	///
-	/// - Returns: `nil` when the tunnel came up, otherwise a description of why
-	///   the direct attempt failed, for the error shown to the user.
-	private func _connectDirectRSDTunnel(pairingFile: RpPairingFileHandle) -> String? {
-		let interfaces = DirectLockdownTransport.localInterfaces()
-		guard !interfaces.isEmpty else {
-			_logDirect("Direct RSD tunnel: no local interface available")
-			return String.localized("No active Wi-Fi or hotspot interface")
+	/// Opens a dedicated RSD tunnel for a JIT session, independent of the
+	/// shared adapter/handshake other UI calls rebuild.
+	func openDedicatedRSDTunnel() throws -> DedicatedRSDTunnel {
+		if !LoopbackVPN.isTunnelUp {
+			let opened = try _openDirectLockdownTunnel()
+			return DedicatedRSDTunnel(
+				adapter: opened.adapter,
+				handshake: opened.handshake,
+				route: "direct: \(opened.route)",
+				direct: true
+			)
+		}
+
+		guard let pairingFile = getPairingRsd() else {
+			throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
+		}
+		defer { rp_pairing_file_free(pairingFile) }
+
+		var address = sockaddr_in()
+		address.sin_family = sa_family_t(AF_INET)
+		guard inet_pton(AF_INET, ipAddress, &address.sin_addr) == 1 else {
+			throw IDeviceSwiftError(message: "Invalid IP address")
 		}
 
 		var ports: [UInt16] = []
 		if let cached = Self._rsdPort { ports.append(cached) }
 		ports += RSDPortDiscovery.ports()
 		ports.append(port_rsd)
-		var seenPorts: Set<UInt16> = []
-		ports = ports.filter { seenPorts.insert($0).inserted }
+		var seen: Set<UInt16> = []
+		ports = ports.filter { seen.insert($0).inserted }
 
-		var failures: [String] = []
-		for interface in interfaces {
-			var address = sockaddr_in()
-			address.sin_family = sa_family_t(AF_INET)
-			guard inet_pton(AF_INET, interface.address, &address.sin_addr) == 1 else { continue }
-
-			for port in ports {
-				guard DirectLockdownTransport.isPortReachable(interface: interface, port: port) else { continue }
-				address.sin_port = CFSwapInt16HostToBig(port)
-				if let error = _createDirectRSDTunnel(address, localAddress: interface.address, pairingFile: pairingFile) {
-					let description = Self._describeFfiError(error)
-					failures.append("\(interface.name) \(interface.address):\(port) \(description)")
-					_logDirectFailure("Direct RSD tunnel via \(interface.name) \(interface.address):\(port) failed: \(description)")
-					idevice_error_free(error)
-					continue
+		var lastError: IDeviceSwiftError?
+		for port in ports {
+			address.sin_port = CFSwapInt16HostToBig(port)
+			var newAdapter: AdapterHandle?
+			var newHandshake: RsdHandshakeHandle?
+			let error = withUnsafePointer(to: &address) {
+				$0.withMemoryRebound(to: idevice_sockaddr.self, capacity: 1) { ptr in
+					tunnel_create_rppairing(
+						ptr,
+						socklen_t(MemoryLayout<sockaddr_in>.size),
+						"PPSign-JIT",
+						pairingFile,
+						nil,
+						nil,
+						&newAdapter,
+						&newHandshake
+					)
 				}
-				Self._rsdPort = port
-				_logDirect("RSD tunnel connected directly via \(interface.name) \(interface.address):\(port)")
-				return nil
 			}
+			if let error {
+				Logger.heartbeat.error("JIT RSD tunnel on port \(port) failed: \(error.pointee.code)")
+				lastError = IDeviceSwiftError(error)
+				idevice_error_free(error)
+				continue
+			}
+			guard let newAdapter, let newHandshake else {
+				throw RustEngineError(message: "RSD tunnel returned no handles")
+			}
+			Self._rsdPort = port
+			let route = "loopback VPN \(ipAddress):\(port)"
+			_logDirect("JIT RSD tunnel up via \(route)")
+			return DedicatedRSDTunnel(adapter: newAdapter, handshake: newHandshake, route: route, direct: false)
 		}
-
-		let detail: String
-		if failures.isEmpty {
-			let addresses = interfaces.map { "\($0.name) \($0.address)" }.joined(separator: ", ")
-			let tried = ports.map(String.init).joined(separator: ", ")
-			detail = String.localized("No RSD port answered on %@ (tried %@)", arguments: addresses, tried)
-		} else {
-			detail = failures.joined(separator: "; ")
-		}
-		_logDirect("Direct RSD tunnel unavailable: \(detail)")
-		return detail
+		throw lastError ?? IDeviceSwiftError(message: "Cannot create RSD tunnel")
 	}
 
-	private func _createDirectRSDTunnel(
-		_ address: sockaddr_in,
-		localAddress: String,
-		pairingFile: RpPairingFileHandle
-	) -> UnsafeMutablePointer<IdeviceFfiError>? {
-		var address = address
-		var newAdapter: AdapterHandle?
-		var newHandshake: RsdHandshakeHandle?
+	/// Opens the VPN-free RSD tunnel: a lo0-bound dual-stack socket to this
+	/// iPhone's own lockdownd:62078 (the same socket treatment
+	/// `DirectLockdownTransport` uses) and the CoreDeviceProxy chain from that
+	/// socket to the RSD handshake. No pairing record is read: the socket is
+	/// the transport and the RSD services authenticate as over the VPN route.
+	private func _openDirectLockdownTunnel() throws -> (adapter: AdapterHandle, handshake: RsdHandshakeHandle, route: String) {
+		let interfaces = DirectLockdownTransport.localInterfaces()
+		guard !interfaces.isEmpty else {
+			_logDirectFailure("Direct lockdown: no active Wi-Fi or hotspot interface")
+			throw IDeviceSwiftError(message: String.localized("No active Wi-Fi or hotspot interface"))
+		}
 
-		let error = withUnsafePointer(to: &address) {
-			$0.withMemoryRebound(to: idevice_sockaddr.self, capacity: 1) { ptr in
-				tunnel_create_rppairing_loopback(
-					ptr,
-					socklen_t(MemoryLayout<sockaddr_in>.size),
-					"IdeviceKit",
-					pairingFile,
-					nil,
-					nil,
-					localAddress,
-					nil,
-					0,
-					nil,
-					&newAdapter,
-					&newHandshake
-				)
+		var opened: (interface: DirectLockdownTransport.LocalInterface, fd: Int32)?
+		var lastFailure = "Connection failed"
+		for interface in interfaces {
+			switch DirectLockdownTransport.openSocket(interface: interface) {
+			case .success(let fd):
+				opened = (interface, fd)
+			case .failure(let error):
+				lastFailure = "\(interface.name) \(interface.address): \(error.message)"
+				_logDirectFailure("Direct lockdown: no connection over \(interface.name) (\(interface.address)): \(error.message)")
 			}
+			if opened != nil { break }
+		}
+		guard let opened else {
+			throw IDeviceSwiftError(message: lastFailure)
 		}
 
-		if error == nil {
-			adapter = newAdapter
-			handshake = newHandshake
+		// idevice_from_fd works on a duplicate, so this descriptor stays ours;
+		// it hangs up when the tunnel isn't up in time and is closed either way.
+		let limit = _SetupLimit(closing: opened.fd, after: 10)
+		defer { limit.end() }
+		_logDirect("Direct lockdown: socket to lockdownd:62078 over \(opened.interface.name) (\(opened.interface.address)), no VPN")
+
+		var device: OpaquePointer?
+		let fdError = "PPSign-Direct".withCString { label in
+			idevice_from_fd(opened.fd, label, &device)
 		}
-		return error
+		try Self._checkStep(fdError, "idevice_from_fd")
+		guard let device else { throw RustEngineError(message: "idevice handle from fd was null") }
+
+		var proxy: OpaquePointer?
+		try Self._checkStep(core_device_proxy_new(device, &proxy), "CoreDeviceProxy")
+		guard let proxy else { throw RustEngineError(message: "CoreDeviceProxy handle was null") }
+		var proxyOwned = true
+		defer { if proxyOwned { core_device_proxy_free(proxy) } }
+
+		var rsdPort: UInt16 = 0
+		try Self._checkStep(core_device_proxy_get_server_rsd_port(proxy, &rsdPort), "RSD port")
+
+		var newAdapter: OpaquePointer?
+		try Self._checkStep(core_device_proxy_create_tcp_adapter(proxy, &newAdapter), "CoreDeviceProxy adapter")
+		proxyOwned = false
+		guard let newAdapter else { throw RustEngineError(message: "CoreDeviceProxy adapter was null") }
+		var adapterOwned = true
+		defer { if adapterOwned { adapter_free(newAdapter) } }
+
+		var stream: OpaquePointer?
+		try Self._checkStep(adapter_connect(newAdapter, rsdPort, &stream), "RSD stream")
+		guard let stream else { throw RustEngineError(message: "RSD stream was null") }
+		var streamOwned = true
+		defer { if streamOwned { idevice_stream_free(stream) } }
+
+		var newHandshake: OpaquePointer?
+		try Self._checkStep(rsd_handshake_new(stream, &newHandshake), "RSD handshake")
+		streamOwned = false
+		guard let newHandshake else { throw RustEngineError(message: "RSD handshake was null") }
+
+		adapterOwned = false
+		let route = "\(opened.interface.name) \(opened.interface.address) (RSD port \(rsdPort))"
+		_logDirect("Direct lockdown: tunnel up over CoreDeviceProxy, \(route)")
+		return (newAdapter, newHandshake, route)
+	}
+
+	private static func _checkStep(_ error: UnsafeMutablePointer<IdeviceFfiError>?, _ step: String) throws {
+		guard let error else { return }
+		let description = Self._describeFfiError(error)
+		idevice_error_free(error)
+		throw IDeviceSwiftError(message: "\(step): \(description)")
+	}
+
+	private func _stopSharedRSDHeartbeat() {
+		Self._rsdHeartbeatLock.lock()
+		let heartbeat = Self._rsdHeartbeat
+		Self._rsdHeartbeat = nil
+		Self._rsdHeartbeatLock.unlock()
+		heartbeat?.stop()
+	}
+
+	/// Starts answering the heartbeat over an RSD tunnel. Returns nil (logged)
+	/// when it doesn't start; the tunnel is still usable without it, briefly.
+	func _startRSDHeartbeat(adapter: AdapterHandle, handshake: RsdHandshakeHandle, label: String) -> RSDHeartbeat? {
+		var client: HeartbeatClientHandle?
+		if let error = heartbeat_connect_rsd(adapter, handshake, &client) {
+			let description = Self._describeFfiError(error)
+			idevice_error_free(error)
+			_logDirectFailure("\(label): heartbeat_connect_rsd failed: \(description)")
+			return nil
+		}
+		guard let client else { return nil }
+		return RSDHeartbeat(client: client, label: label)
 	}
 
 	private func _createRSDTunnel(_ address: sockaddr_in, pairingFile: RpPairingFileHandle) -> UnsafeMutablePointer<IdeviceFfiError>? {
@@ -696,5 +802,34 @@ extension HeartbeatManager {
 		}
 
 		heartbeat_client_free(heartbeatClient)
+	}
+}
+
+/// Hangs up on a direct lockdown socket whose tunnel isn't up in time, and
+/// closes it whichever way the tunnel ends (idevice works on its own duplicate).
+private final class _SetupLimit {
+	private var fd: Int32?
+	private var active = true
+	private let lock = NSLock()
+
+	init(closing fd: Int32, after seconds: TimeInterval) {
+		self.fd = fd
+		DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds) { [self] in
+			lock.lock()
+			let shouldShutdown = active
+			active = false
+			let current = fd
+			lock.unlock()
+			if shouldShutdown, let current { _ = shutdown(current, SHUT_RDWR) }
+		}
+	}
+
+	func end() {
+		lock.lock()
+		active = false
+		let current = fd
+		fd = nil
+		lock.unlock()
+		if let current { close(current) }
 	}
 }

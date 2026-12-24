@@ -17,6 +17,15 @@ enum JITProtocol: Hashable {
 	case geode
 
 	var staysAttached: Bool { self != .detach }
+
+	var name: String {
+		switch self {
+		case .detach: "detach"
+		case .universal: "universal"
+		case .legacy(let regions): "legacy(regions: \(regions))"
+		case .geode: "geode"
+		}
+	}
 }
 
 enum JITMode: String, CaseIterable, Identifiable {

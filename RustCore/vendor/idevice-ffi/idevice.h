@@ -7121,38 +7121,6 @@ struct IdeviceFfiError *tunnel_create_rppairing_multihost(const idevice_sockaddr
                                                           struct RsdHandshakeHandle **out_handshake);
 
 /**
- * [`tunnel_create_rppairing_multihost`] for a device reached directly, without
- * the loopback VPN: the RPPairing connection to `addr` and every tunnel dial
- * to the port `createListener` returns are opened bound to
- * `::ffff:<local_ipv4>:0` and routed through `lo0` (`IPV6_BOUND_IF`), like the
- * Classic lockdown direct transport. `local_ipv4` is this device's own IPv4
- * address on the local interface that reaches the device (e.g. `192.168.1.14`)
- * and `addr` is that same address with the RSD port.
- *
- * `127.0.0.1` and the session host cache of the plain path are not used here:
- * without a loopback VPN there is no forwarder on `127.0.0.1`, and a cached
- * LAN address dialled plainly from the VPN path would be reset. Failures keep
- * the underlying socket error in the returned `IdeviceFfiError` (the RSD
- * connect and pair-verify steps surface it as `Socket(...)`).
- *
- * # Safety
- * Same contract as [`tunnel_create_rppairing_multihost`], plus `local_ipv4`
- * must be a valid NUL-terminated C string holding an IPv4 address.
- */
-struct IdeviceFfiError *tunnel_create_rppairing_loopback(const idevice_sockaddr *addr,
-                                                         idevice_socklen_t addr_len,
-                                                         const char *hostname,
-                                                         struct RpPairingFileHandle *pairing_file,
-                                                         const char *(*pin_callback)(void *context),
-                                                         void *pin_context,
-                                                         const char *local_ipv4,
-                                                         const char *const *extra_hosts,
-                                                         uintptr_t extra_host_count,
-                                                         enum TunnelFailureKind *out_failure_kind,
-                                                         struct AdapterHandle **out_adapter,
-                                                         struct RsdHandshakeHandle **out_handshake);
-
-/**
  * Connects to a usbmuxd instance over TCP
  *
  * # Arguments

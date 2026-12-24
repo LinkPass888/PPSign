@@ -109,23 +109,6 @@ here makes that run resolve `vendor/idevice` too. In rust-core's build only the
 workspace root's patches count, and they name the same folder, so nothing else
 changes. `Cargo.lock` here follows: `idevice` from the path, jktcp 0.1.8.
 
-**8. `src/tunnel_provider.rs` — `tunnel_create_rppairing_loopback` (direct RSD
-without a VPN).**
-
-When the loopback VPN is off, the device's RSD port is only reachable directly,
-and iOS resets a plain TCP connect to the device's own LAN address as soon as
-RPPairing starts (`ECONNRESET`). The new entry point is
-`tunnel_create_rppairing_multihost` with every connection — the RPPairing
-session and the tunnel dial to the port `createListener` returns — opened bound
-to `::ffff:<local_ipv4>:0` and routed through `lo0` (`IPV6_BOUND_IF`), the same
-socket setup `DirectLockdownTransport.swift` uses for Classic lockdown. It
-takes `local_ipv4` ahead of `extra_hosts` and otherwise the multihost
-arguments; `127.0.0.1` and the plain path's host cache are skipped.
-`tunnel_create_rppairing`, `tunnel_create_rppairing_multihost` and
-`tunnel_create_remotexpc` keep their signatures and plain dialling. `idevice.h`
-here, `vendor/cpp/include/idevice.h` and `rust-core/include/idevice.h` carry
-the new function.
-
 ## Moving to a newer upstream
 
 None of changes 1–4 is upstream as of `master` @ `8970209` (2026-10-27); 5 and 6
