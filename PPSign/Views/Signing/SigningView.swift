@@ -59,29 +59,13 @@ struct SigningView: View {
 		// Same bundle ID defaults to the identity it was last signed
 		// with, read from the signed records themselves.
 		let historyID = app.originalIdentifier ?? app.identifier
-		let remembered: SigningIdentityChoice? = Storage.shared.getAllApps()
-			.compactMap { $0 as? Signed }
-			.filter { signed in
-				guard let historyID, let id = signed.originalIdentifier ?? signed.identifier else { return false }
-				return id == historyID || id.hasPrefix(historyID + ".") || historyID.hasPrefix(id + ".")
-			}
-			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
-			.first
-			.map { $0.certificate == nil ? .appleID(email: AppleAccountStore.selected?.email ?? "") : .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate) }
+		let remembered = SigningIdentityStore.rememberedChoice(
+			for: historyID,
+			certificateUUID: storedCertificate.isEmpty ? nil : storedCertificate
+		)
 		// No local record (signed by SideStore/SideInstaller): if the
 		// device already has it under our team suffix, it was ID-signed.
-		let deviceIDSigned: Bool = {
-			guard let historyID,
-			      let data = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps"),
-			      let apps = try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: data)
-			else { return false }
-			let teams = AppleAccountStore.accounts.compactMap(\.teamID)
-			return apps.contains { app in
-				(app.bundleID == historyID || app.bundleID.hasPrefix(historyID + "."))
-					&& (teams.contains(where: { app.bundleID.hasSuffix("." + $0) })
-						|| (app.teamID.map(teams.contains) ?? false))
-			}
-		}()
+		let deviceIDSigned = SigningIdentityStore.isInstalledWithTeamSuffix(historyID)
 		__identityChoice = State(initialValue: remembered ?? (deviceIDSigned
 			? .appleID(email: AppleAccountStore.selected?.email ?? "")
 			: .certificate(uuid: storedCertificate.isEmpty ? nil : storedCertificate)))

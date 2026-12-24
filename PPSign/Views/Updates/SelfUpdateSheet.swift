@@ -152,6 +152,12 @@ struct SelfUpdateSheet: View {
 			}
 			.animation(.smooth(duration: 0.25), value: _statusText)
 
+			Text(.localized("You can close this window; the update will continue in the background."))
+				.font(.caption2)
+				.foregroundStyle(.secondary)
+				.multilineTextAlignment(.center)
+				.padding(.horizontal)
+
 			Spacer()
 
 			if !_locksDismiss {

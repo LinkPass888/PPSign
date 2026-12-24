@@ -407,7 +407,8 @@ struct SortedSection<Item>: Identifiable {
 }
 
 extension SourceAppsView.SortOption {
-	private static let _dayFormatter: DateFormatter = {
+	/// Shared day-section formatter (also used by the source list cache).
+	static let sectionDateFormatter: DateFormatter = {
 		let formatter = DateFormatter()
 		formatter.dateFormat = "MMMM d, yyyy"
 		return formatter
@@ -445,7 +446,7 @@ extension SourceAppsView.SortOption {
 				.sorted { ascending ? $0 > $1 : $0 < $1 }
 				.map { day in
 					SortedSection(
-						title: Self._dayFormatter.string(from: day),
+						title: Self.sectionDateFormatter.string(from: day),
 						items: (days[day] ?? []).sorted { (date($0) ?? .distantPast) > (date($1) ?? .distantPast) }
 					)
 				}

@@ -150,16 +150,6 @@ extension HeartbeatManager {
 		return true
 	}
 
-	/// Whether a Classic lockdown pairing record is available.
-	func hasClassicPairing() -> Bool {
-		Self.hasClassicPairingFile()
-	}
-
-	/// Whether an RSD pairing record is available.
-	func hasRsdPairing() -> Bool {
-		Self.hasRsdPairingFile()
-	}
-
 	/// Whether the direct (no VPN) lockdown channel should be used.
 	/// Blocks while probing, so call off the main thread.
 	func shouldUseDirectLockdown() -> Bool {

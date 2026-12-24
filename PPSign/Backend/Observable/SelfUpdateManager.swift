@@ -218,16 +218,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	// MARK: - Version compare
 
 	static func compare(_ a: String, _ b: String) -> ComparisonResult {
-		func parts(_ s: String) -> [Int] {
-			s.split(whereSeparator: { $0 == "." || $0 == "-" }).map { Int($0) ?? 0 }
-		}
-		let l = parts(a), r = parts(b)
-		for i in 0..<max(l.count, r.count) {
-			let lv = i < l.count ? l[i] : 0
-			let rv = i < r.count ? r[i] : 0
-			if lv != rv { return lv < rv ? .orderedAscending : .orderedDescending }
-		}
-		return .orderedSame
+		VersionComparator.compare(a, b)
 	}
 
 	// MARK: - Install

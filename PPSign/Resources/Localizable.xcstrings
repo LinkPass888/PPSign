@@ -82249,6 +82249,13 @@
         }
       }
     },
+    "You can close this window; the update will continue in the background." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "You can close this window; the update will continue in the background." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "可关闭窗口，任务会在后台继续运行" } }
+      }
+    },
     "Update Available" : {
       "extractionState" : "stale",
       "localizations" : {

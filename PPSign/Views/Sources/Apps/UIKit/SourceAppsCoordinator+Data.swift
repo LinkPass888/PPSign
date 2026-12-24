@@ -11,123 +11,132 @@ import CoreData
 
 extension SourceAppsTableRepresentableView.Coordinator {
         // MARK: - Sorting & Filtering
-        
-        func calculateSortedApps() -> [(source: ASRepository, app: ASRepository.App)] {
-            let allApps = allAppsWithSource
-            
-            let filtered = searchText.isEmpty ? allApps : filterBySearch(allApps)
-            
+
+        /// Builds a complete cache snapshot off-main from immutable inputs. It
+        /// never touches `cache` or other main-thread state, so the caller can
+        /// replace `cache` in one step back on the main thread.
+        static func buildSnapshot(
+            sources: [ASRepository],
+            baseApps: [AppEntry],
+            searchableApps: [SearchableEntry],
+            rebuildBase: Bool,
+            sortOption: SourceAppsView.SortOption,
+            sortAscending: Bool,
+            searchText: String
+        ) -> CacheSnapshot {
+            let allApps: [AppEntry]
+            let searchable: [SearchableEntry]
+            if rebuildBase || baseApps.isEmpty || searchableApps.isEmpty {
+                allApps = sources.flatMap { source in
+                    source.apps.map { (source: source, app: $0) }
+                }
+                searchable = allApps.map { entry in
+                    let searchComponents = [
+                        entry.app.name,
+                        entry.app.description,
+                        entry.app.subtitle,
+                        entry.app.localizedDescription,
+                        entry.app.id // bundle identifier
+                    ].compactMap { $0?.lowercased() }
+                    return (app: entry, searchString: searchComponents.joined(separator: " "))
+                }
+            } else {
+                allApps = baseApps
+                searchable = searchableApps
+            }
+
+            var filtered = allApps
+            if !searchText.isEmpty {
+                let lowercaseSearch = searchText.lowercased()
+                filtered = searchable.compactMap { searchableApp in
+                    searchableApp.searchString.contains(lowercaseSearch) ? searchableApp.app : nil
+                }
+            }
+
+            var groupedByName: [String: [AppEntry]] = [:]
+            var groupedByDate: [String: [AppEntry]] = [:]
+            var sectionTitles: [String] = []
+            let sorted: [AppEntry]
+
             switch sortOption {
             case .default:
-                clearGroupedData()
-                return sortAscending ? filtered : filtered.reversed()
-                
+                sorted = sortAscending ? filtered : Array(filtered.reversed())
+
             case .name:
-                return sortByName(filtered)
-                
-            case .date:
-                return sortByDate(filtered)
-            }
-        }
-        
-        func filterBySearch(_ apps: [(source: ASRepository, app: ASRepository.App)]) -> [(source: ASRepository, app: ASRepository.App)] {
-            let lowercaseSearch = searchText.lowercased()
-            guard !lowercaseSearch.isEmpty else { return apps }
-
-            return cache.searchableApps.compactMap { searchableApp in
-                searchableApp.searchString.contains(lowercaseSearch) ? searchableApp.app : nil
-            }
-        }
-        
-        func sortByName(_ apps: [(source: ASRepository, app: ASRepository.App)]) -> [(source: ASRepository, app: ASRepository.App)] {
-            let sorted = apps.sorted { lhs, rhs in
-                let n1 = lhs.app.name ?? ""
-                let n2 = rhs.app.name ?? ""
-                let comparison = n1.localizedCaseInsensitiveCompare(n2) == .orderedAscending
-                return sortAscending ? comparison : !comparison
-            }
-            
-            cache.groupedByName = Dictionary(grouping: sorted) { entry in
-                let first = entry.app.name?.trimmingCharacters(in: .whitespacesAndNewlines).first?.uppercased() ?? "#"
-                return first.range(of: "[A-Z]", options: .regularExpression) != nil ? first : "#"
-            }
-            
-            cache.sectionTitles = cache.groupedByName.keys.sorted { lhs, rhs in
-                if lhs == "#" { return false }
-                if rhs == "#" { return true }
-                return sortAscending ? lhs < rhs : lhs > rhs
-            }
-            
-            clearDateGrouping()
-            return sorted
-        }
-        
-        func sortByDate(_ apps: [(source: ASRepository, app: ASRepository.App)]) -> [(source: ASRepository, app: ASRepository.App)] {
-            let formatter = DateFormatter()
-            formatter.dateFormat = "MMMM d, yyyy"
-
-            let grouped = Dictionary(grouping: apps) {
-                $0.app.currentDate?.date.stripTime() ?? .distantPast
-            }
-
-            let sortedDates = grouped.keys.sorted(by: { sortAscending ? $0 > $1 : $0 < $1 })
-
-            // Within each day, always sort newest-first regardless of sortAscending.
-            cache.groupedByDate = grouped.reduce(into: [:]) { result, pair in
-                let key = formatter.string(from: pair.key)
-                let sortedApps = pair.value.sorted { lhs, rhs in
-                    let d1 = lhs.app.currentDate?.date ?? .distantPast
-                    let d2 = rhs.app.currentDate?.date ?? .distantPast
-                    return d1 > d2
+                sorted = filtered.sorted { lhs, rhs in
+                    let n1 = lhs.app.name ?? ""
+                    let n2 = rhs.app.name ?? ""
+                    let comparison = n1.localizedCaseInsensitiveCompare(n2) == .orderedAscending
+                    return sortAscending ? comparison : !comparison
                 }
-                result[key] = sortedApps
+                groupedByName = Dictionary(grouping: sorted) { entry in
+                    let first = entry.app.name?.trimmingCharacters(in: .whitespacesAndNewlines).first?.uppercased() ?? "#"
+                    return first.range(of: "[A-Z]", options: .regularExpression) != nil ? first : "#"
+                }
+                sectionTitles = groupedByName.keys.sorted { lhs, rhs in
+                    if lhs == "#" { return false }
+                    if rhs == "#" { return true }
+                    return sortAscending ? lhs < rhs : lhs > rhs
+                }
+
+            case .date:
+                let formatter = SourceAppsView.SortOption.sectionDateFormatter
+                let grouped = Dictionary(grouping: filtered) {
+                    $0.app.currentDate?.date.stripTime() ?? .distantPast
+                }
+                let sortedDates = grouped.keys.sorted(by: { sortAscending ? $0 > $1 : $0 < $1 })
+                // Within each day, always sort newest-first regardless of sortAscending.
+                groupedByDate = grouped.reduce(into: [:]) { result, pair in
+                    let key = formatter.string(from: pair.key)
+                    let sortedApps = pair.value.sorted { lhs, rhs in
+                        let d1 = lhs.app.currentDate?.date ?? .distantPast
+                        let d2 = rhs.app.currentDate?.date ?? .distantPast
+                        return d1 > d2
+                    }
+                    result[key] = sortedApps
+                }
+                sectionTitles = sortedDates.map { formatter.string(from: $0) }
+                sorted = sortedDates.flatMap { date -> [AppEntry] in
+                    let key = formatter.string(from: date)
+                    return groupedByDate[key] ?? []
+                }
             }
 
-            cache.sectionTitles = sortedDates.map { formatter.string(from: $0) }
+            return CacheSnapshot(
+                allApps: allApps,
+                searchableApps: searchable,
+                sortedApps: sorted,
+                groupedByName: groupedByName,
+                groupedByDate: groupedByDate,
+                sectionTitles: sectionTitles
+            )
+        }
 
-            let sorted = sortedDates.flatMap { date -> [(source: ASRepository, app: ASRepository.App)] in
-                let key = formatter.string(from: date)
-                return cache.groupedByDate[key] ?? []
-            }
+        /// Replaces the whole cache with a freshly built snapshot in one step.
+        func apply(_ snapshot: CacheSnapshot) {
+            cache = Cache(snapshot)
+        }
 
-            clearNameGrouping()
-            return sorted
-        }
-        
-        func clearGroupedData() {
-            cache.groupedByDate = [:]
-            cache.groupedByName = [:]
-            cache.sectionTitles = []
-        }
-        
-        func clearNameGrouping() {
-            cache.groupedByName = [:]
-        }
-        
-        func clearDateGrouping() {
-            cache.groupedByDate = [:]
-        }
-        
         // MARK: - Index Path Calculation
-        
-        func calculateIndexPath(for targetIndex: Int, in allApps: [(source: ASRepository, app: ASRepository.App)]) -> IndexPath {
+
+        func calculateIndexPath(for targetIndex: Int, in allApps: [AppEntry]) -> IndexPath {
             switch sortOption {
             case .default:
                 return IndexPath(row: targetIndex, section: 0)
-                
+
             case .name:
                 return calculateNameIndexPath(for: targetIndex, in: allApps)
-                
+
             case .date:
                 return calculateDateIndexPath(for: targetIndex, in: allApps)
             }
         }
-        
-        func calculateNameIndexPath(for targetIndex: Int, in allApps: [(source: ASRepository, app: ASRepository.App)]) -> IndexPath {
+
+        func calculateNameIndexPath(for targetIndex: Int, in allApps: [AppEntry]) -> IndexPath {
             let targetApp = allApps[targetIndex]
             let firstLetter = targetApp.app.name?.trimmingCharacters(in: .whitespacesAndNewlines).first?.uppercased() ?? "#"
             let sectionKey = firstLetter.range(of: "[A-Z]", options: .regularExpression) != nil ? firstLetter : "#"
-            
+
             guard let sectionIndex = cache.sectionTitles.firstIndex(of: sectionKey),
                   let appsInSection = cache.groupedByName[sectionKey],
                   let rowIndex = appsInSection.firstIndex(where: {
@@ -135,16 +144,16 @@ extension SourceAppsTableRepresentableView.Coordinator {
                   }) else {
                 return IndexPath(row: 0, section: 0)
             }
-            
+
             return IndexPath(row: rowIndex, section: sectionIndex)
         }
-        
-        func calculateDateIndexPath(for targetIndex: Int, in allApps: [(source: ASRepository, app: ASRepository.App)]) -> IndexPath {
+
+        func calculateDateIndexPath(for targetIndex: Int, in allApps: [AppEntry]) -> IndexPath {
             let targetApp = allApps[targetIndex]
-            let formatter = DateFormatter()
-            formatter.dateFormat = "MMMM d, yyyy"
-            let dateKey = formatter.string(from: targetApp.app.currentDate?.date.stripTime() ?? .distantPast)
-            
+            let dateKey = SourceAppsView.SortOption.sectionDateFormatter.string(
+                from: targetApp.app.currentDate?.date.stripTime() ?? .distantPast
+            )
+
             guard let sectionIndex = cache.sectionTitles.firstIndex(of: dateKey),
                   let appsInSection = cache.groupedByDate[dateKey],
                   let rowIndex = appsInSection.firstIndex(where: {
@@ -152,10 +161,10 @@ extension SourceAppsTableRepresentableView.Coordinator {
                   }) else {
                 return IndexPath(row: 0, section: 0)
             }
-            
+
             return IndexPath(row: rowIndex, section: sectionIndex)
         }
-        
+
         // MARK: - Cache Management
 
         // MARK: - Render Window
@@ -200,21 +209,35 @@ extension SourceAppsTableRepresentableView.Coordinator {
         }
 
         func invalidateCache(rebuildBase: Bool = true, resetWindow: Bool = true) {
-            if rebuildBase {
-                cache.clearBase()
-            }
-            cache.clearSorted()
+            buildGeneration &+= 1
+            let generation = buildGeneration
             isBuilding = true
+            cache.clearSorted()
+
+            // Capture immutable inputs on the main thread; the background
+            // builder reads nothing from the coordinator.
+            let sources = self.sources
+            let baseApps = rebuildBase ? [] : cache.allApps
+            let searchableApps = rebuildBase ? [] : cache.searchableApps
+            let sortOption = self.sortOption
+            let sortAscending = self.sortAscending
+            let searchText = self.searchText
 
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { return }
-
-                let newSortedApps = self.calculateSortedApps()
+                let snapshot = Self.buildSnapshot(
+                    sources: sources,
+                    baseApps: baseApps,
+                    searchableApps: searchableApps,
+                    rebuildBase: rebuildBase || baseApps.isEmpty,
+                    sortOption: sortOption,
+                    sortAscending: sortAscending,
+                    searchText: searchText
+                )
 
                 DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
+                    guard let self = self, self.buildGeneration == generation else { return }
 
-                    self.cache.sortedApps = newSortedApps
+                    self.apply(snapshot)
                     self.rebuildSectionMetrics()
                     self.isBuilding = false
                     // Reset the window to top only when the list changed; cosmetic refreshes keep scroll position.
@@ -222,7 +245,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
                         self.displayLimit = self.pageSize
                     } else {
                         // Keep covering the current scroll position.
-                        self.displayLimit = min(max(self.displayLimit, self.pageSize), max(newSortedApps.count, self.pageSize))
+                        self.displayLimit = min(max(self.displayLimit, self.pageSize), max(snapshot.sortedApps.count, self.pageSize))
                     }
                     self.isGrowingWindow = false
 
@@ -242,5 +265,5 @@ extension SourceAppsTableRepresentableView.Coordinator {
                 }
             }
         }
-        
+
 }

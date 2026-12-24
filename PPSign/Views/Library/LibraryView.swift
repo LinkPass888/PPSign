@@ -39,10 +39,8 @@ struct LibraryView: View {
     @AppStorage("PPSign.librarySort") private var _sortRaw = ""
     @State private var _sizes: [String: Int64] = [:]
     @State private var _installedStates: [String: InstalledAppState] = [:]
-    @State private var _deviceApps: [RustEngine.SideloadedApp] = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
-        .flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
+    @State private var _deviceApps: [RustEngine.SideloadedApp] = InstalledAppState.cachedDeviceApps
     @State private var _isPaired = false
-    @State private var _deviceAppsLoaded = false
     @State private var _sourceIconIndex: [String: URL] = [:]
 
     @State private var scrollProxy: ScrollViewProxy?
@@ -349,7 +347,6 @@ struct LibraryView: View {
         return Self._deduped(history) { $0.identifier ?? "" } version: {
             $0.identifier.flatMap { _installedStates[$0]?.version } ?? $0.version
         } date: { $0.date }
-        .sorted { ($0.certificate == nil ? 0 : 1) < ($1.certificate == nil ? 0 : 1) }
     }
 
     private var _dedupedDeviceApps: [RustEngine.SideloadedApp] {
@@ -361,13 +358,11 @@ struct LibraryView: View {
     /// signing keeps it. Known account teams and remembered identity
     /// choices classify the rest.
     private func _isAppleIDSigned(_ app: RustEngine.SideloadedApp) -> Bool {
-        let teams = AppleAccountStore.accounts.compactMap(\.teamID)
-        if teams.contains(where: { app.bundleID.hasSuffix("." + $0) }) { return true }
-        if let team = app.teamID, teams.contains(team) { return true }
+        if SigningIdentityStore.isInstalledWithTeamSuffix(app.bundleID, in: [app]) { return true }
         if SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true { return true }
         return _signedApps.contains { signed in
             guard signed.certificate == nil, let id = signed.originalIdentifier ?? signed.identifier else { return false }
-            return app.bundleID == id || app.bundleID.hasPrefix(id + ".")
+            return bundleIDMatches(app.bundleID, id)
         }
     }
 
@@ -416,7 +411,7 @@ struct LibraryView: View {
         for app in _signedApps {
             guard let id = app.identifier, let version = app.version else { continue }
             for index in _deviceApps.indices
-            where _deviceApps[index].bundleID == id || _deviceApps[index].bundleID.hasPrefix(id + ".") {
+            where bundleIDMatches(_deviceApps[index].bundleID, id) {
                 if SelfUpdateManager.compare(version, _deviceApps[index].version ?? "") == .orderedDescending {
                     _deviceApps[index] = RustEngine.SideloadedApp(
                         bundleID: _deviceApps[index].bundleID, name: _deviceApps[index].name,
@@ -428,7 +423,7 @@ struct LibraryView: View {
             }
         }
         if patched {
-            UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
+            InstalledAppState.cachedDeviceApps = _deviceApps
             AppUpdateChecker.shared.recompute()
         }
         _isPaired = HeartbeatManager.hasAnyPairingFile()
@@ -449,8 +444,7 @@ struct LibraryView: View {
         guard reachable else { return }
         do {
             _deviceApps = try await RustEngine.shared.sideloadedApps()
-            _deviceAppsLoaded = true
-            UserDefaults.standard.set(try? JSONEncoder().encode(_deviceApps), forKey: "PPSign.cachedDeviceApps")
+            InstalledAppState.cachedDeviceApps = _deviceApps
             AppUpdateChecker.shared.recompute()
         } catch {}
     }
@@ -576,7 +570,7 @@ struct LibraryView: View {
         _signedApps.first { $0.identifier == app.bundleID }
             ?? _signedApps.first { signed in
                 guard let id = signed.identifier else { return false }
-                return app.bundleID.hasPrefix(id + ".")
+                return bundleIDMatches(app.bundleID, id)
             }
     }
 

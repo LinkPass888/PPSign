@@ -547,6 +547,30 @@ struct PPSignApp: App {
 }
 
 
+/// Ensures a background task calls `setTaskCompleted` exactly once, even when
+/// its expiration handler races with the work finishing.
+private final class BGTaskCompletionGate: @unchecked Sendable {
+	private let _lock = NSLock()
+	private var _completed = false
+
+	var isCompleted: Bool {
+		_lock.lock()
+		defer { _lock.unlock() }
+		return _completed
+	}
+
+	func complete(_ task: BGTask, success: Bool) {
+		_lock.lock()
+		if _completed {
+			_lock.unlock()
+			return
+		}
+		_completed = true
+		_lock.unlock()
+		task.setTaskCompleted(success: success)
+	}
+}
+
 class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegate {
 	func application(
 		_ application: UIApplication,
@@ -627,21 +651,27 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 	@available(iOS 19.0, *)
 	private func _handleContinuedProcessing(task: BGContinuedProcessingTask) {
         // Runs in background; DownloadManager already handles Live Activity updates.
-        var wasExpired = false
-
+        let gate = BGTaskCompletionGate()
         task.expirationHandler = {
-            wasExpired = true
             // Don't pause — let DownloadManager handle continuation.
-            task.setTaskCompleted(success: false)
+            gate.complete(task, success: false)
         }
 
         // Progress tracking is required by the system.
         let progress = task.progress
         progress.totalUnitCount = 100
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            while !wasExpired && !DownloadManager.shared.downloads.isEmpty {
-                let activeDownloads = DownloadManager.shared.downloads.filter {
+        // Read `downloads` only on the main actor: it is a @Published property
+        // driven by the main thread.
+        Task { @MainActor in
+            while !gate.isCompleted {
+                let downloads = DownloadManager.shared.downloads
+                if downloads.isEmpty {
+                    progress.completedUnitCount = 100
+                    break
+                }
+
+                let activeDownloads = downloads.filter {
                     $0.isActive || ($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused)
                 }
 
@@ -651,22 +681,24 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
                 }
 
                 let totalProgress = activeDownloads.reduce(0.0) { $0 + $1.progress }
-                let averageProgress = activeDownloads.isEmpty ? 1.0 : totalProgress / Double(activeDownloads.count)
+                let averageProgress = totalProgress / Double(activeDownloads.count)
                 progress.completedUnitCount = Int64(averageProgress * 100)
 
-                Thread.sleep(forTimeInterval: 2.0)
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
 
-            task.setTaskCompleted(success: !wasExpired && DownloadManager.shared.downloads.isEmpty)
+            let expired = gate.isCompleted
+            gate.complete(task, success: !expired && DownloadManager.shared.downloads.isEmpty)
         }
     }
 	#endif
 
 	// iOS 17 and below.
 	private func _handleBackgroundDownload(task: BGProcessingTask) {
+        let gate = BGTaskCompletionGate()
         task.expirationHandler = {
             DownloadManager.shared.pauseAllDownloads()
-            task.setTaskCompleted(success: false)
+            gate.complete(task, success: false)
         }
 
         DownloadManager.shared.resumeAllDownloads()
@@ -674,20 +706,24 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
         let timeout: TimeInterval = 4 * 60
         let startTime = Date()
 
-        DispatchQueue.global().async {
-            while !DownloadManager.shared.downloads.isEmpty {
+        Task { @MainActor in
+            while !gate.isCompleted {
+                if DownloadManager.shared.downloads.isEmpty {
+                    break
+                }
                 if Date().timeIntervalSince(startTime) > timeout {
                     break
                 }
-                Thread.sleep(forTimeInterval: 5.0)
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
-            task.setTaskCompleted(success: true)
+            gate.complete(task, success: true)
         }
     }
 	
 	private func _handleBackgroundRefresh(task: BGAppRefreshTask) {
+        let gate = BGTaskCompletionGate()
         task.expirationHandler = {
-            task.setTaskCompleted(success: false)
+            gate.complete(task, success: false)
         }
 
         // Schedule a processing task if downloads are still pending.
@@ -695,7 +731,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
             _scheduleBackgroundDownloadTask()
         }
 
-        task.setTaskCompleted(success: true)
+        gate.complete(task, success: true)
     }
 
     func _scheduleBackgroundDownloadTask() {

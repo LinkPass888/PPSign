@@ -195,6 +195,12 @@ struct DownloadButtonView: View {
 		.onReceive(NotificationCenter.default.publisher(for: AppOrigins.didChange)) { _ in
 			checkIfInstalled()
 		}
+		.onReceive(InstallHistory.shared.$records) { _ in
+			checkIfInstalled()
+		}
+		.onReceive(NotificationCenter.default.publisher(for: InstalledAppState.deviceAppsDidChange)) { _ in
+			checkIfInstalled()
+		}
 		.onChange(of: app.currentUniqueId) { _ in
 			let current = DownloadManager.shared.getDownload(by: app.currentUniqueId)
 			if current?.id != activeDownload?.id {
@@ -227,11 +233,11 @@ struct DownloadButtonView: View {
 			info = _installedInfo(for: appBundleId)
 		}
 		// GitHub repository sources synthesize app.id (github.owner.repo),
-		// which never matches the real bundle ID on the device. AppOrigins
-		// records which source app each library entry came from, so try the
-		// real bundle IDs it links to this source app.
+		// which never matches the real bundle ID on the device. Install
+		// history (first) and AppOrigins (fallback) map the source app to
+		// its real bundle IDs.
 		if info == nil, !appBundleId.isEmpty {
-			for bundleID in _originBundleIDs(for: appBundleId) where bundleID != appBundleId {
+			for bundleID in AppUpdateChecker.shared.realBundleIDs(for: app, source: source) where bundleID != appBundleId {
 				if let found = _installedInfo(for: bundleID) {
 					info = found
 					break
@@ -261,9 +267,8 @@ struct DownloadButtonView: View {
 				sourceVersion: app.currentVersion
 			)
 		}
-		let deviceApps = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
-			.flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
-		guard let device = deviceApps.first(where: { $0.bundleID == bundleID || $0.bundleID.hasPrefix(bundleID + ".") }) else {
+		let deviceApps = InstalledAppState.cachedDeviceApps
+		guard let device = deviceApps.first(where: { bundleIDMatches($0.bundleID, bundleID) }) else {
 			return nil
 		}
 		return InstalledAppInfo(
@@ -274,29 +279,6 @@ struct DownloadButtonView: View {
 			type: .signed,
 			sourceVersion: app.currentVersion
 		)
-	}
-
-	/// Real bundle IDs of library entries recorded in AppOrigins as coming
-	/// from this source app (or from this source, matched by name).
-	private func _originBundleIDs(for appBundleId: String) -> [String] {
-		let origins = AppOrigins.shared.all
-		let sourceID = SourcesViewModel.shared.sourceID(for: source)
-		let appIDs = Set([appBundleId, app.currentUniqueId])
-		var ids: [String] = []
-		for libraryApp in Storage.shared.getAllApps() {
-			guard
-				let uuid = libraryApp.uuid,
-				let origin = origins[uuid],
-				origin.appID.map({ appIDs.contains($0) }) == true
-					|| (sourceID != nil && origin.source == sourceID
-						&& (origin.name == app.name || origin.name == app.currentName))
-			else { continue }
-			guard let id = libraryApp.originalIdentifier ?? libraryApp.identifier, !id.isEmpty else { continue }
-			if !ids.contains(id) {
-				ids.append(id)
-			}
-		}
-		return ids
 	}
 
 	/// Single indexed lookup instead of fetching both library tables for every row.

@@ -557,7 +557,17 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	func startDownload(from url: URL, id: String = UUID().uuidString, appName: String? = nil, appDescription: String? = nil, origin: AppOrigin? = nil) -> Download {
         if let existingDownload = downloads.first(where: { $0.url == url }) {
-            resumeDownload(existingDownload)
+            // Already downloading or unpacking/importing: reuse it instead of
+            // replacing its task. Only a paused or queued/failed task resumes.
+            let isInProgress = existingDownload.isActive
+                || existingDownload.isImporting
+                || existingDownload.isSigning
+            let isPausedOrQueued = existingDownload.isPaused
+                || existingDownload.phase == .paused
+                || existingDownload.phase == .queued
+            if !isInProgress && isPausedOrQueued {
+                resumeDownload(existingDownload)
+            }
             return existingDownload
         }
 

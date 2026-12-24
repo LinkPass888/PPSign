@@ -73,8 +73,8 @@ extension HeartbeatManager {
 				defer { self.restartLock.unlock() }
 
 				if let error = error {
-					Logger.heartbeat.error("Heartbeat error: \(error.message.pointee)")
-					self._scheduleRestart()
+					Logger.heartbeat.error("Heartbeat error: \(error.errorDescription ?? error.localizedDescription)")
+					self._scheduleRestartLocked()
 				} else {
 					self.restartBackoffTime = 1.0
 					self.isRestartInProgress = false
@@ -92,7 +92,9 @@ extension HeartbeatManager {
 
 	// MARK: - Restart
 
-	private func _scheduleRestart() {
+	/// Schedules a retry with backoff. Caller must hold `restartLock`.
+	private func _scheduleRestartLocked() {
+		restartWorkItem?.cancel()
 		let workItem = DispatchWorkItem { [weak self] in
 			guard let self = self else { return }
 
@@ -115,12 +117,23 @@ extension HeartbeatManager {
 		)
 	}
 
+	/// Reconnects after the long-lived heartbeat loop drops (Marco/Polo failed).
+	private func _scheduleRestartAfterLoopFailure() {
+		restartLock.lock()
+		defer { restartLock.unlock() }
+		guard restartWorkItem == nil else { return }
+		_scheduleRestartLocked()
+	}
+
 	// MARK: - Establish
 
 	func _establishHeartbeat(
-		completion: @escaping (IdeviceFfiError?) -> Void
+		completion: @escaping (IDeviceSwiftError?) -> Void
 	) {
 		guard let pairingFile = getPairing() else {
+			// No Classic pairing file: nothing to keep alive, exit quietly
+			// instead of retrying forever.
+			Logger.heartbeat.info("Heartbeat skipped: no Classic pairing file")
 			completion(nil)
 			return
 		}
@@ -128,9 +141,11 @@ extension HeartbeatManager {
 		sessionId = arc4random()
 
 		if !isRsd {
-			guard checkSocketConnection().isConnected else {
-				Logger.heartbeat.error("Socket connection failed")
-				completion(nil)
+			let socket = checkSocketConnection()
+			guard socket.isConnected else {
+				let reason = socket.error ?? "Socket connection failed"
+				Logger.heartbeat.error("Socket connection failed: \(reason, privacy: .public)")
+				completion(IDeviceSwiftError(message: reason))
 				return
 			}
 		}
@@ -686,7 +701,7 @@ extension HeartbeatManager {
 		pairingFile: IdevicePairingFile,
 		provider: inout TcpProviderHandle?,
 		sessionId: UInt32?,
-		completion: @escaping (IdeviceFfiError?) -> Void
+		completion: @escaping (IDeviceSwiftError?) -> Void
 	) {
 		let currentSession = sessionId
 
@@ -696,8 +711,10 @@ extension HeartbeatManager {
 		addr.sin_port = CFSwapInt16HostToBig(port)
 		
 		guard inet_pton(AF_INET, ipAddress, &addr.sin_addr) == 1 else {
-			Logger.heartbeat.error("Invalid IP address")
-			completion(nil)
+			// The provider never took ownership of the pairing file.
+			idevice_pairing_file_free(pairingFile)
+			Logger.heartbeat.error("Invalid IP address: \(self.ipAddress, privacy: .public)")
+			completion(IDeviceSwiftError(message: "Invalid IP address: \(self.ipAddress)"))
 			return
 		}
 		
@@ -708,9 +725,12 @@ extension HeartbeatManager {
 		}
 		
 		if let result {
+			let error = IDeviceSwiftError(result)
 			Logger.heartbeat.error("Failed to create TCP provider: \(Self._describeFfiError(result))")
-			completion(result.pointee)
 			idevice_error_free(result)
+			// The provider only consumes the pairing file on success.
+			idevice_pairing_file_free(pairingFile)
+			completion(error)
 			return
 		}
 		
@@ -718,9 +738,16 @@ extension HeartbeatManager {
 		let hbConnectResult = heartbeat_connect(provider, &heartbeatClient)
 		
 		if let hbConnectResult {
+			let error = IDeviceSwiftError(hbConnectResult)
 			Logger.heartbeat.error("Failed to start heartbeat client (vpn \(self.ipAddress):\(self.port)): \(Self._describeFfiError(hbConnectResult))")
 			idevice_error_free(hbConnectResult)
-			completion(nil)
+			completion(error)
+			return
+		}
+		
+		guard let heartbeatClient else {
+			Logger.heartbeat.error("Heartbeat client was null after connect")
+			completion(IDeviceSwiftError(message: "Heartbeat client was null after connect"))
 			return
 		}
 		
@@ -728,9 +755,8 @@ extension HeartbeatManager {
 		completion(nil)
 		
 		_runHeartbeatLoop(
-			heartbeatClient: heartbeatClient!,
-			currentSession: currentSession,
-			sessionId: sessionId
+			heartbeatClient: heartbeatClient,
+			currentSession: currentSession
 		)
 	}
 
@@ -738,8 +764,7 @@ extension HeartbeatManager {
 
 	private func _runHeartbeatLoop(
 		heartbeatClient: HeartbeatClientHandle,
-		currentSession: UInt32?,
-		sessionId: UInt32?
+		currentSession: UInt32?
 	) {
 		var currentInterval: UInt64 = 15
 
@@ -760,6 +785,7 @@ extension HeartbeatManager {
 				Logger.heartbeat.error("heartbeat_get_marco failed (vpn): \(Self._describeFfiError(marcoResult))")
 				idevice_error_free(marcoResult)
 				heartbeat_client_free(heartbeatClient)
+				_scheduleRestartAfterLoopFailure()
 				return
 			}
 
@@ -775,6 +801,7 @@ extension HeartbeatManager {
 				Logger.heartbeat.error("heartbeat_send_polo failed (vpn): \(Self._describeFfiError(poloResult))")
 				idevice_error_free(poloResult)
 				heartbeat_client_free(heartbeatClient)
+				_scheduleRestartAfterLoopFailure()
 				return
 			}
 		}

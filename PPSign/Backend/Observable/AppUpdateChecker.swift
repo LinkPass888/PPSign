@@ -92,8 +92,10 @@ final class AppUpdateChecker: ObservableObject {
 		Publishers.MergeMany(
 			SourcesViewModel.shared.$sources.map { _ in }.eraseToAnyPublisher(),
 			library.eraseToAnyPublisher(),
+			InstallHistory.shared.$records.map { _ in }.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: .skippedUpdatesChanged).map { _ in }.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: AppOrigins.didChange).map { _ in }.eraseToAnyPublisher(),
+			NotificationCenter.default.publisher(for: InstalledAppState.deviceAppsDidChange).map { _ in }.eraseToAnyPublisher(),
 			_trigger.eraseToAnyPublisher()
 		)
 		.debounce(for: .milliseconds(300), scheduler: RunLoop.main)
@@ -126,6 +128,41 @@ final class AppUpdateChecker: ObservableObject {
 
 	func libraryApp(for update: AppUpdate) -> AppInfoPresentable? {
 		Storage.shared.app(withUuid: update.libraryUUID)
+	}
+
+	/// Real bundle IDs linked to a source app. GitHub repository sources
+	/// synthesize `app.id` (`github.owner.repo`), which never matches a device
+	/// bundle ID: install history keeps the real ID and its source link even
+	/// after the library package is deleted, and AppOrigins is the fallback
+	/// for records predating it.
+	func realBundleIDs(for app: ASRepository.App, source: ASRepository) -> [String] {
+		let sourceID = SourcesViewModel.shared.sourceID(for: source)
+		let appIDs = Set([app.id, app.currentUniqueId].compactMap { $0 })
+		var ids: [String] = []
+
+		for record in InstallHistory.shared.records {
+			guard
+				record.appID.map({ appIDs.contains($0) }) == true
+					|| (sourceID != nil && record.sourceID == sourceID
+						&& (app.name == record.name || app.currentName == record.name))
+			else { continue }
+			guard let id = record.originalIdentifier ?? record.identifier, !id.isEmpty else { continue }
+			if !ids.contains(id) { ids.append(id) }
+		}
+
+		let origins = AppOrigins.shared.all
+		for libraryApp in Storage.shared.getAllApps() {
+			guard
+				let uuid = libraryApp.uuid,
+				let origin = origins[uuid],
+				origin.appID.map({ appIDs.contains($0) }) == true
+					|| (sourceID != nil && origin.source == sourceID
+						&& (origin.name == app.name || origin.name == app.currentName))
+			else { continue }
+			guard let id = libraryApp.originalIdentifier ?? libraryApp.identifier, !id.isEmpty else { continue }
+			if !ids.contains(id) { ids.append(id) }
+		}
+		return ids
 	}
 
 	func origin(for app: ASRepository.App, source: String? = nil, version: String? = nil) -> AppOrigin? {
@@ -180,16 +217,46 @@ final class AppUpdateChecker: ObservableObject {
 		// The sideloaded enumeration (cached by Library) is device truth
 		// too, and covers certificate-signed apps the registry probe
 		// may miss.
-		let deviceApps = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
-			.flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
+		let deviceApps = InstalledAppState.cachedDeviceApps
+		let libraryKeys = Set(library.map(\.key))
+		var deviceEntryUUIDs: Set<String> = []
+		// Install history first: each signed record keeps the real bundle ID
+		// and its source app link (appID) even after the library package is
+		// deleted, so a GitHub repository source can still match its app.
+		// A key the library still holds keeps its library record instead.
+		for record in InstallHistory.shared.records {
+			guard let appID = record.appID, !appID.isEmpty,
+			      let key = record.originalIdentifier ?? record.identifier, !key.isEmpty,
+			      !libraryKeys.contains(key) else { continue }
+			let device = deviceApps.first { bundleIDMatches($0.bundleID, key) }
+			let installed = device == nil
+				? InstalledAppState.installedSourceApp(key, index: installedIndex)
+				: nil
+			guard let version = device?.version ?? installed?.state.version else { continue }
+			let bundleID = device?.bundleID ?? installed?.bundleID ?? key
+			guard deviceEntryUUIDs.insert("device:\(bundleID)").inserted else { continue }
+			library.append(LibraryEntry(
+				uuid: "device:\(bundleID)",
+				key: key,
+				name: record.name,
+				version: version,
+				origin: AppOrigin(
+					source: record.sourceID,
+					appID: appID,
+					name: record.name,
+					version: record.version
+				)
+			))
+		}
 		var seen: Set<String> = []
 		for source in sources {
 			for app in source.repository.apps {
 				guard let id = app.id, seen.insert(id).inserted else { continue }
-				let device = deviceApps.first { $0.bundleID == id || $0.bundleID.hasPrefix(id + ".") }
+				let device = deviceApps.first { bundleIDMatches($0.bundleID, id) }
 				let installed = InstalledAppState.installedSourceApp(id, index: installedIndex)
 				guard let version = device?.version ?? installed?.state.version else { continue }
 				let bundleID = device?.bundleID ?? installed?.bundleID ?? id
+				guard deviceEntryUUIDs.insert("device:\(bundleID)").inserted else { continue }
 				library.append(LibraryEntry(
 					uuid: "device:\(bundleID)",
 					key: id,
@@ -367,18 +434,31 @@ final class AppUpdateChecker: ObservableObject {
 
 	// "1.2 (tweak 3.0)" reads as 1.2.
 	nonisolated static func isNewerVersion(_ new: String, than old: String) -> Bool {
-		let lhs = _components(new)
-		let rhs = _components(old)
+		VersionComparator.isNewer(new, than: old)
+	}
+}
+
+/// Shared dotted-version comparison. Leading non-numeric text (e.g. "v") and
+/// trailing text (e.g. "1.2 (tweak 3.0)") are ignored, so all callers read the
+/// same numeric components.
+enum VersionComparator {
+	static func compare(_ a: String, _ b: String) -> ComparisonResult {
+		let lhs = components(a)
+		let rhs = components(b)
 
 		for i in 0..<max(lhs.count, rhs.count) {
-			let a = i < lhs.count ? lhs[i] : 0
-			let b = i < rhs.count ? rhs[i] : 0
-			if a != b { return a > b }
+			let l = i < lhs.count ? lhs[i] : 0
+			let r = i < rhs.count ? rhs[i] : 0
+			if l != r { return l < r ? .orderedAscending : .orderedDescending }
 		}
-		return false
+		return .orderedSame
 	}
 
-	nonisolated private static func _components(_ version: String) -> [Int] {
+	static func isNewer(_ a: String, than b: String) -> Bool {
+		compare(a, b) == .orderedDescending
+	}
+
+	private static func components(_ version: String) -> [Int] {
 		version
 			.drop { !($0.isASCII && $0.isNumber) }
 			.prefix { ($0.isASCII && $0.isNumber) || $0 == "." }

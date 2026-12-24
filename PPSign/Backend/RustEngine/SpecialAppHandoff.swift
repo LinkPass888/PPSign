@@ -24,7 +24,7 @@ enum SpecialAppHandoff {
 	static func kind(bundleID: String?, app: AppInfoPresentable) -> Kind? {
 		guard let bundleID else { return nil }
 		func matches(_ base: String) -> Bool {
-			bundleID == base || bundleID.hasPrefix(base + ".")
+			bundleIDMatches(bundleID, base)
 		}
 		if matches("com.SideStore.SideStore") { return .sideStore }
 		if matches("com.rileytestut.AltStore"), !bundleID.contains("Beta") { return .altStore }

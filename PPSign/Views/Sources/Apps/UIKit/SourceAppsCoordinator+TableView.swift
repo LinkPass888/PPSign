@@ -178,8 +178,12 @@ extension SourceAppsTableRepresentableView.Coordinator {
 
                 actions.append(contentsOf: [downloadsMenu, versionsMenu])
 
-                // Installed apps only.
-                if let bundleId = entry.app.id, AppUpdateChecker.shared.libraryKeys.contains(bundleId) {
+                // Installed apps only. GitHub repository sources synthesize
+                // app.id, so resolve the real bundle IDs the same way the
+                // download button and update checker do.
+                let installedIDs = [entry.app.id].compactMap { $0 }
+                    + AppUpdateChecker.shared.realBundleIDs(for: entry.app, source: entry.source)
+                if let bundleId = installedIDs.first(where: { AppUpdateChecker.shared.libraryKeys.contains($0) }) {
                     let isIgnored = SkippedUpdatesManager.shared.isIgnored(bundleId)
                     let ignoreAction = UIAction(
                         title: isIgnored ? .localized("Resume Updates") : .localized("Ignore Updates"),

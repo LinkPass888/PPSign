@@ -14,6 +14,11 @@ struct InstalledAppState: Equatable, CustomStringConvertible {
 	let teamID: String?
 	let bundlePath: String?
 
+	/// UserDefaults key for the cached sideloaded-app enumeration.
+	static let deviceAppsKey = "PPSign.cachedDeviceApps"
+	/// Posted after `cachedDeviceApps` is written.
+	static let deviceAppsDidChange = Notification.Name("PPSign.cachedDeviceAppsChanged")
+
 	var description: String {
 		"version=\(version ?? "?") build=\(build ?? "?") team=\(teamID ?? "?") bundle=\(bundlePath.map { URL(fileURLWithPath: $0).deletingLastPathComponent().lastPathComponent } ?? "?")"
 	}
@@ -41,6 +46,22 @@ struct InstalledAppState: Equatable, CustomStringConvertible {
 }
 
 extension InstalledAppState {
+	/// The cached enumeration of sideloaded apps on the device, shared by every
+	/// reader instead of each decoding the JSON itself. Writing it posts
+	/// `deviceAppsDidChange`.
+	static var cachedDeviceApps: [RustEngine.SideloadedApp] {
+		get {
+			guard let data = UserDefaults.standard.data(forKey: deviceAppsKey),
+			      let apps = try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: data)
+			else { return [] }
+			return apps
+		}
+		set {
+			UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: deviceAppsKey)
+			NotificationCenter.default.post(name: deviceAppsDidChange, object: nil)
+		}
+	}
+
 	/// A bundle ID lookup table built from one `allBundleIDs()` snapshot, so a
 	/// refresh over many source apps doesn't re-query the device registry for
 	/// every row.
@@ -123,19 +144,6 @@ extension InstalledAppState {
 		return apps.compactMap { $0.read("applicationIdentifier") as? String }
 	}
 
-	/// The installed app's bundle on disk, so its icon can be rendered through
-	/// the same IconServices path (dynamic/tinted aware) as library icons.
-	static func installedBundleURL(for bundleID: String) -> URL? {
-		guard
-			let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvblByb3h5")!, encoding: .utf8),
-			let selectorName = String(data: Data(base64Encoded: "YXBwbGljYXRpb25Qcm94eUZvcklkZW50aWZpZXI6")!, encoding: .utf8),
-			let proxyClass = NSClassFromString(className) as? NSObject.Type,
-			proxyClass.responds(to: NSSelectorFromString(selectorName)),
-			let proxy = proxyClass.perform(NSSelectorFromString(selectorName), with: bundleID)?.takeUnretainedValue() as? NSObject
-		else { return nil }
-		return proxy.read("bundleURL") as? URL
-	}
-
 	/// Opens an installed app by bundle ID.
 	static func open(bundleID: String) {
 		guard let className = String(data: Data(base64Encoded: "TFNBcHBsaWNhdGlvbldvcmtzcGFjZQ==")!, encoding: .utf8),
@@ -171,6 +179,12 @@ extension InstalledAppState {
 		}
 		return nil
 	}
+}
+
+/// True when `bundleID` is `id` itself or carries a team suffix
+/// (`id.<TeamID>`), which is how Apple ID signing installs an app.
+func bundleIDMatches(_ bundleID: String, _ id: String) -> Bool {
+	bundleID == id || bundleID.hasPrefix(id + ".")
 }
 
 private extension NSObject {

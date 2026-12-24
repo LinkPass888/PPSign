@@ -47,26 +47,9 @@ final class AutoSignManager {
 		// Signing history is the Signed records themselves: no
 		// certificate on the record means it was Apple ID signed.
 		let historyID = app.originalIdentifier ?? app.identifier
-		var choice: SigningIdentityChoice? = Storage.shared.getAllApps()
-			.compactMap { $0 as? Signed }
-			.filter { signed in
-				guard let historyID, let id = signed.originalIdentifier ?? signed.identifier else { return false }
-				return id == historyID || id.hasPrefix(historyID + ".") || historyID.hasPrefix(id + ".")
-			}
-			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
-			.first
-			.map { $0.certificate == nil ? .appleID(email: AppleAccountStore.selected?.email ?? "") : .certificate(uuid: nil) }
-		if choice == nil, let historyID,
-		   let data = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps"),
-		   let apps = try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: data) {
-			let teams = AppleAccountStore.accounts.compactMap(\.teamID)
-			if apps.contains(where: { app in
-				(app.bundleID == historyID || app.bundleID.hasPrefix(historyID + "."))
-					&& (teams.contains(where: { app.bundleID.hasSuffix("." + $0) })
-						|| (app.teamID.map(teams.contains) ?? false))
-			}) {
-				choice = .appleID(email: AppleAccountStore.selected?.email ?? "")
-			}
+		var choice = SigningIdentityStore.rememberedChoice(for: historyID)
+		if choice == nil, SigningIdentityStore.isInstalledWithTeamSuffix(historyID) {
+			choice = .appleID(email: AppleAccountStore.selected?.email ?? "")
 		}
 		if choice == nil {
 			choice = await _askIdentity(app)

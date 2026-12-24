@@ -54,6 +54,45 @@ enum SigningIdentityStore {
 		map[bundleID] = choice.storageValue
 		UserDefaults.standard.set(map, forKey: key)
 	}
+
+	/// The identity an app was last signed with, read from the signed records
+	/// themselves: no certificate on the record means it was Apple ID signed.
+	static func rememberedChoice(
+		for bundleID: String?,
+		appleIDEmail: String = AppleAccountStore.selected?.email ?? "",
+		certificateUUID: String? = nil
+	) -> SigningIdentityChoice? {
+		guard let bundleID else { return nil }
+		return Storage.shared.getAllApps()
+			.compactMap { $0 as? Signed }
+			.filter { signed in
+				guard let id = signed.originalIdentifier ?? signed.identifier else { return false }
+				return bundleIDMatches(id, bundleID) || bundleIDMatches(bundleID, id)
+			}
+			.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+			.first
+			.map { signed in
+				signed.certificate == nil
+					? .appleID(email: appleIDEmail)
+					: .certificate(uuid: certificateUUID)
+			}
+	}
+
+	/// Whether the device already has this app installed under a team suffix
+	/// (Apple ID signing installs as `<bundleID>.<TeamID>`), using the cached
+	/// device enumeration.
+	static func isInstalledWithTeamSuffix(
+		_ bundleID: String?,
+		in apps: [RustEngine.SideloadedApp] = InstalledAppState.cachedDeviceApps
+	) -> Bool {
+		guard let bundleID else { return false }
+		let teams = AppleAccountStore.accounts.compactMap(\.teamID)
+		return apps.contains { deviceApp in
+			bundleIDMatches(deviceApp.bundleID, bundleID)
+				&& (teams.contains(where: { deviceApp.bundleID.hasSuffix("." + $0) })
+					|| (deviceApp.teamID.map(teams.contains) ?? false))
+		}
+	}
 }
 
 // MARK: - Apple ID signing pipeline

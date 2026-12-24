@@ -193,16 +193,40 @@ extension SourceAppsTableRepresentableView {
         var lastScrollToAppId: String?
         weak var uiTableView: UITableView?
         
+        typealias AppEntry = (source: ASRepository, app: ASRepository.App)
+        typealias SearchableEntry = (app: AppEntry, searchString: String)
+
+        /// Immutable result of an off-main build; swapped into `cache` on main.
+        struct CacheSnapshot {
+            var allApps: [AppEntry] = []
+            var searchableApps: [SearchableEntry] = []
+            var sortedApps: [AppEntry] = []
+            var groupedByName: [String: [AppEntry]] = [:]
+            var groupedByDate: [String: [AppEntry]] = [:]
+            var sectionTitles: [String] = []
+        }
+
         struct Cache {
-            var allApps: [(source: ASRepository, app: ASRepository.App)] = []
-            var sortedApps: [(source: ASRepository, app: ASRepository.App)] = []
-            var searchableApps: [(app: (source: ASRepository, app: ASRepository.App), searchString: String)] = []
-            var groupedByName: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
-            var groupedByDate: [String: [(source: ASRepository, app: ASRepository.App)]] = [:]
+            var allApps: [AppEntry] = []
+            var sortedApps: [AppEntry] = []
+            var searchableApps: [SearchableEntry] = []
+            var groupedByName: [String: [AppEntry]] = [:]
+            var groupedByDate: [String: [AppEntry]] = [:]
             var sectionTitles: [String] = []
             // Rows per section + running offset before each; drives the cross-section render window.
             var sectionRowCounts: [Int] = []
             var sectionCumulative: [Int] = []
+
+            init() {}
+
+            init(_ snapshot: CacheSnapshot) {
+                allApps = snapshot.allApps
+                searchableApps = snapshot.searchableApps
+                sortedApps = snapshot.sortedApps
+                groupedByName = snapshot.groupedByName
+                groupedByDate = snapshot.groupedByDate
+                sectionTitles = snapshot.sectionTitles
+            }
 
             /// Clears the heavy base arrays; rebuild only when repositories change.
             mutating func clearBase() {
@@ -223,6 +247,8 @@ extension SourceAppsTableRepresentableView {
         var cache = Cache()
         var highlightState = HighlightState()
         var searchWorkItem: DispatchWorkItem?
+        // Bumped on every cache build; older off-main results are dropped on main.
+        var buildGeneration = 0
         // True while the cache rebuilds off-main. Stops duplicate builds and keeps
         // `numberOfSections` from forcing a synchronous build on first mount (~1s freeze).
         var isBuilding = false
@@ -299,31 +325,7 @@ extension SourceAppsTableRepresentableView {
         
         // MARK: - Computed Properties
         
-        var allAppsWithSource: [(source: ASRepository, app: ASRepository.App)] {
-            if !cache.allApps.isEmpty {
-                return cache.allApps
-            }
-            
-            cache.allApps = sources.flatMap { source in
-                source.apps.map { (source: source, app: $0) }
-            }
-            
-            cache.searchableApps = cache.allApps.map { entry in
-                let searchComponents = [
-                    entry.app.name,
-                    entry.app.description,
-                    entry.app.subtitle,
-                    entry.app.localizedDescription,
-                    entry.app.id // bundle identifier
-                ].compactMap { $0?.lowercased() }
-                
-                return (app: entry, searchString: searchComponents.joined(separator: " "))
-            }
-            
-            return cache.allApps
-        }
-        
-        var sortedApps: [(source: ASRepository, app: ASRepository.App)] {
+        var sortedApps: [AppEntry] {
             // Never build synchronously on main — the flatten+sort over 100k+ apps is
             // the tab-open freeze. If cold, schedule off-main and return what we have;
             // the build reloads the table when it lands.
@@ -337,14 +339,30 @@ extension SourceAppsTableRepresentableView {
         func scheduleSortedAppsBuild() {
             guard !isBuilding, !sources.isEmpty else { return }
             isBuilding = true
+            buildGeneration &+= 1
+            let generation = buildGeneration
+
+            let sources = self.sources
+            let baseApps = cache.allApps
+            let searchableApps = cache.searchableApps
+            let sortOption = self.sortOption
+            let sortAscending = self.sortAscending
+            let searchText = self.searchText
 
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                guard let self = self else { return }
-                let newSorted = self.calculateSortedApps()
+                let snapshot = Self.buildSnapshot(
+                    sources: sources,
+                    baseApps: baseApps,
+                    searchableApps: searchableApps,
+                    rebuildBase: true,
+                    sortOption: sortOption,
+                    sortAscending: sortAscending,
+                    searchText: searchText
+                )
 
                 DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    self.cache.sortedApps = newSorted
+                    guard let self = self, self.buildGeneration == generation else { return }
+                    self.apply(snapshot)
                     self.rebuildSectionMetrics()
                     self.isBuilding = false
 
@@ -362,6 +380,7 @@ extension SourceAppsTableRepresentableView {
 
         func updateSearchText(_ newSearchText: String) {
             searchWorkItem?.cancel()
+            searchWorkItem = nil
 
             if newSearchText.isEmpty {
                 self.searchText = newSearchText
@@ -369,17 +388,19 @@ extension SourceAppsTableRepresentableView {
                 return
             }
 
-            let workItem = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
+            var workItem: DispatchWorkItem?
+            workItem = DispatchWorkItem { [weak self] in
+                // A cancelled debounce item still runs; skip the work entirely.
+                guard workItem?.isCancelled == false else { return }
                 DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
+                    guard let self = self, workItem?.isCancelled == false else { return }
                     self.searchText = newSearchText
                     self.invalidateCache(rebuildBase: false)
                 }
             }
 
             searchWorkItem = workItem
-            DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.2, execute: workItem)
+            DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + 0.2, execute: workItem!)
         }
         
         // MARK: - Scrolling & Highlighting

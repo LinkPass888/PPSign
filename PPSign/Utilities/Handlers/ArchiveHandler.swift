@@ -93,7 +93,11 @@ final class ArchiveHandler: NSObject {
 	}
 	
 	func moveToArchive(_ package: URL, shouldOpen: Bool = false) async throws -> URL? {
-		let appendingString = "\(_app.name!)_\(_app.version!)_\(Int(Date().timeIntervalSince1970)).ipa"
+		let name = _app.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		let version = _app.version?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+		let baseName = name.isEmpty ? "App" : name
+		let namePart = version.isEmpty ? baseName : "\(baseName)_\(version)"
+		let appendingString = "\(namePart)_\(Int(Date().timeIntervalSince1970)).ipa"
 		let dest = _fileManager.archives.appendingPathComponent(appendingString)
 		
 		try? _fileManager.moveItem(
@@ -101,9 +105,9 @@ final class ArchiveHandler: NSObject {
 			to: dest
 		)
 		
-		if shouldOpen {
+		if shouldOpen, let sharedDocuments = FileManager.default.archives.toSharedDocumentsURL() {
 			await MainActor.run {
-				UIApplication.open(FileManager.default.archives.toSharedDocumentsURL()!)
+				UIApplication.open(sharedDocuments)
 			}
 		}
 		

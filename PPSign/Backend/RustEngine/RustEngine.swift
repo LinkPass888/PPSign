@@ -625,7 +625,7 @@ final class RustEngine: ObservableObject {
 					if let appID { return profile.appID == appID }
 					if profile.appID.hasSuffix(".*") {
 						let prefix = String(profile.appID.dropLast(2))
-						return bundleID == prefix || bundleID.hasPrefix(prefix + ".")
+						return bundleIDMatches(bundleID, prefix)
 							|| profile.appID.hasSuffix("." + bundleID)
 					}
 					return profile.appID.hasSuffix("." + bundleID)
