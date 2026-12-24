@@ -62,6 +62,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	private var _downloadContinuation: CheckedContinuation<URL, Error>?
 	private var _progressHandler: ((Double) -> Void)?
+	private var _lastReportedPercent: Int = -1
 	private var _flow: Task<Void, Never>?
 
 	private override init() {
@@ -493,13 +494,34 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	// MARK: - Download
 
 	private func download(from url: URL) async throws -> URL {
-		let session = URLSession(configuration: .default, delegate: self, delegateQueue: nil)
+		let config = URLSessionConfiguration.default
+		config.timeoutIntervalForRequest = 300
+		config.timeoutIntervalForResource = 7200
+		config.httpShouldUsePipelining = true
+		config.allowsExpensiveNetworkAccess = true
+		config.allowsConstrainedNetworkAccess = true
+		config.httpMaximumConnectionsPerHost = 10
+		config.waitsForConnectivity = false
+		config.networkServiceType = .responsiveData
+		config.multipathServiceType = .handover
+
+		var request = URLRequest(url: url)
+		request.networkServiceType = .responsiveData
+		request.allowsExpensiveNetworkAccess = true
+		request.allowsConstrainedNetworkAccess = true
+		request.setValue(UserAgentSettings.value(forSource: nil), forHTTPHeaderField: "User-Agent")
+
+		let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+		_lastReportedPercent = -1
 		_progressHandler = { [weak self] progress in
-			Task { @MainActor in self?.phase = .downloading(progress) }
+			Task { @MainActor in
+				guard let self, case .downloading = self.phase else { return }
+				self.phase = .downloading(progress)
+			}
 		}
 		return try await withCheckedThrowingContinuation { continuation in
 			_downloadContinuation = continuation
-			session.downloadTask(with: url).resume()
+			session.downloadTask(with: request).resume()
 		}
 	}
 }
@@ -508,28 +530,33 @@ extension SelfUpdateManager: URLSessionDownloadDelegate {
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
 					didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
 		guard totalBytesExpectedToWrite > 0 else { return }
-		_progressHandler?(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+		let percent = Int(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) * 100)
+		guard percent != _lastReportedPercent else { return }
+		_lastReportedPercent = percent
+		_progressHandler?(Double(percent) / 100)
 	}
 
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
 		let dest = FileManager.default.temporaryDirectory
 			.appendingPathComponent("SelfUpdate-\(downloadTask.taskIdentifier).ipa")
 		try? FileManager.default.removeItem(at: dest)
+		let continuation = _downloadContinuation
+		_downloadContinuation = nil
 		do {
 			try FileManager.default.moveItem(at: location, to: dest)
-			_downloadContinuation?.resume(returning: dest)
+			continuation?.resume(returning: dest)
 		} catch {
-			_downloadContinuation?.resume(throwing: error)
+			continuation?.resume(throwing: error)
 		}
-		_downloadContinuation = nil
-		session.invalidateAndCancel()
+		session.finishTasksAndInvalidate()
 	}
 
 	func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
 		guard let error else { return }
-		_downloadContinuation?.resume(throwing: error)
+		let continuation = _downloadContinuation
 		_downloadContinuation = nil
-		session.invalidateAndCancel()
+		continuation?.resume(throwing: error)
+		session.finishTasksAndInvalidate()
 	}
 }
 
