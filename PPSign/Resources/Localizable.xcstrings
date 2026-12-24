@@ -3117,7 +3117,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "也可以导入电脑上生成的配对文件。"
+            "value" : "也可以导入电脑生成的配对文件；导入时会自动识别，分别存入 Classic 或 RP 槽位。导入 Classic 配对文件后，安装、刷新、读取应用和启用 JIT 都无需 VPN。"
           }
         }
       }
@@ -8257,7 +8257,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "需要重新配对才能使用 idevice 安装。"
+            "value" : "需要重新配对后，才能使用设备直连方式安装。"
           }
         }
       }
@@ -8702,7 +8702,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "当 iOS 拒绝安装应用时显示错误，例如用不同证书签名的更新。如果成功的安装显示为失败，请关闭此项。"
+            "value" : "当 iOS 拒绝安装应用时（例如用不同证书签名的更新）显示错误。如果安装成功却显示失败，可关闭此项。"
           }
         }
       }
@@ -41097,7 +41097,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "idevice"
+            "value" : "设备直连"
           }
         }
       },
@@ -70249,7 +70249,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "服务器（推荐）：\n使用本地托管的服务器和itms-services://来安装应用。\n\nIDevice（高级）：\n使用VPN和配对文件。写入AFC并手动调用installd，使用回调检测安装进度。\n优点：非常稳定，不需要SSL证书或设备外托管的服务器，而是在本地进行模拟。"
+            "value" : "服务器（推荐）：\n使用本机的本地服务器和 itms-services:// 安装应用。\n\n设备直连（高级）：\n通过配对文件直接连接本机安装，并实时显示进度。导入 Classic 配对文件后无需 VPN；否则需开启回环 VPN 并准备好配对文件。\n优点：稳定可靠，不需要 SSL 证书或外部服务器，效果与用电脑安装类似。"
           }
         }
       }
@@ -80695,7 +80695,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此安装方式仅供高级用户使用！\n\n它需要 VPN 和来自电脑的配对文件。\n\n建议你返回使用服务器安装方式。"
+            "value" : "此安装方式面向高级用户。\n\n需要配对文件；导入 Classic 配对文件后无需 VPN 即可直接安装，否则需开启回环 VPN。\n\n建议切回服务器安装方式。"
           }
         }
       }
@@ -127020,7 +127020,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "添加回环隧道：在 WireGuard 中点按 +，创建一个对端将 %@/32 路由回本机的隧道，或导入回环配置文件。"
+            "value" : "添加回环隧道：在 WireGuard 中点击 + 新建隧道，把 %@/32 的流量路由回本机，或直接导入回环配置文件。"
           }
         }
       }
@@ -127376,7 +127376,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配对、安装或刷新时请保持 Wi-Fi 开启。纯蜂窝网络和本机热点无法使用。"
+            "value" : "使用回环隧道时请保持 Wi-Fi 开启，仅蜂窝网络不可用。"
           }
         }
       }
@@ -127465,7 +127465,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN 会自动设置相同的隧道；WireGuard 是手动替代方案。"
+            "value" : "LocalDevVPN 会自动完成同样的设置；WireGuard 是手动配置的替代方案。"
           }
         }
       }
@@ -127999,7 +127999,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配对后，PPSign 就能像电脑一样通过回环隧道与本机通信。"
+            "value" : "配对文件让 PPSign 能像电脑一样与本机通信；导入时会自动识别类型，分别存入 Classic 与 RP 槽位。导入 Classic 配对文件后，安装、刷新、读取应用和启用 JIT 都无需 VPN。"
           }
         }
       }
@@ -128533,7 +128533,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本机的回环地址。配对、心跳检测和安装都会连接到它。除非你的隧道使用其他地址，否则请保持为 %@。"
+            "value" : "回环隧道使用的本机地址，配对、保持连接和安装会通过它连接。除非你的隧道使用其他地址，否则请保持为 %@。"
           }
         }
       }
@@ -128622,7 +128622,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "回环隧道会把本机自身的地址路由回本机，因此无需电脑即可配对和安装。它需要 Wi-Fi。"
+            "value" : "回环隧道用于未导入 Classic 配对文件或需要走回环通道时连接本机，需要连接 Wi-Fi。导入 Classic 配对文件后，安装、刷新、读取应用和启用 JIT 均可直接连接本机，无需开启 VPN。启用 JIT 前会自动检查、按需下载并挂载开发者磁盘映像（Cryptex）。"
           }
         }
       }
@@ -128711,7 +128711,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开启隧道。上面的回环状态应切换为开启。"
+            "value" : "打开隧道后，上方的回环状态应变为“开启”。"
           }
         }
       }
@@ -132214,7 +132214,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "idevice（回环）"
+            "value" : "设备直连（回环通道）"
           }
         }
       }
@@ -132230,7 +132230,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Apple ID 签名的应用始终通过 idevice（回环）方式安装，不受上方选项影响。使用本地服务器会让 iOS 报错“iOS 无法安装此应用。如果已安装了副本，请删除后重试。”"
+            "value" : "Apple ID 签名的应用始终使用设备直连方式安装，不受上方选项影响；导入 Classic 配对文件后无需开启 VPN。若使用本地服务器，iOS 可能会报错：“iOS 无法安装此应用。如果已安装了副本，请删除后重试。”"
           }
         }
       }
