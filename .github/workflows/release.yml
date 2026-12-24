@@ -67,6 +67,19 @@ jobs:
           VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Payload/*.app/Info.plist)
           echo "VERSION=${VERSION}" >> $GITHUB_ENV
 
+      - name: Extract changelog
+        run: |
+          awk -v ver="## ${VERSION}" '
+            $0 == ver { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md | sed -e '1{/^$/d}' > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "::error::CHANGELOG.md 里没有 ${VERSION} 的更新日志"
+            exit 1
+          fi
+          cat release-notes.md
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -74,7 +87,8 @@ jobs:
           tag_name: v${{ env.VERSION }}
           files: |
             upload/*ipa
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           fail_on_unmatched_files: true
           draft: false
         env:
