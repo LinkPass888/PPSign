@@ -22,7 +22,9 @@ struct GitHubRepositoryRef: Equatable, Hashable {
 
 	/// Parses `github.com/owner/repo` links (extra path components such as
 	/// `/releases` are ignored). Returns nil for anything else, including
-	/// direct file links like `.../raw/main/apps.json`.
+	/// direct file links like `.../raw/main/apps.json`, release asset
+	/// downloads like `.../releases/download/<tag>/altstore.json`, and any
+	/// direct `.json` file link.
 	init?(url: URL) {
 		guard
 			url.scheme == "https",
@@ -32,9 +34,15 @@ struct GitHubRepositoryRef: Equatable, Hashable {
 
 		let parts = url.path.split(separator: "/").map(String.init)
 		guard parts.count >= 2 else { return nil }
-		// A third component that names a file is a direct source link,
-		// not a repository.
+		// Direct file links (raw/blob, release asset downloads, or any
+		// `.json` file) are real source URLs, not repositories.
 		if parts.count >= 3, parts[2] == "raw" || parts[2] == "blob" {
+			return nil
+		}
+		if parts.count >= 4, parts[2] == "releases", parts[3] == "download" {
+			return nil
+		}
+		if url.path.lowercased().hasSuffix(".json") {
 			return nil
 		}
 

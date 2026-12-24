@@ -121,7 +121,7 @@ struct DownloadButtonView: View {
 						Button {
 							tabSelection.navigateToLibraryWithHighlight(uuid: installedApp.uuid)
 						} label: {
-							Text(.localized(installedApp.type == .imported ? "Imported" : "Signed"))
+							Text(.localized(installedApp.type == .imported ? "Imported" : "Installed"))
 								.lineLimit(1)
 								.font(.headline.bold())
 								.foregroundStyle(.secondary)
@@ -192,6 +192,9 @@ struct DownloadButtonView: View {
 		.onReceive(_signedLibraryChanges) { _ in
 			checkIfInstalled()
 		}
+		.onReceive(NotificationCenter.default.publisher(for: AppOrigins.didChange)) { _ in
+			checkIfInstalled()
+		}
 		.onChange(of: app.currentUniqueId) { _ in
 			let current = DownloadManager.shared.getDownload(by: app.currentUniqueId)
 			if current?.id != activeDownload?.id {
@@ -220,32 +223,19 @@ struct DownloadButtonView: View {
 
 		// Installed means on the device, by bundle ID as signed here.
 		// Local records alone don't count.
-		if !appBundleId.isEmpty,
-		   let installed = InstalledAppState.installedSourceApp(appBundleId) {
-			info = InstalledAppInfo(
-				bundleID: installed.bundleID,
-				uuid: Self._signedUUID(for: installed.bundleID) ?? "",
-				name: app.currentName,
-				version: installed.state.version,
-				type: .signed,
-				sourceVersion: app.currentVersion
-			)
+		if !appBundleId.isEmpty {
+			info = _installedInfo(for: appBundleId)
 		}
-		// The registry probe can miss sideloads signed with another team; the
-		// cached device enumeration (same source AppUpdateChecker uses) still
-		// knows the app is installed, with its team-suffixed bundle ID.
+		// GitHub repository sources synthesize app.id (github.owner.repo),
+		// which never matches the real bundle ID on the device. AppOrigins
+		// records which source app each library entry came from, so try the
+		// real bundle IDs it links to this source app.
 		if info == nil, !appBundleId.isEmpty {
-			let deviceApps = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
-				.flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
-			if let device = deviceApps.first(where: { $0.bundleID == appBundleId || $0.bundleID.hasPrefix(appBundleId + ".") }) {
-				info = InstalledAppInfo(
-					bundleID: device.bundleID,
-					uuid: Self._signedUUID(for: device.bundleID) ?? Self._signedUUID(for: appBundleId) ?? "",
-					name: app.currentName,
-					version: device.version,
-					type: .signed,
-					sourceVersion: app.currentVersion
-				)
+			for bundleID in _originBundleIDs(for: appBundleId) where bundleID != appBundleId {
+				if let found = _installedInfo(for: bundleID) {
+					info = found
+					break
+				}
 			}
 		}
 		if installedApp != info {
@@ -254,6 +244,59 @@ struct DownloadButtonView: View {
 		if isCheckingInstalled {
 			isCheckingInstalled = false
 		}
+	}
+
+	/// The installed copy of `bundleID`: the registry probe first, then the
+	/// cached device enumeration (same source AppUpdateChecker uses) which
+	/// still knows sideloads signed with another team, with its team-suffixed
+	/// bundle ID.
+	private func _installedInfo(for bundleID: String) -> InstalledAppInfo? {
+		if let installed = InstalledAppState.installedSourceApp(bundleID) {
+			return InstalledAppInfo(
+				bundleID: installed.bundleID,
+				uuid: Self._signedUUID(for: installed.bundleID) ?? "",
+				name: app.currentName,
+				version: installed.state.version,
+				type: .signed,
+				sourceVersion: app.currentVersion
+			)
+		}
+		let deviceApps = UserDefaults.standard.data(forKey: "PPSign.cachedDeviceApps")
+			.flatMap { try? JSONDecoder().decode([RustEngine.SideloadedApp].self, from: $0) } ?? []
+		guard let device = deviceApps.first(where: { $0.bundleID == bundleID || $0.bundleID.hasPrefix(bundleID + ".") }) else {
+			return nil
+		}
+		return InstalledAppInfo(
+			bundleID: device.bundleID,
+			uuid: Self._signedUUID(for: device.bundleID) ?? Self._signedUUID(for: bundleID) ?? "",
+			name: app.currentName,
+			version: device.version,
+			type: .signed,
+			sourceVersion: app.currentVersion
+		)
+	}
+
+	/// Real bundle IDs of library entries recorded in AppOrigins as coming
+	/// from this source app (or from this source, matched by name).
+	private func _originBundleIDs(for appBundleId: String) -> [String] {
+		let origins = AppOrigins.shared.all
+		let sourceID = SourcesViewModel.shared.sourceID(for: source)
+		let appIDs = Set([appBundleId, app.currentUniqueId])
+		var ids: [String] = []
+		for libraryApp in Storage.shared.getAllApps() {
+			guard
+				let uuid = libraryApp.uuid,
+				let origin = origins[uuid],
+				origin.appID.map({ appIDs.contains($0) }) == true
+					|| (sourceID != nil && origin.source == sourceID
+						&& (origin.name == app.name || origin.name == app.currentName))
+			else { continue }
+			guard let id = libraryApp.originalIdentifier ?? libraryApp.identifier, !id.isEmpty else { continue }
+			if !ids.contains(id) {
+				ids.append(id)
+			}
+		}
+		return ids
 	}
 
 	/// Single indexed lookup instead of fetching both library tables for every row.
