@@ -981,11 +981,9 @@ extension LibraryView {
 // MARK: - Extension: Bulk Delete
 extension LibraryView {
     private func bulkDeleteSelectedApps() {
-        let apps = selectedApps()
-        AppOffload.confirmDelete(apps) {
-            _selectedAppUUIDs.removeAll()
-            _editMode = .inactive
-        }
+        Storage.shared.trashApps(selectedApps())
+        _selectedAppUUIDs.removeAll()
+        _editMode = .inactive
     }
     
     private func getAllApps() -> [AppInfoPresentable] {

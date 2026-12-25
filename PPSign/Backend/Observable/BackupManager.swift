@@ -158,7 +158,6 @@ final class BackupManager {
 		Storage.selectedCertificateKey,      // restored from the manifest only when that cert comes back
 		"feather.selectedCert",
 		"PPSign.defaultImportFolderName",
-		"PPSign.offloadedApps",
 		"PPSign.defaultImportFolderBookmark", // security-scoped, dead on another install
 		"Feather.downloadBubblePositionX",
 		"Feather.downloadBubblePositionY",

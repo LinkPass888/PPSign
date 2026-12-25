@@ -117,8 +117,10 @@ struct SourceAppsView: View {
     var body: some View {
         ZStack {
             if let sources = _sources, !sources.isEmpty {
-                tableView(for: sources)
-                    .ignoresSafeArea(.container, edges: .bottom)
+                GeometryReader { proxy in
+                    tableView(for: sources, insets: proxy.safeAreaInsets)
+                        .ignoresSafeArea(edges: .vertical)
+                }
                     .background(Color(.systemBackground))
             } else if favoritesOnly && _sources != nil && !isLoading && viewModel.isFinished {
                 NBContentUnavailable(
@@ -239,10 +241,11 @@ struct SourceAppsView: View {
     // MARK: - View Builders
     
     @ViewBuilder
-    private func tableView(for sources: [ASRepository]) -> some View {
+    private func tableView(for sources: [ASRepository], insets: UIEdgeInsets) -> some View {
         SourceAppsTableRepresentableView(
             sources: sources,
             sourcesVersion: _sourcesVersion,
+            insets: insets,
             searchText: $_searchText,
             sortOption: $_sortOption,
             sortAscending: $_sortAscending,

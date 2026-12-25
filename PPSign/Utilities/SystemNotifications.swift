@@ -23,7 +23,7 @@ enum SystemNotificationCategory: String, CaseIterable {
 		switch self {
 		case .downloads: .localized("Downloads")
 		case .imports: .localized("Imports")
-		case .refresh: .localized("Refresh")
+		case .refresh: .localized("Refresh Signatures")
 		case .pairing: .localized("Pairing")
 		case .certificate: .localized("Certificate Expiry")
 		case .background: .localized("Background Tasks")

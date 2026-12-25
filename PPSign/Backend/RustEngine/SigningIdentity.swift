@@ -172,7 +172,6 @@ enum AppleIDSigner {
 		let engine = RustEngine.shared
 		let log = SigningLog.shared
 		log.reset()
-		try AppOffload.requireFiles(of: app)
 		log.info(.localized("Preparing to sign %@", arguments: app.name ?? .localized("app")))
 
 		// Whether the copy being signed still carries its Watch folder, so a

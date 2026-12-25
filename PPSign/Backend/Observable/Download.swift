@@ -56,8 +56,12 @@ class Download: Identifiable, @unchecked Sendable {
 	let appDescription: String?
 	var origin: AppOrigin?
 	var action: AutoSignManager.Action?
-	/// Local icon file used by offloaded apps and widgets
+	/// Local icon file used for download history and widgets
 	var iconURL: URL?
+
+	var canPause: Bool {
+		!onlyArchiving && (phase == .downloading || phase == .queued)
+	}
 
 	var isManual: Bool {
 		id.contains("FeatherManualDownload")
@@ -110,6 +114,8 @@ struct DownloadProgressSummary: Equatable {
 	let pausedCount: Int
 	let importingCount: Int
 	let signingCount: Int
+	/// Only files from the device, nothing is downloaded
+	let isLocal: Bool
 
 	init(_ downloads: [Download]) {
 		let byPhase = Dictionary(grouping: downloads, by: \.phase)
@@ -121,6 +127,7 @@ struct DownloadProgressSummary: Equatable {
 		pausedCount = byPhase[.paused]?.count ?? 0
 		importingCount = importing.count
 		signingCount = signing.count
+		isLocal = downloads.allSatisfy(\.onlyArchiving)
 
 		if !pending.isEmpty {
 			phase = downloadingCount == 0 && pausedCount > 0 ? .paused : .downloading

@@ -125,10 +125,7 @@ extension ResetView {
 		Section {
 			Button(.localized("Reset Settings"), systemImage: "xmark.octagon") {
 				Self.resetAlert(title: .localized("Reset Settings")) {
-					// The library stays, so it still has to know which apps are empty
-					let offloaded = UserDefaults.standard.stringArray(forKey: AppOffload.key)
 					Self.resetUserDefaults()
-					UserDefaults.standard.set(offloaded, forKey: AppOffload.key)
 				}
 			}
 			.settingsAnchor(.localized("Reset Settings"))

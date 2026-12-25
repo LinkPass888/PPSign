@@ -10,7 +10,6 @@ import SwiftUI
 struct LibraryAppMenu: View {
 	@ObservedObject private var skippedUpdates = SkippedUpdatesManager.shared
 	@ObservedObject private var _updateChecker = AppUpdateChecker.shared
-	@ObservedObject private var _offload = AppOffload.shared
 	@AppStorage(MenuAction.hiddenKey) private var _hiddenActions = ""
 
 	var app: AppInfoPresentable
@@ -30,7 +29,7 @@ struct LibraryAppMenu: View {
 			}
 		}
 		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
-			AppOffload.confirmDelete([app])
+			Storage.shared.trashApps([app])
 		}
 	}
 
@@ -63,7 +62,7 @@ struct LibraryAppMenu: View {
 			}
 		}
 
-		if _shows(.scanApp), !_offload.contains(app) {
+		if _shows(.scanApp) {
 			Button(MenuAction.scanApp.title, systemImage: MenuAction.scanApp.systemImage) {
 				Presentation.afterDismiss { EscapeScanPresenter.scan(app) }
 			}
@@ -94,28 +93,12 @@ struct LibraryAppMenu: View {
 	
 	@ViewBuilder
 	private var _appActions: some View {
-		if app.isSigned, let id = app.identifier, !_offload.contains(app) {
-			Button(.localized("Open"), systemImage: "app.badge.checkmark") {
-				UIApplication.openApp(with: id)
-			}
-		}
-		if _offload.contains(app) {
-			if _offload.canDownload(app) {
-				Button(.localized("Download Again"), systemImage: "arrow.down.circle") { _offload.download(app) }
-			}
-		} else {
-			_fileActions
-			if _shows(.offloadApp) {
-				Button(MenuAction.offloadApp.title, systemImage: MenuAction.offloadApp.systemImage) {
-					_offload.confirmOffload(app)
+		if app.isSigned {
+			if let id = app.identifier {
+				Button(.localized("Open"), systemImage: "app.badge.checkmark") {
+					UIApplication.openApp(with: id)
 				}
 			}
-		}
-	}
-
-	@ViewBuilder
-	private var _fileActions: some View {
-		if app.isSigned {
 			Button(.localized("Install"), systemImage: "square.and.arrow.down") {
 				InstallQueue.shared.enqueue(app)
 			}

@@ -270,9 +270,7 @@ final class AppUpdateChecker: ObservableObject {
 
 		if !_didPrune, !library.isEmpty {
 			_didPrune = true
-			let uuids = Set(library.map(\.uuid))
-			AppOrigins.shared.prune(keeping: uuids)
-			AppOffload.shared.prune(keeping: uuids)
+			AppOrigins.shared.prune(keeping: Set(library.map(\.uuid)))
 		}
 
 		let input = Input(

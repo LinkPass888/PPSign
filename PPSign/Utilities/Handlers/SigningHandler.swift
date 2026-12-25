@@ -47,7 +47,6 @@ final class SigningHandler: NSObject {
 	}
 	
 	func copy() async throws {
-		try AppOffload.requireFiles(of: _app)
 		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
 			throw SigningFileHandlerError.appNotFound
 		}
