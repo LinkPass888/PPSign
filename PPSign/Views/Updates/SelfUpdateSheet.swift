@@ -150,11 +150,6 @@ struct SelfUpdateSheet: View {
 				.padding(.horizontal)
 
 			Spacer()
-
-			Button(.localized("Close")) {
-				dismiss()
-			}
-			.buttonStyle(.appSecondary)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.padding()
@@ -222,7 +217,7 @@ struct SelfUpdateSheet: View {
 				.font(.footnote)
 				.foregroundStyle(.secondary)
 				.frame(maxWidth: .infinity, alignment: .leading)
-			if _manager.method == .idevice {
+			if _manager.method == .idevice && _manager.failureNeedsVPN {
 				Button {
 					LoopbackVPN.connect()
 				} label: {
@@ -231,18 +226,10 @@ struct SelfUpdateSheet: View {
 				}
 				.buttonStyle(.appProminent)
 			}
-			HStack(spacing: 10) {
-				Button {
-					_manager.phase = .idle
-					dismiss()
-				} label: {
-					Text(.localized("Close")).frame(maxWidth: .infinity)
-				}
-				Button {
-					_manager.beginUpdate(to: release)
-				} label: {
-					Text(.localized("Try Again")).frame(maxWidth: .infinity)
-				}
+			Button {
+				_manager.beginUpdate(to: release)
+			} label: {
+				Text(.localized("Try Again")).frame(maxWidth: .infinity)
 			}
 			.buttonStyle(.appSecondary)
 		}

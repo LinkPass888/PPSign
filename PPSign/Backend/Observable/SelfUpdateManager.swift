@@ -47,6 +47,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@Published private(set) var available: SelfUpdateRelease?
 	@Published private(set) var isChecking = false
 	@Published var phase: SelfUpdatePhase = .idle
+	@Published private(set) var failureNeedsVPN = false
 	@Published var installProgress: Double = 0
 	@Published var presentUpdatePrompt = false
 
@@ -243,11 +244,13 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			_flow = nil
 			phase = .idle
 			installProgress = 0
+			failureNeedsVPN = false
 		}
 	}
 
 	@MainActor
 	func performUpdate(to release: SelfUpdateRelease) async {
+		failureNeedsVPN = false
 		guard canSelfInstall else {
 			let message: String = method == .server
 				? .localized("The updater server isn't available in this build.")
@@ -288,8 +291,17 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			let reason = Self.describe(error)
 			Logger.misc.error("Self-update failed: \(reason)")
 			FileLogger.error("Failed: version=\(release.version) — \(reason)", category: "update")
+			failureNeedsVPN = method == .idevice && Self.isLoopbackFailure(error, reason: reason)
 			phase = .failed(reason)
 		}
+	}
+
+	/// Only failures caused by the loopback tunnel being down should offer LocalDevVPN;
+	/// a missing certificate, pairing file, or unrelated error must not.
+	private static func isLoopbackFailure(_ error: Error, reason: String) -> Bool {
+		let nsError = error as NSError
+		if nsError.domain == "SelfUpdate", nsError.code == -7 { return true }
+		return reason == LoopbackVPN.notConnectedMessage || reason == LoopbackVPN.notInstalledMessage
 	}
 
 	/// IDeviceSwift errors hide their text behind no LocalizedError, so reflect out the real message.
