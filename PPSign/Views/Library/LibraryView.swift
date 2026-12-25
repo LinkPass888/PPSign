@@ -1120,29 +1120,48 @@ private struct ExpiryCapsuleView: View {
         return formatter
     }()
 
-    // SideStore's PillButton scale for self-signed apps, by calendar
-    // days remaining: 6+ green, 4-5 yellow, 2-3 orange, 0-1 and
-    // expired red. Colors are SideStore's Refresh* asset values.
-    private var _color: Color {
-        expiry.map { date in
-            let days = Calendar.current.dateComponents([.day], from: Date(), to: date).day ?? 0
-            switch days {
-            case 2...3: return Color(red: 1.0, green: 0.584, blue: 0.0)
-            case 4...5: return Color(red: 1.0, green: 0.8, blue: 0.0)
-            case 6...: return Color(red: 0.204, green: 0.78, blue: 0.349)
-            default: return Color(red: 1.0, green: 0.231, blue: 0.188)
-            }
-        } ?? info.color
+    /// Whole days shown in the title for a positive remaining time of at least
+    /// one day: the interval rounded to the nearest day, so 5d 20h reads "6 days".
+    /// `nil` when there is no Apple ID expiry, or it is under a day or passed.
+    private var _remainingDays: Int? {
+        guard let expiry else { return nil }
+        let interval = expiry.timeIntervalSinceNow
+        guard interval >= 86_400 else { return nil }
+        return Int((interval / 86_400).rounded())
     }
 
-    // SideStore's PillButton title: DateComponentsFormatter over
-    // day/hour/minute, one unit — a fresh 7-day profile reads
-    // "7 days" instead of truncating to 6.
+    // SideStore's PillButton scale for self-signed apps, keyed on the same
+    // rounded day count the title shows: 6+ green, 4-5 yellow, 2-3 orange,
+    // 0-1 and expired red. Colors are SideStore's Refresh* asset values.
+    private var _color: Color {
+        guard let expiry else { return info.color }
+        guard let days = _remainingDays else {
+            return Color(red: 1.0, green: 0.231, blue: 0.188)
+        }
+        switch days {
+        case 2...3: return Color(red: 1.0, green: 0.584, blue: 0.0)
+        case 4...5: return Color(red: 1.0, green: 0.8, blue: 0.0)
+        case 6...: return Color(red: 0.204, green: 0.78, blue: 0.349)
+        default: return Color(red: 1.0, green: 0.231, blue: 0.188)
+        }
+    }
+
+    // SideStore's PillButton title: one unit — a fresh 7-day profile reads
+    // "7 days" instead of truncating to 6. Days use the exact count `_color`
+    // also reads, so the label and tint can never disagree; shorter or
+    // expired times keep the formatter's hour/minute (or Expired) text.
     private var _title: String {
-        let raw = expiry.map { date in
-            if date <= Date() { return info.formatted }
-            return Self._expiryFormatter.string(from: Date(), to: date) ?? info.formatted
-        } ?? info.formatted
+        let now = Date()
+        let raw: String
+        if let expiry, let days = _remainingDays {
+            raw = Self._expiryFormatter.string(from: DateComponents(day: days))
+                ?? Self._expiryFormatter.string(from: now, to: expiry)
+                ?? info.formatted
+        } else if let expiry, expiry > now {
+            raw = Self._expiryFormatter.string(from: now, to: expiry) ?? info.formatted
+        } else {
+            raw = info.formatted
+        }
         return Self._spacingCJKUnits(raw)
     }
 
