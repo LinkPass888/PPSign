@@ -95,10 +95,10 @@ enum SettingsPage: CaseIterable {
 		let keys: [String] = switch self {
 		case .about: []
 		case .appearance: ["Menu Items", "Enable Liquid Glass"]
-		case .tabBar: ["Open On Launch"]
+		case .tabBar: ["Open On Launch", "Show Names", "Shrink While Scrolling"]
 		case .notifications: ["Success", "Info", "Errors", "Undo", "Style", "Position", "Countdown", "Duration", "When Busy", "Haptics", "History"]
 		case .sources: ["Store Cell Appearance", "Layout", "Default View", "Hidden Apps", "Show App Counts", "News in All Repositories", "User-Agent", "Keep Sources Offline", "Refresh", "GitHub Token"]
-		case .downloads: ["Download Display Style", "Background Downloads Initial State", "Show in Sources Tab", "Overlay Theme", "Dynamic Overlay Size", "Keep Recent Downloads"]
+		case .downloads: ["Show Progress", "Downloads Tab", "Keep Recent Downloads", "Open Downloads", "Icon Size", "Menu Color", "Fit Menu to Downloads", "Starts As", "Show in Sources Tab"]
 		case .selfUpdates: ["All Versions", "Automatic Update Checks"]
 		case .appUpdates: ["Check on Launch", "Show in Library", "Show Updates as Tab", "Update Count Badge", "Update From", "Skip Choice for One Source", "Group by App", "Show Update All", "Ignored Updates"]
 		case .certificates: ["Expiry Reminders"]

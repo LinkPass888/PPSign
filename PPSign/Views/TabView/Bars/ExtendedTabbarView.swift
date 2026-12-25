@@ -16,11 +16,10 @@ struct ExtendedTabbarView: View {
     @StateObject var viewModel = SourcesViewModel.shared
 
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
-    @ObservedObject private var updateChecker = AppUpdateChecker.shared
-    @ObservedObject private var _tweakManager = TweakManager.shared
     @ObservedObject private var _tabPrefs = TabBarPreferences.shared
     @ObservedObject private var _collections = SourceCollections.shared
-    @AppStorage("Feather.showSourcesUpdateBadge") private var _showSourcesUpdateBadge: Bool = true
+    private let _badges = TabBadges()
+    @ObservedObject private var _downloads = DownloadStatus.shared.bar
 
     // Hidden tabs stay in the TabView, since UIKit crashes when a removed tab comes back
     @State private var _visibleDefaultTabs = TabBarPreferences.shared.visibleTabs
@@ -72,19 +71,15 @@ struct ExtendedTabbarView: View {
         return .main(_visibleDefaultTabs.contains(fallback) ? fallback : _fallbackTab)
     }
 
-    private func _badgeCount(for tab: TabEnum) -> Int {
-        if tab == .library && _showSourcesUpdateBadge { return updateChecker.updateCount }
-        if tab == .tweaks { return _tweakManager.defaultInjectCount }
-        return 0
-    }
-
     var body: some View {
         TabView(selection: tabSelectionBinding) {
             ForEach(_tabPrefs.orderedTabs.placed, id: \.self) { placed in
-                Tab(placed.tab.title, systemImage: placed.tab.icon, value: TabSelection.main(placed.tab)) {
+                Tab(value: TabSelection.main(placed.tab)) {
                     TabEnum.view(for: placed.tab)
+                } label: {
+                    TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
                 }
-                .badge(_badgeCount(for: placed.tab))
+                .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                 .hidden(!_visibleDefaultTabs.contains(placed.tab))
             }
 
@@ -151,6 +146,7 @@ struct ExtendedTabbarView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .tabViewCustomization($customization)
+        .collapsesTabBar(_tabPrefs.collapses)
         .sheet(isPresented: $_isAddingPresenting) {
             SourcesAddView()
                 .adaptiveSheetSizing(phone: [.medium])

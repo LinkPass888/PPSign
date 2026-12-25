@@ -19,6 +19,7 @@ struct PPSignApp: App {
 
     @StateObject var downloadManager = DownloadManager.shared
     @StateObject private var tabSelection = TabSelectionObserver.shared
+    @StateObject private var downloadNavigator = DownloadsNavigator.shared
     @StateObject private var selfUpdate = SelfUpdateManager.shared
     let storage = Storage.shared
 
@@ -86,17 +87,18 @@ struct PPSignApp: App {
         WindowGroup {
             Group {
                 let downloadDisplayMode = UserDefaults.standard.string(forKey: "Feather.downloadDisplayMode") ?? "floating"
+                let downloadDisplay = DownloadDisplay(rawValue: downloadDisplayMode) ?? .floating
 
-                if downloadDisplayMode == "header" {
+                if downloadDisplay == .header {
                     VStack(spacing: 0) {
                         // Single animation point for header presence
-                        if !activeManualDownloads.isEmpty || !activeNonManualDownloads.isEmpty {
+                        if !downloadNavigator.isPageVisible, !activeManualDownloads.isEmpty || !activeNonManualDownloads.isEmpty {
                             downloadHeaderContent
                                 .transition(.move(edge: .top).combined(with: .opacity))
                                 .zIndex(1)
                         }
 
-                        if !downloadManager.failedDownloads.isEmpty {
+                        if !downloadNavigator.isPageVisible, !downloadManager.failedDownloads.isEmpty {
                             FailedDownloadsHeaderView(downloadManager: downloadManager)
                                 .transition(.move(edge: .top).combined(with: .opacity))
                                 .zIndex(1)
@@ -109,6 +111,10 @@ struct PPSignApp: App {
                     }
                     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: hasActiveDownloads)
                     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: downloadManager.failedDownloads.isEmpty)
+                } else if downloadDisplay == .off {
+                    VariedTabbarView()
+                        .environment(\.managedObjectContext, storage.context)
+                        .environmentObject(tabSelection)
                 } else {
                     ZStack {
                         VariedTabbarView()
@@ -177,6 +183,7 @@ struct PPSignApp: App {
                     SelfUpdateSheet(release: release)
                 }
             }
+            .sheet(item: $tabSelection.presentedTab) { $0.sheetPage }
         }
     }
 
@@ -205,7 +212,7 @@ struct PPSignApp: App {
 				TabSelectionObserver.shared.selectedTab = .sources
 				return
 			case "downloads":
-				TabSelectionObserver.shared.selectedTab = .library
+				TabSelectionObserver.shared.open(.downloads)
 				return
 			default:
 				break

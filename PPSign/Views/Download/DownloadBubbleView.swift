@@ -8,8 +8,15 @@
 import SwiftUI
 import Foundation
 
+enum DownloadBubble {
+	static let sizeKey = "PPSign.downloadBubbleSize"
+	static let defaultSize = 51.0
+	static let sizes = 40.0...72.0
+}
+
 struct DownloadBubbleOverlayContainer: View {
     @ObservedObject var downloadManager: DownloadManager
+    @ObservedObject private var _navigator = DownloadsNavigator.shared
     @State private var showOverlay = false
     private var isBubbleVisible: Bool {
         downloadManager.downloads.contains { download in
@@ -18,23 +25,25 @@ struct DownloadBubbleOverlayContainer: View {
     }
 
     var body: some View {
-        ZStack {
-            DownloadBubbleView(
-                downloadManager: downloadManager,
-                showOverlay: $showOverlay
-            )
-            .zIndex(1)
-            .transition(.scale(scale: 0.1).combined(with: .opacity))
-
-            if showOverlay {
-                DownloadOverlaySheetWrapper(
+        if !_navigator.isPageVisible {
+            ZStack {
+                DownloadBubbleView(
                     downloadManager: downloadManager,
-                    isPresented: $showOverlay
+                    showOverlay: $showOverlay
                 )
+                .zIndex(1)
+                .transition(.scale(scale: 0.1).combined(with: .opacity))
+
+                if showOverlay {
+                    DownloadOverlaySheetWrapper(
+                        downloadManager: downloadManager,
+                        isPresented: $showOverlay
+                    )
+                }
             }
+            // Animate only on active-count change, not every child update
+            .animation(.spring(response: 0.5, dampingFraction: 0.7), value: isBubbleVisible)
         }
-        // Animate only on active-count change, not every child update
-        .animation(.spring(response: 0.5, dampingFraction: 0.7), value: isBubbleVisible)
     }
 }
 
@@ -43,6 +52,7 @@ struct DownloadBubbleView: View {
     @Binding var showOverlay: Bool
     @StateObject private var model = DownloadsSummaryModel()
     @State private var dragAmount: CGPoint?
+    @AppStorage(DownloadBubble.sizeKey) private var _size = DownloadBubble.defaultSize
 
     private var activeDownloads: [Download] {
         downloadManager.downloads.filter { download in
@@ -115,11 +125,12 @@ struct DownloadBubbleView: View {
                                 }
                             }
                             .frame(width: 56, height: 56)
+                            .scaleEffect(_size / 56)
                         .contentShape(Circle())
                         .onTapGesture {
                             showOverlay = true
                         }
-                        .frame(width: 56, height: 56)
+                        .frame(width: _size, height: _size)
                         .padding(0)
                         .position(dragAmount ?? CGPoint(x: geometry.size.width - 40, y: geometry.size.height - 100))
                         .gesture(

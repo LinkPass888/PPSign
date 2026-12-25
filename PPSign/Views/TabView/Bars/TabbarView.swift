@@ -9,10 +9,9 @@ import SwiftUI
 struct TabbarView: View {
     // @ObservedObject (not @StateObject) so we share DownloadButtonView's instance
     @ObservedObject private var tabSelection = TabSelectionObserver.shared
-    @ObservedObject private var updateChecker = AppUpdateChecker.shared
-    @ObservedObject private var _tweakManager = TweakManager.shared
     @ObservedObject private var _tabPrefs = TabBarPreferences.shared
-    @AppStorage("Feather.showSourcesUpdateBadge") private var _showSourcesUpdateBadge: Bool = true
+    private let _badges = TabBadges()
+    @ObservedObject private var _downloads = DownloadStatus.shared.bar
 
     // This TabView resets every page when a tab comes or goes, so changes wait until Settings is left
     @State private var _heldTabs = TabBarPreferences.shared.visibleTabs.placed
@@ -33,24 +32,19 @@ struct TabbarView: View {
         )
     }
 
-    private func _badge(for tab: TabEnum) -> Int {
-        if tab == .library && _showSourcesUpdateBadge { return updateChecker.updateCount }
-        if tab == .tweaks { return _tweakManager.defaultInjectCount }
-        return 0
-    }
-
     var body: some View {
         TabView(selection: tabSelectionBinding) {
             ForEach(_tabs, id: \.self) { placed in
                 TabEnum.view(for: placed.tab)
                     .environmentObject(tabSelection)
                     .tabItem {
-                        Label(placed.tab.title, systemImage: placed.tab.icon)
+                        TabLabel(tab: placed.tab, status: _downloads.state, showsName: _tabPrefs.showsNames)
                     }
-                    .badge(_badge(for: placed.tab))
+                    .badge(_badges.count(for: placed.tab, downloads: _downloads.state))
                     .tag(placed.tab)
             }
         }
+        .collapsesTabBar(_tabPrefs.collapses)
         .onChange(of: tabSelection.selectedTab) { _ in _heldTabs = _tabPrefs.visibleTabs.placed }
     }
 }

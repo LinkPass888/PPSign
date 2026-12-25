@@ -37,7 +37,7 @@ struct DownloadRecordRow: View {
 
 			if record.canRetry {
 				_circleButton(.localized("Retry"), systemImage: "arrow.clockwise", tint: .accentColor) {
-					DownloadManager.shared.retry(record)
+					DownloadManager.shared.restart(record)
 				}
 			}
 
@@ -56,7 +56,7 @@ struct DownloadRecordRow: View {
 		.contextMenu {
 			if record.canRetry {
 				Button(.localized("Retry"), systemImage: "arrow.clockwise") {
-					DownloadManager.shared.retry(record)
+					DownloadManager.shared.restart(record)
 				}
 			}
 			if canShowInLibrary {

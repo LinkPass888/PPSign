@@ -129,7 +129,7 @@ final class AutoSignManager {
 }
 
 extension AutoSignManager {
-	enum Action: String, CaseIterable {
+	enum Action: String, CaseIterable, Codable {
 		case keep, sign, install
 
 		static var current: Self {

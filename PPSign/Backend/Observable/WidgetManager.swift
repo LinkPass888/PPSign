@@ -118,10 +118,12 @@ final class WidgetManager {
 			}
 			result.append(item)
 		}
-		for record in manager.recent {
+		for record in DownloadHistory.shared.records {
 			guard result.count < Self._maxDownloads else { break }
 			guard !result.contains(where: { $0.name == record.fileName }) else { continue }
-			result.append(.init(id: record.id, name: record.fileName, icon: nil, state: record.failed ? .failed : .finished))
+			let saved = DownloadHistory.shared.iconURL(for: record)
+			let icon = FileManager.default.fileExists(atPath: saved.path) ? saved : record.iconURL
+			result.append(.init(id: record.id, name: record.fileName, icon: await _icon(at: icon), state: record.failed ? .failed : .finished))
 		}
 		return result
 	}

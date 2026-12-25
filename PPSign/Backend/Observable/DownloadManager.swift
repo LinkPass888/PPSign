@@ -59,6 +59,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 	var backgroundTaskManager: BackgroundTaskManager?
 	private var importObservers: [String: AnyCancellable] = [:]
+	private var unfinishedObserver: AnyCancellable?
 	var progressUpdateTimer: Timer?
 
 	// `Any?` so the property carries no availability requirement (ActivityKit is 16.1+, app deploys to 16.0).
@@ -123,6 +124,15 @@ class DownloadManager: NSObject, ObservableObject {
 		_backgroundSession = URLSession(configuration: backgroundConfig, delegate: self, delegateQueue: nil)
 
 		requestNotificationPermissions()
+
+		recent = Array(DownloadHistory.shared.interrupted.prefix(Self.recentLimit))
+		removeUnusedResumeData()
+		unfinishedObserver = $downloads
+			.map { $0.map(\.id) }
+			.removeDuplicates()
+			.dropFirst()
+			.receive(on: DispatchQueue.main)
+			.sink { [weak self] _ in self?.saveUnfinished() }
 
 		NotificationCenter.default.addObserver(
 			self,
@@ -563,7 +573,7 @@ class DownloadManager: NSObject, ObservableObject {
 	
 	// MARK: - Public Methods
 	
-	func startDownload(from url: URL, id: String = UUID().uuidString, appName: String? = nil, appDescription: String? = nil, origin: AppOrigin? = nil) -> Download {
+	func startDownload(from url: URL, id: String = UUID().uuidString, appName: String? = nil, appDescription: String? = nil, origin: AppOrigin? = nil, resumes: Bool = false) -> Download {
         if let existingDownload = downloads.first(where: { $0.url == url }) {
             // Already downloading or unpacking/importing: reuse it instead of
             // replacing its task. Only a paused or queued/failed task resumes.
@@ -594,7 +604,10 @@ class DownloadManager: NSObject, ObservableObject {
 
 		request.setValue(UserAgentSettings.value(forSource: origin?.source), forHTTPHeaderField: "User-Agent")
 
-		let task = session.downloadTask(with: request)
+		let resumeData = resumes ? loadResumeData(for: download) : nil
+		removeResumeData(for: download)
+
+		let task = resumeData.map(session.downloadTask(withResumeData:)) ?? session.downloadTask(with: request)
 		download.task = task
 		task.priority = 1.0
 
@@ -921,7 +934,7 @@ class DownloadManager: NSObject, ObservableObject {
 		let action = download.action ?? .current
 		guard action != .keep else {
 			if isAppInBackground { sendCompletionNotification(for: download, status: "✅ \(String.localized("Added to Library"))") }
-			finishImport(of: download)
+			finishImport(of: download, app: app)
 			return
 		}
 
@@ -930,7 +943,8 @@ class DownloadManager: NSObject, ObservableObject {
 		download.isSigning = true
 
 		Task { @MainActor in
-			switch await AutoSignManager.shared.sign(app, installs: action == .install) {
+			let result = await AutoSignManager.shared.sign(app, installs: action == .install)
+			switch result {
 			case .success:
 				self.report(for: download, status: "✅ \(String.localized("Signed"))") {
 					Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
@@ -947,7 +961,8 @@ class DownloadManager: NSObject, ObservableObject {
 
 			self.objectWillChange.send()
 			download.isSigning = false
-			self.finishImport(of: download)
+			let signed: AppInfoPresentable? = try? result.get()
+			self.finishImport(of: download, outcome: signed == nil ? .imported : .signed, app: signed ?? app)
 		}
 	}
 
@@ -959,10 +974,11 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 	}
 
-	private func finishImport(of download: Download, error: Error? = nil) {
+	private func finishImport(of download: Download, outcome: DownloadRecord.Outcome = .imported, app: AppInfoPresentable? = nil, error: Error? = nil) {
 		download.isActive = false
 		endImport(for: download)
-		record(download, error: error)
+		removeResumeData(for: download)
+		record(download, outcome: error == nil ? outcome : .failed, error: error, app: app)
 
 		// Drop from activity tracking only once archiving completes (not on download finish).
 		if error == nil {
@@ -1045,6 +1061,7 @@ extension DownloadManager {
 			origin: AppUpdateChecker.shared.origin(for: app, source: source, version: version?.version)
 		)
 		download.action = action
+		download.iconURL = app.iconURL
 		return download
 	}
 }

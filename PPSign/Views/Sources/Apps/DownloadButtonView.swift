@@ -15,15 +15,34 @@ import CoreData
 class TabSelectionObserver: ObservableObject {
 	static let shared = TabSelectionObserver()
 	@Published var selectedTab: TabEnum = TabBarPreferences.shared.resolvedLaunchTab
+	/// A hidden tab something links to, shown as a sheet
+	@Published var presentedTab: TabEnum?
 	@Published var highlightedAppUUID: String?
 	@Published var sourcesRetapped: Bool = false
+
+	/// A sheet asked for while a menu was open never shows but stays set
+	var isSheetVisible = false
 	
 	private var highlightTimer: Timer?
+
+	func open(_ tab: TabEnum) {
+		if TabBarPreferences.shared.visibleTabs.contains(tab) {
+			presentedTab = nil
+			selectedTab = tab
+		} else if isSheetVisible {
+			presentedTab = tab
+		} else {
+			Presentation.afterDismiss { [self] in
+				presentedTab = nil
+				DispatchQueue.main.async { self.presentedTab = tab }
+			}
+		}
+	}
 	
 	func navigateToLibraryWithHighlight(uuid: String) {
 		highlightedAppUUID = uuid
 		DispatchQueue.main.async {
-			self.selectedTab = .library
+			self.open(.library)
 		}
 		
 		highlightTimer?.invalidate()

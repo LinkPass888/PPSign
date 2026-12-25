@@ -2,8 +2,8 @@
 //  TabBarSettingsView.swift
 //  PPSign
 //
-//  Reorder, hide, and pick the default launch tab. Backed by TabBarPreferences,
-//  which both tab bars read from.
+//  Reorder, hide, label, shrink-on-scroll and pick the default launch tab.
+//  Backed by TabBarPreferences, which both tab bars read from.
 //
 
 import SwiftUI
@@ -27,6 +27,24 @@ struct TabBarSettingsView: View {
 				.pickerStyle(.menu)
 			} footer: {
 				Text(.localized("Which tab the app opens to."))
+			}
+
+			NBSection(.localized("Labels")) {
+				Toggle(isOn: $_prefs.showsNames) {
+					Label(.localized("Show Names"), systemImage: "textformat")
+				}
+				.settingsAnchor(.localized("Show Names"))
+
+				if #available(iOS 26.0, *), TabBarPreferences.canCollapse {
+					Toggle(isOn: $_prefs.collapses) {
+						Label(.localized("Shrink While Scrolling"), systemImage: "arrow.down.right.and.arrow.up.left")
+					}
+					.settingsAnchor(.localized("Shrink While Scrolling"))
+				}
+			} footer: {
+				if let note = _prefs.delayNote {
+					Text(note)
+				}
 			}
 
 			NBSection(.localized("Tabs")) {
