@@ -13,14 +13,21 @@ struct SnapshotEntry: TimelineEntry {
 
 struct SnapshotProvider: TimelineProvider {
 	private static var _sample: SnapshotEntry {
-		SnapshotEntry(
-			date: .now,
+		let now = Date()
+		let apps: [WidgetSnapshot.AppleID] = [
+			.init(name: "PPSign", bundleID: "com.linkpass.ppsign", expiration: now.addingTimeInterval(7 * 86400)),
+			.init(name: "Orbiter", bundleID: "com.linkpass.orbiter", expiration: now.addingTimeInterval(5 * 86400)),
+			.init(name: "Spotify", bundleID: "com.spotify.client", expiration: now.addingTimeInterval(2 * 86400))
+		]
+		return SnapshotEntry(
+			date: now,
 			snapshot: WidgetSnapshot(
-				appleID: .init(name: "PPSign", bundleID: "com.linkpass.ppsign", expiration: .now + 6 * 86400),
+				appleID: apps.first,
+				appleIDApps: apps,
 				updates: ["Orbiter", "Spotify", "YouTube"].map { .init(id: $0, name: $0, version: "2.0") },
 				updateCount: 3,
 				downloads: [
-					.init(id: "1", name: "Orbiter", state: .running, start: .now - 40, end: .now + 60),
+					.init(id: "1", name: "Orbiter", state: .running, start: now - 40, end: now + 60),
 					.init(id: "2", name: "Spotify", state: .finished)
 				]
 			)

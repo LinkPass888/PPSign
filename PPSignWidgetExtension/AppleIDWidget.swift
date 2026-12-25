@@ -12,10 +12,12 @@ struct AppleIDWidget: Widget {
 	}
 
 	var body: some WidgetConfiguration {
-		// Same kind as the old certificate widget, so a widget already on a
-		// Home Screen turns into this one instead of disappearing.
-		StaticConfiguration(kind: "certificate", provider: SnapshotProvider()) { entry in
-			AppleIDWidgetView(status: AppleIDStatus(entry))
+		// A new kind: WidgetKit and SpringBoard cache a widget's gallery title
+		// and subtitle by kind, so the old "certificate" kind kept showing the
+		// retired 「证书」 wording after the rename. Widgets already placed under
+		// the old kind stop updating and have to be added again.
+		StaticConfiguration(kind: "appleID", provider: SnapshotProvider()) { entry in
+			AppleIDWidgetView(entry: entry)
 				.widgetSurface()
 				.widgetURL(WidgetLink.library)
 		}
@@ -31,14 +33,17 @@ struct AppleIDStatus {
 	let isExpired: Bool
 
 	init(_ entry: SnapshotEntry) {
-		let appleID = entry.snapshot.appleID
+		self.init(appleID: entry.snapshot.appleID, date: entry.date)
+	}
+
+	init(appleID: WidgetSnapshot.AppleID?, date: Date) {
 		self.appleID = appleID
 		guard let appleID else {
 			days = 0
 			isExpired = false
 			return
 		}
-		let interval = appleID.expiration.timeIntervalSince(entry.date)
+		let interval = appleID.expiration.timeIntervalSince(date)
 		isExpired = interval <= 0
 		// Same whole-day rounding as the library's expiry capsule: the interval
 		// rounded to the nearest day, and under a day or passed reads 0.
@@ -100,8 +105,18 @@ struct AppleIDRing: View {
 }
 
 private struct AppleIDWidgetView: View {
-	let status: AppleIDStatus
+	let entry: SnapshotEntry
 	@Environment(\.widgetFamily) private var _family
+
+	private var _status: AppleIDStatus { AppleIDStatus(entry) }
+
+	/// Every Apple ID app, soonest expiry first. A snapshot saved before the
+	/// list existed only carries the single `appleID`.
+	private var _statuses: [AppleIDStatus] {
+		let snapshot = entry.snapshot
+		let apps = snapshot.appleIDApps.isEmpty ? (snapshot.appleID.map { [$0] } ?? []) : snapshot.appleIDApps
+		return apps.map { AppleIDStatus(appleID: $0, date: entry.date) }
+	}
 
 	var body: some View {
 		switch _family {
@@ -114,51 +129,79 @@ private struct AppleIDWidgetView: View {
 	}
 
 	private var _title: some View {
-		Text(status.title)
+		Text(_status.title)
 			.font(.footnote.weight(.semibold))
-			.foregroundStyle(status.isExpired ? AnyShapeStyle(status.tint) : AnyShapeStyle(.secondary))
+			.foregroundStyle(_status.isExpired ? AnyShapeStyle(_status.tint) : AnyShapeStyle(.secondary))
 			.lineLimit(1)
 			.minimumScaleFactor(0.8)
 	}
 
 	private var _small: some View {
 		VStack(spacing: 10) {
-			AppleIDRing(status: status)
+			AppleIDRing(status: _status)
 			_title
 		}
 	}
 
 	private var _medium: some View {
-		HStack(spacing: 20) {
-			AppleIDRing(status: status).aspectRatio(1, contentMode: .fit)
-			VStack(alignment: .leading, spacing: 4) {
-				if let appleID = status.appleID {
-					_title
-					Text(appleID.name)
-						.font(.headline)
-						.lineLimit(2)
-					Text(appleID.expiration, format: .dateTime.day().month().year())
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
-				} else {
-					Text("No Apple ID Apps").font(.headline)
-					Text("Open PPSign to update this widget.")
-						.font(.subheadline)
-						.foregroundStyle(.secondary)
-				}
+		VStack(alignment: .leading, spacing: 5) {
+			_mediumHeader
+			if _statuses.isEmpty {
+				_empty
+			} else {
+				_mediumRows
 			}
-			.frame(maxWidth: .infinity, alignment: .leading)
 		}
 	}
 
+	private var _mediumHeader: some View {
+		HStack(spacing: 5) {
+			Image(systemName: "person.crop.circle.fill")
+				.font(.caption)
+				.foregroundStyle(.secondary)
+			Text("Apple ID")
+				.font(.footnote.weight(.semibold))
+				.foregroundStyle(.secondary)
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+			Spacer(minLength: 4)
+			if _statuses.count > 3 {
+				Text(verbatim: "+\(_statuses.count - 3)")
+					.font(.caption.weight(.semibold))
+					.foregroundStyle(.secondary)
+					.monospacedDigit()
+			}
+		}
+	}
+
+	private var _mediumRows: some View {
+		let statuses = _statuses
+		return VStack(alignment: .leading, spacing: statuses.count >= 3 ? 4 : 12) {
+			ForEach(Array(statuses.prefix(3)).indices, id: \.self) { index in
+				AppleIDRow(status: statuses[index])
+			}
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+	}
+
+	private var _empty: some View {
+		VStack(alignment: .leading, spacing: 3) {
+			Text("No Apple ID Apps").font(.headline)
+			Text("Open PPSign to update this widget.")
+				.font(.subheadline)
+				.foregroundStyle(.secondary)
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+	}
+
 	private var _circular: some View {
-		Gauge(value: status.fraction) {
+		Gauge(value: _status.fraction) {
 			Image(systemName: "person.crop.circle")
 		} currentValueLabel: {
-			if status.isExpired {
+			if _status.isExpired {
 				Image(systemName: "xmark")
 			} else {
-				Text(verbatim: status.appleID == nil ? "–" : "\(status.days)")
+				Text(verbatim: _status.appleID == nil ? "–" : "\(_status.days)")
 			}
 		}
 		.gaugeStyle(.accessoryCircularCapacity)
@@ -167,11 +210,11 @@ private struct AppleIDWidgetView: View {
 	private var _rectangular: some View {
 		VStack(alignment: .leading, spacing: 1) {
 			Label("Apple ID", systemImage: "person.crop.circle.fill").font(.headline).widgetAccentable()
-			if let appleID = status.appleID {
+			if let appleID = _status.appleID {
 				Text(appleID.name).lineLimit(1)
 				HStack(spacing: 4) {
-					Text(status.title)
-					if !status.isExpired { Text(verbatim: "\(status.days)").monospacedDigit().fontWeight(.semibold) }
+					Text(_status.title)
+					if !_status.isExpired { Text(verbatim: "\(_status.days)").monospacedDigit().fontWeight(.semibold) }
 				}
 				.foregroundStyle(.secondary)
 			} else {
@@ -183,13 +226,97 @@ private struct AppleIDWidgetView: View {
 
 	private var _inline: some View {
 		Label {
-			if status.isExpired || status.appleID == nil {
-				Text(status.title)
+			if _status.isExpired || _status.appleID == nil {
+				Text(_status.title)
 			} else {
-				Text(status.title) + Text(verbatim: ": \(status.days)")
+				Text(_status.title) + Text(verbatim: ": \(_status.days)")
 			}
 		} icon: {
 			Image(systemName: "person.crop.circle")
 		}
+	}
+}
+
+/// One line of the medium widget: a small day ring, the app name and expiry
+/// date, and the days left (or Expired) in the same colour as the ring.
+private struct AppleIDRow: View {
+	let status: AppleIDStatus
+
+	var body: some View {
+		HStack(spacing: 9) {
+			AppleIDMiniRing(status: status)
+			if let appleID = status.appleID {
+				VStack(alignment: .leading, spacing: 0) {
+					Text(appleID.name)
+						.font(.caption.weight(.semibold))
+						.lineLimit(1)
+						.truncationMode(.tail)
+					Text(appleID.expiration, format: .dateTime.month(.abbreviated).day())
+						.font(.caption2)
+						.foregroundStyle(.secondary)
+						.lineLimit(1)
+				}
+			}
+			Spacer(minLength: 6)
+			if status.appleID != nil {
+				_daysLeft
+			}
+		}
+	}
+
+	@ViewBuilder
+	private var _daysLeft: some View {
+		if status.isExpired {
+			Text("Expired")
+				.font(.caption.weight(.semibold))
+				.foregroundStyle(status.tint)
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+		} else if status.days == 1 {
+			Text("1 Day")
+				.font(.caption.weight(.semibold))
+				.foregroundStyle(status.tint)
+				.monospacedDigit()
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+		} else {
+			Text("\(status.days) Days")
+				.font(.caption.weight(.semibold))
+				.foregroundStyle(status.tint)
+				.monospacedDigit()
+				.lineLimit(1)
+				.minimumScaleFactor(0.8)
+		}
+	}
+}
+
+private struct AppleIDMiniRing: View {
+	let status: AppleIDStatus
+
+	var body: some View {
+		ZStack {
+			Circle().stroke(status.tint.opacity(0.22), lineWidth: 3)
+			if status.fraction > 0 {
+				Circle()
+					.trim(from: 0, to: status.fraction)
+					.stroke(status.tint, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+					.rotationEffect(.degrees(-90))
+					.widgetAccentable()
+			}
+			if status.isExpired {
+				Image(systemName: "xmark")
+					.font(.system(size: 9, weight: .bold))
+					.foregroundStyle(status.tint)
+			} else {
+				Text(verbatim: "\(status.days)")
+					.font(.system(size: 11, weight: .bold, design: .rounded))
+					.monospacedDigit()
+					.foregroundStyle(status.tint)
+					.minimumScaleFactor(0.6)
+					.lineLimit(1)
+					.padding(.horizontal, 3)
+			}
+		}
+		.frame(width: 26, height: 26)
 	}
 }

@@ -6,11 +6,13 @@
 import Foundation
 
 struct WidgetSnapshot: Codable, Equatable {
-	/// The Apple ID signed app whose 7-day profile ends first.
-	struct AppleID: Codable, Equatable {
+	/// An Apple ID signed app and when its 7-day profile ends.
+	struct AppleID: Codable, Equatable, Identifiable {
 		var name: String
 		var bundleID: String
 		var expiration: Date
+
+		var id: String { bundleID }
 	}
 
 	struct Update: Codable, Equatable, Identifiable {
@@ -35,9 +37,13 @@ struct WidgetSnapshot: Codable, Equatable {
 		var isActive: Bool { state != .finished && state != .failed }
 	}
 
-	/// Optional, so a snapshot saved before the switch to Apple ID (with the
-	/// old `certificate` key) still decodes.
+	/// The Apple ID signed app whose profile ends first, for the widgets that
+	/// show one. Optional, so a snapshot saved before the switch to Apple ID
+	/// (with the old `certificate` key) still decodes.
 	var appleID: AppleID?
+	/// Every Apple ID signed app, soonest expiry first. Absent in snapshots
+	/// saved before this list existed; decoding then falls back to `appleID`.
+	var appleIDApps: [AppleID] = []
 	var updates: [Update] = []
 	var updateCount = 0
 	var downloads: [Download] = []
@@ -58,5 +64,32 @@ struct WidgetSnapshot: Codable, Equatable {
 	func save() {
 		guard let data = try? JSONEncoder().encode(self) else { return }
 		Self._files.forEach { try? data.write(to: $0, options: .atomic) }
+	}
+}
+
+extension WidgetSnapshot {
+	private enum CodingKeys: String, CodingKey {
+		case appleID, appleIDApps, updates, updateCount, downloads
+	}
+
+	init(from decoder: Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		let single = try container.decodeIfPresent(AppleID.self, forKey: .appleID)
+		appleID = single
+		// A snapshot saved before the app list only stored the soonest one.
+		appleIDApps = try container.decodeIfPresent([AppleID].self, forKey: .appleIDApps)
+			?? single.map { [$0] } ?? []
+		updates = try container.decodeIfPresent([Update].self, forKey: .updates) ?? []
+		updateCount = try container.decodeIfPresent(Int.self, forKey: .updateCount) ?? 0
+		downloads = try container.decodeIfPresent([Download].self, forKey: .downloads) ?? []
+	}
+
+	func encode(to encoder: Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encodeIfPresent(appleID, forKey: .appleID)
+		try container.encode(appleIDApps, forKey: .appleIDApps)
+		try container.encode(updates, forKey: .updates)
+		try container.encode(updateCount, forKey: .updateCount)
+		try container.encode(downloads, forKey: .downloads)
 	}
 }

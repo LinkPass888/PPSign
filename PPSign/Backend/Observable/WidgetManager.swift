@@ -73,7 +73,9 @@ final class WidgetManager {
 		let old = WidgetSnapshot.load()
 		var new = old ?? WidgetSnapshot()
 
-		new.appleID = _appleID()
+		let appleIDApps = _appleIDApps()
+		new.appleIDApps = appleIDApps
+		new.appleID = appleIDApps.first
 
 		// Nothing is known about updates until the repositories are in
 		if !SourcesViewModel.shared.sources.isEmpty {
@@ -101,10 +103,11 @@ final class WidgetManager {
 	/// How long an Apple ID provisioning profile lasts.
 	private static let _profileLifetime: TimeInterval = 7 * 24 * 3600
 
-	/// The Apple ID signed app whose profile ends first. A signed record with
-	/// no certificate was signed with the Apple ID; the device enumeration adds
-	/// installed apps and their real profile expiry when there is one.
-	private func _appleID() -> WidgetSnapshot.AppleID? {
+	/// Every Apple ID signed app, the one whose profile ends first at the front.
+	/// A signed record with no certificate was signed with the Apple ID; the
+	/// device enumeration adds installed apps and their real profile expiry when
+	/// there is one.
+	private func _appleIDApps() -> [WidgetSnapshot.AppleID] {
 		struct Candidate {
 			var name: String
 			var bundleID: String
@@ -150,8 +153,14 @@ final class WidgetManager {
 			add(name: app.name, bundleID: app.bundleID, expiration: expiration)
 		}
 
-		guard let first = candidates.values.min(by: { $0.expiration < $1.expiration }) else { return nil }
-		return WidgetSnapshot.AppleID(name: first.name, bundleID: first.bundleID, expiration: first.expiration)
+		// Tie-break by bundle ID so equal expiries keep a stable order and do not
+		// look changed and trigger needless widget reloads.
+		return candidates.values
+			.sorted { lhs, rhs in
+				if lhs.expiration != rhs.expiration { return lhs.expiration < rhs.expiration }
+				return lhs.bundleID < rhs.bundleID
+			}
+			.map { WidgetSnapshot.AppleID(name: $0.name, bundleID: $0.bundleID, expiration: $0.expiration) }
 	}
 
 	/// `<bundleID>.<TeamID>` back to the bundle ID the app was signed from.
