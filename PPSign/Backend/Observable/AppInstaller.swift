@@ -9,6 +9,45 @@ import Combine
 import Foundation
 import SwiftUI
 
+/// A setup problem the user can fix in Settings → Installation before an
+/// idevice install can run.
+enum InstallSetupIssue: Equatable {
+	case pairingMissing
+	case loopbackNotConnected(installed: Bool)
+
+	var message: String {
+		switch self {
+		case .pairingMissing:
+			.localized("No pairing file found. Go to Settings → Installation to import or create one.")
+		case .loopbackNotConnected(let installed):
+			installed ? LoopbackVPN.notConnectedMessage : LoopbackVPN.notInstalledMessage
+		}
+	}
+
+	/// Settings row to land on in Settings → Installation.
+	var settingsAnchor: String {
+		switch self {
+		case .pairingMissing: .localized("Pairing")
+		case .loopbackNotConnected: .localized("Loopback")
+		}
+	}
+}
+
+struct InstallSetupError: LocalizedError {
+	let issue: InstallSetupIssue
+	var errorDescription: String? { issue.message }
+}
+
+extension InstallSetupIssue {
+	/// Closes the failed install and opens Settings → Installation at the row
+	/// that fixes the problem.
+	@MainActor
+	func openInstallationSettings() {
+		TabSelectionObserver.shared.openSettings(.installation, focus: settingsAnchor)
+		InstallQueue.shared.clear()
+	}
+}
+
 @MainActor
 final class AppInstaller: ObservableObject {
 	enum Outcome {
@@ -22,6 +61,7 @@ final class AppInstaller: ObservableObject {
 
 	@Published var fallbackPage: URL?
 	@Published private(set) var isAwaitingVPN = false
+	@Published private(set) var setupIssue: InstallSetupIssue?
 
 	private let _isSharing: Bool
 	private var _installationMethod: Int
@@ -93,6 +133,7 @@ final class AppInstaller: ObservableObject {
 	func start(remaining: Int = 1, completion: @escaping (Result<Outcome, Error>) -> Void) {
 		guard _completion == nil, !_hasFinished else { return }
 		_completion = completion
+		setupIssue = nil
 
 		guard _isSharing || app.identifier != Bundle.main.bundleIdentifier! || _installationMethod == 1 else {
 			_finish(.failure(Self.error(.localized("You cannot update '%@' with itself, please switch the installation method to idevice or use an alternative tool.", arguments: Bundle.main.name))))
@@ -144,6 +185,12 @@ final class AppInstaller: ObservableObject {
 		defer { keepAlive.stop() }
 
 		do {
+			// Fail fast on a missing pairing file instead of packaging first; a
+			// mobile-data install may still fall back to Server, which needs none.
+			if !_isSharing, _installationMethod == 1,
+			   !(await LoopbackVPN.isBlockedOnMobileData()) {
+				try _requirePairingFile()
+			}
 			let (packageUrl, exported) = try await _package()
 
 			guard !_isSharing else {
@@ -165,6 +212,7 @@ final class AppInstaller: ObservableObject {
 			}
 		} catch {
 			_progressTask?.cancel()
+			if let setup = error as? InstallSetupError { setupIssue = setup.issue }
 			_finish(.failure(error))
 		}
 	}
@@ -172,8 +220,15 @@ final class AppInstaller: ObservableObject {
 	/// - Returns: False when mobile data blocks IDevice installs
 	private func _connect() async throws -> Bool {
 		if await LoopbackVPN.isBlockedOnMobileData() { return false }
+		try _requirePairingFile()
 		try await _awaitLoopbackVPN()
 		return true
+	}
+
+	private func _requirePairingFile() throws {
+		guard HeartbeatManager.hasAnyPairingFile() else {
+			throw InstallSetupError(issue: .pairingMissing)
+		}
 	}
 
 	private func _switchToServer() throws {
@@ -188,18 +243,16 @@ final class AppInstaller: ObservableObject {
 	}
 
 	private func _awaitLoopbackVPN() async throws {
-		guard LoopbackVPN.shouldAutoConnect else { return }
-		if !LoopbackVPN.isTunnelUp {
-			let direct = await Task.detached(priority: .utility) {
-				HeartbeatManager.shared.shouldUseDirectLockdown()
-			}.value
-			if direct { return }
+		// Direct lockdown (Classic pairing over Wi-Fi/hotspot) needs no tunnel;
+		// don't report a VPN problem when it answers.
+		if await LoopbackVPN.isRouteAvailable() { return }
+
+		if LoopbackVPN.isAutoConnectEnabled {
+			isAwaitingVPN = true
+			defer { isAwaitingVPN = false }
+			if await LoopbackVPN.ensureConnected() { return }
 		}
-		isAwaitingVPN = true
-		defer { isAwaitingVPN = false }
-		guard await LoopbackVPN.ensureConnected() else {
-			throw Self.error(LoopbackVPN.notConnectedMessage)
-		}
+		throw InstallSetupError(issue: .loopbackNotConnected(installed: LoopbackVPN.isAppInstalled))
 	}
 
 	private func _package() async throws -> (package: URL, exported: URL?) {

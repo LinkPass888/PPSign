@@ -2400,94 +2400,6 @@
         }
       }
     },
-    "No pairing file yet. Pair this device or import a pairing file in Advanced first." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ペアリングファイルがまだありません。「詳細」でペアリングするか、ファイルを読み込んでください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No pairing file yet. Pair this device or import a pairing file in Advanced first."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还没有配对文件。请先在「高级」中配对本机或导入配对文件。"
-          }
-        }
-      }
-    },
     "Device connection failed (code %lld). Pair this device in Advanced and turn on the loopback tunnel." : {
       "localizations" : {
         "ar" : {
@@ -3990,95 +3902,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "点按返回 PPSign。"
-          }
-        }
-      }
-    },
-    "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice 更新にはペアリングファイルが必要です。「詳細」で設定するか、インストール方法をサーバーに戻してください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "IDevice 更新需要配对文件。在「高级」里设置，或把安装方式切回服务器。"
           }
         }
       }
@@ -112911,95 +112734,6 @@
         }
       }
     },
-    "LocalDevVPN isn't connected. Connect it and try again." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN غير متصل. قم بتوصيله ثم حاول مجددًا."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN není připojena. Připojte ji a zkuste to znovu."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN ist nicht verbunden. Verbinde es und versuche es erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN isn't connected. Connect it and try again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN no está conectado. Conéctalo e inténtalo de nuevo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN n'est pas connecté. Connectez-le et réessayez."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN tidak terhubung. Hubungkan lalu coba lagi."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN non è connesso. Connettilo e riprova."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPNが接続されていません。接続してからもう一度お試しください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN nie jest połączony. Połącz go i spróbuj ponownie."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN не подключён. Подключите его и повторите попытку."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN bağlı değil. Bağlayıp tekrar deneyin."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN chưa kết nối. Hãy kết nối rồi thử lại."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN 未连接。请连接后重试。"
-          }
-        }
-      }
-    },
     "Auto-Connect LocalDevVPN" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -126501,95 +126235,6 @@
         }
       }
     },
-    "Add a loopback tunnel: in WireGuard, tap + and create a tunnel whose peer routes %@/32 back to this device, or import a loopback configuration file." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أضف نفق loopback: في WireGuard، اضغط + وأنشئ نفقًا يوجّه نظيره %@/32 عودةً إلى هذا الجهاز، أو استورد ملف إعداد loopback."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Přidejte loopback tunel: ve WireGuard klepněte na + a vytvořte tunel, jehož peer směruje %@/32 zpět na toto zařízení, nebo importujte konfigurační soubor loopbacku."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fügen Sie einen Loopback-Tunnel hinzu: Tippen Sie in WireGuard auf + und erstellen Sie einen Tunnel, dessen Peer %@/32 zurück zu diesem Gerät routet, oder importieren Sie eine Loopback-Konfigurationsdatei."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add a loopback tunnel: in WireGuard, tap + and create a tunnel whose peer routes %@/32 back to this device, or import a loopback configuration file."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade un túnel loopback: en WireGuard, toca + y crea un túnel cuyo par enrute %@/32 de vuelta a este dispositivo, o importa un archivo de configuración loopback."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez un tunnel loopback : dans WireGuard, touchez + et créez un tunnel dont le pair route %@/32 vers cet appareil, ou importez un fichier de configuration loopback."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tambahkan tunnel loopback: di WireGuard, ketuk + dan buat tunnel yang peer-nya mengarahkan %@/32 kembali ke perangkat ini, atau impor file konfigurasi loopback."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi un tunnel loopback: in WireGuard, tocca + e crea un tunnel il cui peer instrada %@/32 verso questo dispositivo, oppure importa un file di configurazione loopback."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ループバックトンネルを追加：WireGuardで「+」をタップし、ピアが%@/32をこのデバイスへ戻すようルーティングするトンネルを作成するか、ループバック設定ファイルをインポートしてください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dodaj tunel loopback: w WireGuard stuknij + i utwórz tunel, którego peer kieruje %@/32 z powrotem do tego urządzenia, lub zaimportuj plik konfiguracji loopback."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавьте loopback-туннель: в WireGuard нажмите + и создайте туннель, чей пир маршрутизирует %@/32 обратно на это устройство, или импортируйте файл конфигурации loopback."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bir loopback tüneli ekleyin: WireGuard'da + düğmesine dokunun ve eşi %@/32 adresini bu cihaza geri yönlendiren bir tünel oluşturun veya bir loopback yapılandırma dosyası içe aktarın."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Thêm tunnel loopback: trong WireGuard, chạm + và tạo tunnel có peer định tuyến %@/32 trở lại thiết bị này, hoặc nhập tệp cấu hình loopback."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加回环隧道：在 WireGuard 中点击 + 新建隧道，把 %@/32 的流量路由回本机，或直接导入回环配置文件。"
-          }
-        }
-      }
-    },
     "Device IP" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -126675,273 +126320,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设备 IP"
-          }
-        }
-      }
-    },
-    "Get WireGuard" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "احصل على WireGuard"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Získat WireGuard"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard holen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Get WireGuard"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obtener WireGuard"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obtenir WireGuard"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dapatkan WireGuard"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ottieni WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuardを入手"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pobierz WireGuard"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Получить WireGuard"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard'ı Al"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tải WireGuard"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "获取 WireGuard"
-          }
-        }
-      }
-    },
-    "Install WireGuard from the App Store." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ثبّت WireGuard من App Store."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nainstalujte WireGuard z App Store."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installieren Sie WireGuard aus dem App Store."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Install WireGuard from the App Store."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Instala WireGuard desde la App Store."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installez WireGuard depuis l’App Store."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Instal WireGuard dari App Store."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installa WireGuard dall’App Store."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "App StoreからWireGuardをインストールしてください。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zainstaluj WireGuard z App Store."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Установите WireGuard из App Store."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard'ı App Store'dan yükleyin."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cài đặt WireGuard từ App Store."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "从 App Store 安装 WireGuard。"
-          }
-        }
-      }
-    },
-    "Keep Wi-Fi on while pairing, installing, or refreshing. Pure cellular and this device's own hotspot do not work." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أبقِ Wi-Fi مفعّلًا أثناء الاقتران أو التثبيت أو التحديث. لا تعمل البيانات الخلوية وحدها ولا نقطة اتصال هذا الجهاز."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Během párování, instalace nebo obnovování nechte Wi-Fi zapnutou. Samotná mobilní data ani hotspot tohoto zařízení nefungují."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lassen Sie Wi-Fi beim Koppeln, Installieren oder Aktualisieren eingeschaltet. Reines Mobilfunknetz und der eigene Hotspot dieses Geräts funktionieren nicht."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keep Wi-Fi on while pairing, installing, or refreshing. Pure cellular and this device's own hotspot do not work."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mantén el Wi-Fi activado al emparejar, instalar o actualizar. Los datos móviles solos y el punto de acceso de este dispositivo no funcionan."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gardez le Wi-Fi activé pendant le jumelage, l’installation ou l’actualisation. Les données cellulaires seules et le partage de connexion de cet appareil ne fonctionnent pas."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tetap nyalakan Wi-Fi saat memasangkan, menginstal, atau menyegarkan. Seluler saja dan hotspot perangkat ini sendiri tidak berfungsi."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mantieni il Wi-Fi attivo durante abbinamento, installazione o aggiornamento. La sola rete cellulare e l’hotspot di questo dispositivo non funzionano."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ペアリング、インストール、更新の間はWi-Fiをオンにしてください。モバイルデータのみや、このデバイス自身のテザリングでは動作しません。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podczas parowania, instalowania lub odświeżania pozostaw Wi-Fi włączone. Sama sieć komórkowa ani hotspot tego urządzenia nie zadziałają."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Держите Wi-Fi включённым при сопряжении, установке или обновлении. Только мобильная сеть и собственная точка доступа этого устройства не подойдут."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eşleştirme, yükleme veya yenileme sırasında Wi-Fi'ı açık tutun. Yalnızca hücresel veri ve bu cihazın kendi kişisel erişim noktası çalışmaz."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Giữ Wi-Fi bật khi ghép nối, cài đặt hoặc làm mới. Chỉ dùng dữ liệu di động và điểm phát sóng của chính thiết bị này sẽ không hoạt động."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用回环隧道时请保持 Wi-Fi 开启，仅蜂窝网络不可用。"
           }
         }
       }
@@ -128099,184 +127477,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "回环隧道用于未导入 Classic 配对文件或需要走回环通道时连接本机，需要连接 Wi-Fi。导入 Classic 配对文件后，安装、刷新、读取应用和启用 JIT 均可直接连接本机，无需开启 VPN。启用 JIT 前会自动检查、按需下载并挂载开发者磁盘映像（Cryptex）。"
-          }
-        }
-      }
-    },
-    "Turn the tunnel on. The Loopback status above should switch to On." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فعّل النفق. يجب أن تتحول حالة Loopback أعلاه إلى تشغيل."
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zapněte tunel. Stav loopbacku výše by se měl přepnout na Zapnuto."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schalten Sie den Tunnel ein. Der Loopback-Status oben sollte auf Ein wechseln."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn the tunnel on. The Loopback status above should switch to On."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activa el túnel. El estado de loopback de arriba debería cambiar a Activado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activez le tunnel. Le statut loopback ci-dessus devrait passer à Activé."
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nyalakan tunnel. Status Loopback di atas seharusnya berubah menjadi Aktif."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attiva il tunnel. Lo stato loopback sopra dovrebbe passare ad Attivato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "トンネルをオンにしてください。上のループバックステータスがオンに切り替わるはずです。"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Włącz tunel. Powyższy status loopback powinien zmienić się na Włączone."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Включите туннель. Статус loopback выше должен смениться на Вкл."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tüneli açın. Yukarıdaki Loopback durumu Açık olarak değişmelidir."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bật tunnel. Trạng thái Loopback ở trên sẽ chuyển thành Bật."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开隧道后，上方的回环状态应变为“开启”。"
-          }
-        }
-      }
-    },
-    "WireGuard Loopback" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard Loopback"
-          }
-        },
-        "cs" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loopback WireGuard"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard-Loopback"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard Loopback"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loopback de WireGuard"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loopback WireGuard"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loopback WireGuard"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loopback WireGuard"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuardループバック"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loopback WireGuard"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard Loopback"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard Loopback"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Loopback WireGuard"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WireGuard 回环"
           }
         }
       }
@@ -134169,22 +133369,6 @@
         }
       }
     },
-    "Device IP and the WireGuard loopback guide." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Device IP and the WireGuard loopback guide."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "设备 IP 与 WireGuard 回环指南。"
-          }
-        }
-      }
-    },
     "Installs directly with a pairing file. Reliable, and needs no SSL certificate." : {
       "localizations" : {
         "en" : {
@@ -134229,6 +133413,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "管理配对与回环"
+          }
+        }
+      }
+    },
+    "No pairing file found. Go to Settings → Installation to import or create one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No pairing file found. Go to Settings → Installation to import or create one."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到配对文件，请前往「设置 → 安装」导入或生成配对文件。"
+          }
+        }
+      }
+    },
+    "The loopback VPN isn't connected. Turn on LocalDevVPN, or go to Settings → Installation to check the loopback status." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The loopback VPN isn't connected. Turn on LocalDevVPN, or go to Settings → Installation to check the loopback status."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前未连接回环 VPN。请先开启 LocalDevVPN，或前往「设置 → 安装」检查回环状态。"
+          }
+        }
+      }
+    },
+    "The loopback VPN isn't connected and LocalDevVPN isn't installed. Install and turn on LocalDevVPN, or go to Settings → Installation to check the loopback status." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The loopback VPN isn't connected and LocalDevVPN isn't installed. Install and turn on LocalDevVPN, or go to Settings → Installation to check the loopback status."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前未连接回环 VPN，且未安装 LocalDevVPN。请安装并开启 LocalDevVPN，或前往「设置 → 安装」检查回环状态。"
+          }
+        }
+      }
+    },
+    "Set the device loopback IP address." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set the device loopback IP address."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置本机的回环 IP 地址。"
+          }
+        }
+      }
+    },
+    "Open Installation Settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Installation Settings"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开安装设置"
           }
         }
       }

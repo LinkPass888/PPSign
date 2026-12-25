@@ -15,6 +15,7 @@ import Darwin
 struct SettingsView: View {
     @AppStorage(Storage.selectedCertificateKey) private var _storedSelectedCert: String = ""
     @ObservedObject private var _selfUpdate = SelfUpdateManager.shared
+    @ObservedObject private var _tabSelection = TabSelectionObserver.shared
     @Environment(\.horizontalSizeClass) private var _sizeClass
 
     // MARK: Fetch
@@ -31,6 +32,7 @@ struct SettingsView: View {
 
     @State private var _search = ""
     @State private var _route: SettingsRoute? = SettingsRoute(page: .about)
+    @State private var _path: [SettingsRoute] = []
 
     private var _pageMatches: [SettingsPage] {
         SettingsPage.allCases.filter { $0.title.localizedCaseInsensitiveContains(_search) }
@@ -46,23 +48,47 @@ struct SettingsView: View {
     
     // MARK: Body
     var body: some View {
-        if _sizeClass == .regular {
-            NavigationSplitView {
-                _list
-                    .navigationTitle(.localized("Settings"))
-                    .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
-            } detail: {
-                NavigationStack {
-                    if let route = _route { _destination(route) }
+        Group {
+            if _sizeClass == .regular {
+                NavigationSplitView {
+                    _list
+                        .navigationTitle(.localized("Settings"))
+                        .navigationSplitViewColumnWidth(min: 300, ideal: 360, max: 420)
+                } detail: {
+                    NavigationStack {
+                        if let route = _route { _destination(route) }
+                    }
+                    .id(_route)
                 }
-                .id(_route)
+                .onChange(of: _route) { _ in UIApplication.shared.endEditing() }
+            } else {
+                NavigationStack(path: $_path) {
+                    _list
+                        .navigationTitle(.localized("Settings"))
+                        .navigationDestination(for: SettingsRoute.self, destination: _destination)
+                }
             }
-            .onChange(of: _route) { _ in UIApplication.shared.endEditing() }
+        }
+        .onChange(of: _tabSelection.pendingSettingsRoute) { route in
+            _applyPendingRoute(route)
+        }
+        .onAppear {
+            _applyPendingRoute(_tabSelection.pendingSettingsRoute)
+        }
+    }
+
+    /// Handles a navigation request from elsewhere (e.g. an install setup alert)
+    /// in both the split view and the compact stack.
+    private func _applyPendingRoute(_ route: SettingsRoute?) {
+        guard let route else { return }
+        if _sizeClass == .regular {
+            _route = route
         } else {
-            NBNavigationView(.localized("Settings")) {
-                _list
-                    .navigationDestination(for: SettingsRoute.self, destination: _destination)
-            }
+            _path = [route]
+        }
+        let tabSelection = _tabSelection
+        DispatchQueue.main.async {
+            tabSelection.pendingSettingsRoute = nil
         }
     }
 

@@ -32,7 +32,11 @@ enum LoopbackVPN {
 	static let appStoreURL = "https://apps.apple.com/us/app/localdevvpn/id6755608044"
 
 	static var notConnectedMessage: String {
-		.localized("LocalDevVPN isn't connected. Connect it and try again.")
+		.localized("The loopback VPN isn't connected. Turn on LocalDevVPN, or go to Settings → Installation to check the loopback status.")
+	}
+
+	static var notInstalledMessage: String {
+		.localized("The loopback VPN isn't connected and LocalDevVPN isn't installed. Install and turn on LocalDevVPN, or go to Settings → Installation to check the loopback status.")
 	}
 
 	static var mobileDataMessage: String {
@@ -55,8 +59,13 @@ enum LoopbackVPN {
 		UserDefaults.standard.object(forKey: autoConnectKey) as? Bool ?? true
 	}
 
-	static var shouldAutoConnect: Bool {
-		isAutoConnectEnabled && HeartbeatManager.hasAnyPairingFile()
+	/// Whether an idevice install can reach this device right now: the loopback
+	/// tunnel is connected, or direct lockdown answers over Wi-Fi/hotspot.
+	static func isRouteAvailable() async -> Bool {
+		if isConnected { return true }
+		return await Task.detached(priority: .utility) {
+			HeartbeatManager.shared.shouldUseDirectLockdown()
+		}.value
 	}
 
 	@MainActor

@@ -43,7 +43,7 @@ struct TunnelView: View {
 					Label(.localized("Advanced"), systemImage: "slider.horizontal.3")
 				}
 			} footer: {
-				Text(.localized("Device IP and the WireGuard loopback guide."))
+				Text(.localized("Set the device loopback IP address."))
 			}
 		}
 		.onAppear {
@@ -75,6 +75,7 @@ struct TunnelView: View {
 						value: _pairingStatusText,
 						isOn: _hasPairingFile
 					)
+					.settingsAnchor(.localized("Pairing"))
 				}
 				_importPairingButton
 				_exportPairingButton
@@ -243,7 +244,6 @@ private extension TunnelView {
 	func _applyFocus() {
 		guard let focus = _focus else { return }
 		let advancedAnchors: [String] = [
-			.localized("WireGuard Loopback"),
 			.localized("Device IP")
 		]
 		if advancedAnchors.contains(focus) {

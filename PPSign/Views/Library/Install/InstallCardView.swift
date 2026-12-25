@@ -21,6 +21,7 @@ struct InstallCardView: View {
 				app: installer.app,
 				viewModel: installer.viewModel,
 				isAwaitingVPN: installer.isAwaitingVPN,
+				setupIssue: installer.setupIssue,
 				upcoming: upcoming,
 				onCancel: onCancel
 			)
@@ -41,6 +42,7 @@ private struct InstallStatusView: View {
 	var app: AppInfoPresentable
 	@ObservedObject var viewModel: InstallerStatusViewModel
 	var isAwaitingVPN: Bool
+	var setupIssue: InstallSetupIssue?
 	var upcoming: [AnyApp]
 	var onCancel: () -> Void
 
@@ -103,6 +105,11 @@ private struct InstallStatusView: View {
 				.padding()
 				.compatTransition()
 				.alert(.localized("Install Failed"), isPresented: $_isShowingError) {
+					if let issue = setupIssue {
+						Button(.localized("Open Installation Settings")) {
+							issue.openInstallationSettings()
+						}
+					}
 					Button(.localized("Copy")) { UIPasteboard.general.string = failure.message }
 					Button(.localized("OK"), role: .cancel) {}
 				} message: {

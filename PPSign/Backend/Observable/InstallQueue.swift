@@ -145,14 +145,22 @@ final class InstallQueue: ObservableObject {
 		guard failures.count > 1 || installer?.viewModel.isFailed != true else { return }
 
 		let message = failures.map { "\($0.name): \($0.error.message)" }.joined(separator: "\n\n")
+		let setupIssue = failures.compactMap { ($0.error as? InstallSetupError)?.issue }.first
 		// Let the sheet present first.
 		DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
 			guard let presenter = InstallQueueWindow.shared.presenter else { return }
+			var actions: [UIAlertAction] = []
+			if let setupIssue {
+				actions.append(UIAlertAction(title: .localized("Open Installation Settings"), style: .default) { _ in
+					Task { @MainActor in setupIssue.openInstallationSettings() }
+				})
+			}
+			actions.append(UIAlertAction(title: .localized("OK"), style: .cancel))
 			UIAlertController.showAlert(
 				presenter,
 				title: .localized("Install"),
 				message: message,
-				actions: [UIAlertAction(title: .localized("OK"), style: .cancel)]
+				actions: actions
 			)
 		}
 	}

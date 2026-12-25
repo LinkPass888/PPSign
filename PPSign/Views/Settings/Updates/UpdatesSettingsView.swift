@@ -12,7 +12,7 @@ import UIKit
 struct UpdatesSettingsView: View {
 	@ObservedObject private var _manager = SelfUpdateManager.shared
 	@AppStorage("Feather.selfUpdateAutoCheck") private var _autoCheck: Bool = true
-	@AppStorage("Feather.installationMethod") private var _method: Int = 0
+	@AppStorage("Feather.installationMethod") private var _method: Int = 1
 
 	@State private var _selected: SelfUpdateRelease?
 
@@ -97,7 +97,7 @@ struct UpdatesSettingsView: View {
 			if _method == 1 {
 				Section {
 					if !_manager.hasPairing {
-						Label(.localized("IDevice updates need a pairing file. Set it up in Advanced, or switch the installation method to Server."), systemImage: "exclamationmark.triangle.fill")
+						Label(.localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server."), systemImage: "exclamationmark.triangle.fill")
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					}

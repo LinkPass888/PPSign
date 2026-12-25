@@ -11,7 +11,7 @@ import NimbleViews
 // MARK: - View
 struct InstallationView: View {
 	@Environment(\.settingsFocus) private var _focus
-	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
+	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 1
 	@State private var _showMethodChangedAlert = false
 	@State private var _suppressMethodAlert = false
 	@State private var _showAdvanced = false
@@ -93,7 +93,6 @@ private extension InstallationView {
 			.localized("Pairing"),
 			.localized("Loopback"),
 			.localized("Direct Lockdown (No VPN)"),
-			.localized("WireGuard Loopback"),
 			.localized("Start LocalDevVPN when needed"),
 			.localized("Refresh Status"),
 			.localized("Device IP")

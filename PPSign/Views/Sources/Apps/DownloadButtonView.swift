@@ -17,6 +17,8 @@ class TabSelectionObserver: ObservableObject {
 	@Published var selectedTab: TabEnum = TabBarPreferences.shared.resolvedLaunchTab
 	/// A hidden tab something links to, shown as a sheet
 	@Published var presentedTab: TabEnum?
+	/// Settings page to show next, e.g. Settings → Installation from an install alert.
+	@Published var pendingSettingsRoute: SettingsRoute?
 	@Published var highlightedAppUUID: String?
 	@Published var sourcesRetapped: Bool = false
 
@@ -37,6 +39,12 @@ class TabSelectionObserver: ObservableObject {
 				DispatchQueue.main.async { self.presentedTab = tab }
 			}
 		}
+	}
+
+	/// Opens Settings on `page`, optionally highlighting one row.
+	func openSettings(_ page: SettingsPage, focus: String? = nil) {
+		pendingSettingsRoute = SettingsRoute(page: page, focus: focus)
+		open(.settings)
 	}
 	
 	func navigateToLibraryWithHighlight(uuid: String) {

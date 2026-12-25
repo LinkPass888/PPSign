@@ -239,7 +239,7 @@ extension HeartbeatManager {
 		}
 
 		guard let pairingFile = getPairingRsd() else {
-			throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
+			throw IDeviceSwiftError(message: .localized("No pairing file found. Go to Settings → Installation to import or create one."))
 		}
 		defer { rp_pairing_file_free(pairingFile) }
 
@@ -295,7 +295,7 @@ extension HeartbeatManager {
 		}
 
 		guard let pairingFile = getPairingRsd() else {
-			throw IDeviceSwiftError(message: .localized("No pairing file yet. Pair this device or import a pairing file in Advanced first."))
+			throw IDeviceSwiftError(message: .localized("No pairing file found. Go to Settings → Installation to import or create one."))
 		}
 		defer { rp_pairing_file_free(pairingFile) }
 

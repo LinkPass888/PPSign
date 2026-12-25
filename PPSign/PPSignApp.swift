@@ -43,6 +43,7 @@ struct PPSignApp: App {
         Self._migrateLegacyDefaults()
         UserDefaults.standard.register(defaults: [
             "Feather.serverMethod": 0, // Fully Local signing
+            "Feather.installationMethod": 1, // Direct device install (idevice)
             "Feather.backgroundDownloadHeaderStartState": "collapsed",
             "Feather.showDownloadHeaderInSourcesTab": true,
             "Feather.downloadDisplayMode": "floating", // Default to floating icon
