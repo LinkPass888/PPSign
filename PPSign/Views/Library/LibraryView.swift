@@ -92,7 +92,16 @@ struct LibraryView: View {
     }
     
     private var hasNoContent: Bool {
-        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
+        if _hasSearchQuery {
+            return filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
+        }
+        if _selectedScope == .all {
+            return filteredSignedApps.isEmpty
+                && filteredImportedApps.isEmpty
+                && !_showsSideloadedSection
+                && !(_showsUpdates && !_updateChecker.updates.isEmpty)
+        }
+        return filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
     }
 
     private var _hasSearchQuery: Bool {
