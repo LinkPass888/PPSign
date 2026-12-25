@@ -313,6 +313,12 @@ struct PPSignApp: App {
 				return
 			}
 
+			// A zip wrapping apps (e.g. a GitHub Actions artifact) is imported, not treated as a tweak archive.
+			if ext == "zip", DownloadedArchive.wrapsApps(url) {
+				_importSharedIPA(url)
+				return
+			}
+
 			// Tweak files shared into the app (Open in / share sheet / AirDrop) → Tweak Manager.
 			let tweakExtensions: Set<String> = ["dylib", "deb", "framework", "bundle", "zip"]
 			if tweakExtensions.contains(ext) {

@@ -56,6 +56,8 @@ class Download: Identifiable, @unchecked Sendable {
 	let appDescription: String?
 	var origin: AppOrigin?
 	var action: AutoSignManager.Action?
+	/// Local icon file used by offloaded apps and widgets
+	var iconURL: URL?
 
 	var isManual: Bool {
 		id.contains("FeatherManualDownload")

@@ -118,6 +118,24 @@ enum DownloadedArchive {
 		return false
 	}
 
+	/// True for a zip around `.ipa` / `.tipa` files, like a GitHub Actions artifact
+	/// (as opposed to an IPA itself, which also has a `Payload/` folder).
+	static func wrapsApps(_ url: URL) -> Bool {
+		guard let archive = try? Archive(url: url, accessMode: .read) else { return false }
+		var hasPayload = false
+		var hasPackage = false
+		for entry in archive {
+			let parts = entry.path.split(separator: "/", omittingEmptySubsequences: true)
+			if parts.contains(where: { $0 == "__MACOSX" }) || parts.last?.hasPrefix("._") == true {
+				continue
+			}
+			if parts.first?.lowercased() == "payload" { hasPayload = true }
+			let ext = (entry.path as NSString).pathExtension.lowercased()
+			if ext == "ipa" || ext == "tipa" { hasPackage = true }
+		}
+		return !hasPayload && hasPackage
+	}
+
 	/// Recursively finds `.ipa` / `.tipa` files in an extracted directory.
 	/// Nested archives are left alone: the ZIP is only ever expanded once.
 	static func findIPAs(in directory: URL) -> [URL] {

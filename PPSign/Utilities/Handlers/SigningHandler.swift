@@ -47,6 +47,7 @@ final class SigningHandler: NSObject {
 	}
 	
 	func copy() async throws {
+		try AppOffload.requireFiles(of: _app)
 		guard let appUrl = Storage.shared.getAppDirectory(for: _app) else {
 			throw SigningFileHandlerError.appNotFound
 		}
@@ -118,6 +119,11 @@ final class SigningHandler: NSObject {
 			try? _fileManager.removeItem(at: movedAppPath.appendingPathComponent("Watch"))
 		} else {
 			try await _removeWatchIfNeeded(for: movedAppPath)
+		}
+
+		if _options.removeExtensions {
+			SigningLog.shared.info(.localized("Removing app extensions"))
+			try await _removeFiles(for: movedAppPath, from: ["PlugIns", "Extensions", "Watch"])
 		}
 
 		if _options.experiment_supportLiquidGlass {

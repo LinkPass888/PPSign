@@ -197,6 +197,13 @@ struct SigningOptionsView: View {
 			)
 			
 			_toggle(
+				.localized("Remove Extensions"),
+				systemImage: "puzzlepiece.extension",
+				isOn: $options.removeExtensions,
+				temporaryValue: temporaryOptions?.removeExtensions
+			)
+			
+			_toggle(
 				.localized("Remove Provisioning"),
 				systemImage: "doc.badge.gearshape",
 				isOn: $options.removeProvisioning,
@@ -211,6 +218,7 @@ struct SigningOptionsView: View {
 			)
 		} footer: {
 			VStack(alignment: .leading, spacing: 6) {
+				Text(.localized("Extensions are widgets, share sheets, rich notifications and Watch apps."))
 				Text(.localized("Removing the provisioning file will exclude the mobileprovision file from being embedded inside of the application when signing, to help prevent any detection."))
 				if !options.removeWatchApp {
 					Text(.localized("Turning this off will make Apple ID signing fail."))

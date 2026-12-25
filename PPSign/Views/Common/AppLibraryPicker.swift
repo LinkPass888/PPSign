@@ -32,8 +32,8 @@ struct AppLibraryPicker: View {
 	var dismissOnSelect: Bool = true
 	var onSelect: (AppInfoPresentable) -> Void
 
-	private var _signedResults: [AppInfoPresentable] { _signed.filter(_matches) }
-	private var _importedResults: [AppInfoPresentable] { _imported.filter(_matches) }
+	private var _signedResults: [AppInfoPresentable] { _signed.filter { _matches($0) && !AppOffload.shared.contains($0) } }
+	private var _importedResults: [AppInfoPresentable] { _imported.filter { _matches($0) && !AppOffload.shared.contains($0) } }
 	private var _hasResults: Bool { !_signedResults.isEmpty || !_importedResults.isEmpty }
 	private var _libraryEmpty: Bool { _signed.isEmpty && _imported.isEmpty }
 

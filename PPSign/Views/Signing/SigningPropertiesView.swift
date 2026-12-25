@@ -44,6 +44,17 @@ struct SigningPropertiesView: View {
 					Text(verbatim: .localized("Use %@ from your selected provisioning profile.", arguments: suggestion))
 				}
 			}
+			if let copy = _copyIdentifier, copy != text {
+				Section {
+					Button {
+						text = copy
+					} label: {
+						Label(.localized("Make a Separate Copy"), systemImage: "plus.square.on.square")
+					}
+				} footer: {
+					Text(.localized("Installs next to the original."))
+				}
+			}
 			if _identities.contains(where: { $0.identifier != identitiesOf?.identifier }) {
 				Section {
 					ForEach(_identities) { identity in
@@ -84,6 +95,12 @@ struct SigningPropertiesView: View {
 			text = initialValue
 			_identities = identitiesOf.map(Storage.shared.identities(for:)) ?? []
 		}
+	}
+
+	private var _copyIdentifier: String? {
+		guard let base = identitiesOf?.identifier, !base.isEmpty else { return nil }
+		let taken = Set(_identities.map(\.identifier))
+		return (2...99).lazy.map { "\(base).copy\($0)" }.first { !taken.contains($0) }
 	}
 
 	private func _identityRow(_ identity: AppIdentity) -> some View {

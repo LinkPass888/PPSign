@@ -888,7 +888,7 @@ struct LibraryView: View {
     @ViewBuilder
     private var importMenuActions: some View {
         Button(.localized("Import from Files"), systemImage: "folder") {
-            DocumentPicker.open([.ipa, .tipa], multiple: true, folder: .apps) { urls in
+            DocumentPicker.open([.ipa, .tipa, .zip], multiple: true, folder: .apps) { urls in
                 for url in urls {
                     downloadManager.startArchive(from: url, id: "FeatherManualDownload_\(UUID().uuidString)")
                 }
@@ -981,9 +981,11 @@ extension LibraryView {
 // MARK: - Extension: Bulk Delete
 extension LibraryView {
     private func bulkDeleteSelectedApps() {
-        Storage.shared.trashApps(selectedApps())
-        _selectedAppUUIDs.removeAll()
-        _editMode = .inactive
+        let apps = selectedApps()
+        AppOffload.confirmDelete(apps) {
+            _selectedAppUUIDs.removeAll()
+            _editMode = .inactive
+        }
     }
     
     private func getAllApps() -> [AppInfoPresentable] {

@@ -172,6 +172,7 @@ enum AppleIDSigner {
 		let engine = RustEngine.shared
 		let log = SigningLog.shared
 		log.reset()
+		try AppOffload.requireFiles(of: app)
 		log.info(.localized("Preparing to sign %@", arguments: app.name ?? .localized("app")))
 
 		// Whether the copy being signed still carries its Watch folder, so a
@@ -212,6 +213,7 @@ enum AppleIDSigner {
 				.appendingPathComponent("PPSignAppleID_\(uuid)", isDirectory: true)
 			let copied = workDir.appendingPathComponent(sourceURL.lastPathComponent)
 			let removeWatch = options.removeWatchApp
+			let removeExtensions = options.removeExtensions
 			defer {
 				Task.detached(priority: .utility) {
 					try? FileManager.default.removeItem(at: workDir)
@@ -219,24 +221,38 @@ enum AppleIDSigner {
 			}
 
 			// Copying and Watch removal touch the whole bundle; keep them off the main actor.
-			let watchResult = try await Task.detached(priority: .userInitiated) { () -> (left: Bool, removed: Bool) in
+			let watchResult = try await Task.detached(priority: .userInitiated) { () -> (left: Bool, removed: Bool, removedExtensions: Bool) in
 				let fm = FileManager.default
 				try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
 				try fm.cloneOrCopyItem(at: sourceURL, to: copied)
 				let watch = copied.appendingPathComponent("Watch")
 				var hadWatch = fm.fileExists(atPath: watch.path)
 				var removed = false
+				var removedExtensions = false
 				if removeWatch, hadWatch {
 					try fm.removeItem(at: watch)
 					hadWatch = false
 					removed = true
 				}
-				return (hadWatch, removed)
+				if removeExtensions {
+					for name in ["PlugIns", "Extensions", "Watch"] {
+						let target = copied.appendingPathComponent(name)
+						if fm.fileExists(atPath: target.path) {
+							try fm.removeItem(at: target)
+							removedExtensions = true
+						}
+					}
+					hadWatch = false
+				}
+				return (hadWatch, removed, removedExtensions)
 			}.value
 			watchLeft = watchResult.left
 			log.info(.localized("Copied app bundle"))
 			if watchResult.removed {
 				log.info(.localized("Removing Watch app"))
+			}
+			if watchResult.removedExtensions {
+				log.info(.localized("Removing app extensions"))
 			}
 
 			let signedPath = try await engine.signIPA(

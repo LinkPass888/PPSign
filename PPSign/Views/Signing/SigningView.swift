@@ -36,20 +36,6 @@ struct SigningView: View {
 		certificates.selected(_temporaryCertificate)
 	}
 
-	private func _provisioningIdentifier() -> String? {
-		guard
-			let cert = _selectedCert(),
-			let decoded = Storage.shared.getProvisionFileDecoded(for: cert),
-			let appId = decoded.Entitlements?["application-identifier"]?.value as? String
-		else {
-			return nil
-		}
-
-		let bundleId = appId.drop { $0 != "." }.dropFirst()
-		guard !bundleId.isEmpty, !bundleId.contains("*") else { return nil }
-		return String(bundleId)
-	}
-	
 	var app: AppInfoPresentable
 	
 	init(app: AppInfoPresentable) {
@@ -146,7 +132,7 @@ extension SigningView {
 			app: app,
 			options: $_temporaryOptions,
 			appIcon: $appIcon,
-			identifierSuggestion: _provisioningIdentifier()
+			identifierSuggestion: Storage.shared.provisionIdentifier(for: _selectedCert(), app: app.identifier)
 		)
 		_cert()
 	}
