@@ -117,11 +117,7 @@ struct SourceAppsView: View {
     var body: some View {
         ZStack {
             if let sources = _sources, !sources.isEmpty {
-                GeometryReader { proxy in
-                    tableView(for: sources, insets: proxy.safeAreaInsets)
-                        .ignoresSafeArea(edges: .vertical)
-                }
-                    .background(Color(.systemBackground))
+                _table(sources)
             } else if favoritesOnly && _sources != nil && !isLoading && viewModel.isFinished {
                 NBContentUnavailable(
                     .localized("No Favorite Apps"),
@@ -240,6 +236,14 @@ struct SourceAppsView: View {
 
     // MARK: - View Builders
     
+    private func _table(_ sources: [ASRepository]) -> some View {
+        GeometryReader { proxy in
+            tableView(for: sources, insets: proxy.safeAreaInsets)
+                .ignoresSafeArea(edges: .vertical)
+        }
+        .background(Color(.systemBackground))
+    }
+
     @ViewBuilder
     private func tableView(for sources: [ASRepository], insets: UIEdgeInsets) -> some View {
         SourceAppsTableRepresentableView(
