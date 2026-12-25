@@ -32,7 +32,8 @@ enum EscapeScanPresenter {
 	}
 
 	static func confirm(_ report: EscapeReport, title: String) async -> Bool {
-		await withCheckedContinuation { continuation in
+		JobActivity.shared.finish(.signing, .needsReview([title]))
+		let signs = await withCheckedContinuation { continuation in
 			var resumed = false
 			let decide: (Bool) -> Void = { sign in
 				guard !resumed else { return }
@@ -44,6 +45,8 @@ enum EscapeScanPresenter {
 				decide(false)
 			}
 		}
+		if signs { JobActivity.shared.begin(.signing, title) }
+		return signs
 	}
 
 	private static func _tweakFiles(_ options: Options) -> [URL] {

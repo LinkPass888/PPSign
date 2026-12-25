@@ -137,6 +137,7 @@ struct PPSignApp: App {
             .onAppear {
                 SignInPromptPresenter.shared.start()
 				SystemNotificationCategory.registerAll()
+                JobActivity.shared.start()
 
                 if let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) {
                     UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
@@ -162,6 +163,8 @@ struct PPSignApp: App {
                 if newPhase == .active, UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true {
                     Task { await SourcesViewModel.shared.refreshStale(Storage.shared.getSources()) }
                 }
+                if newPhase != .inactive { Task { await WidgetManager.shared.refresh() } }
+                if newPhase == .background { WidgetManager.scheduleRefresh() }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
                 DuoDisplay.refreshSupportedOrientations()
@@ -192,6 +195,22 @@ struct PPSignApp: App {
     }
 	
 	private func _handleURL(_ url: URL) {
+		// Widget links
+		if url.scheme == "ppsign", let host = url.host {
+			switch host {
+			case "certificates":
+				TabSelectionObserver.shared.selectedTab = .certificates
+				return
+			case "updates":
+				TabSelectionObserver.shared.selectedTab = .sources
+				return
+			case "downloads":
+				TabSelectionObserver.shared.selectedTab = .library
+				return
+			default:
+				break
+			}
+		}
 		// ppsign://certificate?data=<base64 p12>&password=… — SideStore
 		// answering our request for its certificate.
 		if url.scheme == "ppsign", url.host == "certificate" {
@@ -588,11 +607,12 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 		StorageManager.purgeStaleInbox()
 		InstallCleanup.flush()
 		_addDefaultCertificates()
-		FR.refreshSSLCertificatesIfStale()
 		_registerBackgroundTasks()
 
 
 		DownloadManager.shared.errorDelegate = self
+		WidgetManager.shared.start()
+		JobActivity.shared.start()
 
 		return true
 	}
@@ -737,7 +757,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
             _scheduleBackgroundDownloadTask()
         }
 
-        gate.complete(task, success: true)
+        WidgetManager.scheduleRefresh()
+        Task { @MainActor in
+            await WidgetManager.shared.refreshInBackground()
+            gate.complete(task, success: true)
+        }
     }
 
     func _scheduleBackgroundDownloadTask() {

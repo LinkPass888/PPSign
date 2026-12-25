@@ -71,6 +71,11 @@ final class BatchJobRunner: ObservableObject {
 	private var _started = false
 	private var _installContinuation: CheckedContinuation<Result<Void, Error>, Never>?
 	private var _reviews: Task<Void, Never>?
+	private let _keepAlive = BackgroundTaskManager(
+		taskName: "Batch",
+		expirationTitle: .localized("Batch continuing"),
+		expirationBody: .localized("The remaining apps will continue when you reopen the app")
+	)
 
 	init(
 		apps: [AppInfoPresentable],
@@ -118,21 +123,18 @@ final class BatchJobRunner: ObservableObject {
 		guard !_started else { return }
 		_started = true
 
-		// One assertion for the whole queue per-app ones drop to zero between apps and let iOS suspend us
-		let keepAlive = BackgroundTaskManager(
-			taskName: "Batch",
-			expirationTitle: .localized("Batch continuing"),
-			expirationBody: .localized("The remaining apps will continue when you reopen the app")
-		)
-		keepAlive.start()
-		defer { keepAlive.stop() }
+		// One assertion for the whole queue, separate ones leave gaps between apps where iOS suspends us
+		_keepAlive.start()
+		defer { _keepAlive.stop() }
 
 		if mode.signs {
 			await _signAll()
+			_finishSigning(items)
 		}
 
 		if mode.installs, !_cancelled {
 			await _installAll()
+			JobActivity.shared.finish(.installing, items.contains { $0.state == .installed } ? .done : .failed)
 		}
 
 		phase = .finished
@@ -172,12 +174,13 @@ final class BatchJobRunner: ObservableObject {
 				continue
 			}
 
-			await _sign(at: index, options: _overrides[items[index].id] ?? _options.resolved(for: app))
+			await _sign(at: index, options: _overrides[items[index].id] ?? _options.resolved(for: app), remaining: items.count - index)
 		}
 	}
 
-	private func _sign(at index: Int, options: Options) async {
+	private func _sign(at index: Int, options: Options, remaining: Int = 1) async {
 		let app = items[index].app
+		JobActivity.shared.begin(.signing, app.name ?? .localized("Unknown"), remaining: remaining)
 		items[index].state = .working
 
 		let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Signed, Error>, Never>) in
@@ -212,15 +215,26 @@ final class BatchJobRunner: ObservableObject {
 			var options = _overrides[id] ?? _options.resolved(for: items[index].app)
 			options.escapeScan = false
 
+			_keepAlive.start()
+			defer { _keepAlive.stop() }
+
 			phase = .signing
 			currentIndex = index
 			await _sign(at: index, options: options)
+			_finishSigning([items[index]])
 			if mode.installs, items[index].state == .signed {
 				phase = .installing
 				await _install(at: index)
+				JobActivity.shared.finish(.installing, items[index].state == .installed ? .done : .failed)
 			}
 			phase = .finished
 		}
+	}
+
+	private func _finishSigning(_ items: [BatchItem]) {
+		let held = items.filter { $0.state == .held }.compactMap { $0.app.name }
+		let signed = items.contains { $0.state == .signed || $0.state == .alreadySigned }
+		JobActivity.shared.finish(.signing, !held.isEmpty ? .needsReview(held) : signed ? .done : .failed)
 	}
 
 	private func _installAll() async {
@@ -234,11 +248,18 @@ final class BatchJobRunner: ObservableObject {
 			default: continue
 			}
 
-			await _install(at: index)
+			await _install(at: index, remaining: items[index...].filter(_isInstallable).count)
 		}
 	}
 
-	private func _install(at index: Int) async {
+	private func _isInstallable(_ item: BatchItem) -> Bool {
+		switch item.state {
+		case .signed, .alreadySigned, .queued: true
+		default: false
+		}
+	}
+
+	private func _install(at index: Int, remaining: Int = 1) async {
 		currentIndex = index
 		items[index].state = .working
 
@@ -247,7 +268,7 @@ final class BatchJobRunner: ObservableObject {
 
 		let result = await withCheckedContinuation { (continuation: CheckedContinuation<Result<Void, Error>, Never>) in
 			_installContinuation = continuation
-			installer.start { [weak self] outcome in
+			installer.start(remaining: remaining) { [weak self] outcome in
 				if case .success(.cancelled) = outcome { self?._skipRequested = true }
 				self?._resumeInstall(outcome.map { _ in () })
 			}

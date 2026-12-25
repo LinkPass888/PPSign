@@ -40,6 +40,7 @@ final class AppInstaller: ObservableObject {
 	private var _installedBefore: InstalledAppState?
 	private var _packageSize = 0
 	private var _payloadSentAt: Date?
+	private var _progressObserver: AnyCancellable?
 
 	init(app: AppInfoPresentable, isSharing: Bool = false) {
 		self.app = app
@@ -85,7 +86,11 @@ final class AppInstaller: ObservableObject {
 		if let _declineObserver { NotificationCenter.default.removeObserver(_declineObserver) }
 	}
 
-	func start(completion: @escaping (Result<Outcome, Error>) -> Void) {
+	var isAwaitingPrompt: Bool {
+		if case .ready = viewModel.status { true } else { false }
+	}
+
+	func start(remaining: Int = 1, completion: @escaping (Result<Outcome, Error>) -> Void) {
 		guard _completion == nil, !_hasFinished else { return }
 		_completion = completion
 
@@ -98,6 +103,13 @@ final class AppInstaller: ObservableObject {
 			.receive(on: DispatchQueue.main)
 			.sink { [weak self] in self?._handle($0) }
 
+		if !_isSharing {
+			JobActivity.shared.begin(.installing, app.name ?? .localized("Unknown"), remaining: remaining)
+			_progressObserver = viewModel.objectWillChange
+				.throttle(for: 1, scheduler: RunLoop.main, latest: true)
+				.sink { [viewModel] in JobActivity.shared.updateInstall(viewModel.overallProgress) }
+		}
+
 		Task { await _run() }
 	}
 
@@ -106,6 +118,7 @@ final class AppInstaller: ObservableObject {
 		_completion = nil
 		_disarmDeclineWatch()
 		_statusObserver = nil
+		_progressObserver = nil
 		_progressTask?.cancel()
 		_progressTask = nil
 		_release()
@@ -332,6 +345,7 @@ final class AppInstaller: ObservableObject {
 		_hasFinished = true
 		_disarmDeclineWatch()
 		_statusObserver = nil
+		_progressObserver = nil
 		fallbackPage = nil
 
 		if case .failure(let error) = result, !viewModel.isFailed {

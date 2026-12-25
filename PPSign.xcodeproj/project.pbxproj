@@ -85,6 +85,9 @@
 			membershipExceptions = (
 				Backend/Observable/DownloadProgressAttributes.swift,
 				Backend/Observable/PairingActivityAttributes.swift,
+				Utilities/MachOEntitlements.swift,
+				Utilities/MachOReader.swift,
+				Utilities/WidgetSnapshot.swift,
 			);
 			target = 3A2F0EE42E96DA5A009DE4CE /* PPSignWidgetExtensionExtension */;
 		};

@@ -285,6 +285,7 @@ class DownloadManager: NSObject, ObservableObject {
 			allActivityDownloads = [:] 
 			finishedDownloadingIDs = []
 		}
+		dismissFinishedLiveActivities()
 
 		processPendingDownloads()
 
@@ -935,6 +936,7 @@ class DownloadManager: NSObject, ObservableObject {
 					Toast.success(.localized("Signed successfully"), systemImage: "checkmark.seal.fill")
 				}
 			case .failure(let error):
+				JobActivity.shared.finish(.signing, error is EscapeScanGate.Held ? .needsReview([app.name ?? .localized("Unknown")]) : .failed)
 				if !(error is AppleIDSignerError) {
 					// Keep the import so it can still be signed by hand.
 					self.report(for: download, status: "❌ \(String.localized("Signing failed"))") {
@@ -977,6 +979,12 @@ class DownloadManager: NSObject, ObservableObject {
 
 		if let index = getDownloadIndex(by: download.id) {
 			downloads.remove(at: index)
+		}
+
+		if processingDownloads.isEmpty {
+			Task { @MainActor in
+				JobActivity.shared.finish(.signing, error == nil ? .done : .failed)
+			}
 		}
 
 		let onFinish = download.onFinish
