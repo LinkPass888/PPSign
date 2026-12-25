@@ -16,8 +16,8 @@ final class TabBarPreferences: ObservableObject {
 
 	/// `settings` excluded so the user can always reach this screen to undo changes.
 	static let hideableTabs: [TabEnum] = [.sources, .library, .tweaks, .downloads]
-	/// PPSign shows the Downloads tab by default (unlike upstream, which hides it); it can be turned off here or in Downloads settings.
-	static let hiddenByDefault: Set<TabEnum> = []
+	/// Matches upstream: the Downloads tab is hidden by default; it can be turned back on in tab bar settings or Downloads settings.
+	static let hiddenByDefault: Set<TabEnum> = [.downloads]
 
 	/// The shrink-on-scroll bar only exists on iPhone tab bars
 	static let canCollapse = UIDevice.current.userInterfaceIdiom == .phone
