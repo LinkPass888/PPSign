@@ -172,9 +172,9 @@ struct SelfUpdateSheet: View {
 
 	private var _actions: some View {
 		VStack(spacing: 10) {
-			Label(.localized("Sign with the certificate you first installed PPSign with, or iOS won't update it in place."), systemImage: "info.circle")
+			Label(_updateHint, systemImage: "info.circle")
 				.font(.caption)
-				.foregroundStyle(.secondary)
+				.foregroundStyle(_manager.appleIDTeamMismatch == nil ? Color.secondary : Color.red)
 				.frame(maxWidth: .infinity, alignment: .leading)
 
 			Button {
@@ -200,6 +200,29 @@ struct SelfUpdateSheet: View {
 					.buttonStyle(.appSecondary(foregroundColor: .red))
 				}
 			}
+		}
+	}
+
+	private var _updateHint: String {
+		if let mismatch = _manager.appleIDTeamMismatch {
+			return String.localized(
+				"This Apple ID signs as team %@, but PPSign was installed by team %@. Sign in with the Apple ID that installed PPSign, or iOS will install a second copy instead of updating.",
+				arguments: mismatch.signed, mismatch.installed
+			)
+		}
+		switch _manager.updateIdentity {
+		case .appleID(let teamID, _):
+			if _manager.method == .server {
+				return .localized("Apple ID updates are signed on this device and need IDevice. Switch to idevice in Settings → Installation, then try again.")
+			}
+			if let teamID {
+				return String.localized("PPSign was installed with an Apple ID (team %@). The update is signed with your Apple ID and installed over IDevice.", arguments: teamID)
+			}
+			return .localized("PPSign was installed with an Apple ID. The update is signed with your Apple ID and installed over IDevice.")
+		case .certificate:
+			return .localized("Sign with the certificate you first installed PPSign with, or iOS won't update it in place.")
+		case .unknown:
+			return .localized("Sign with the certificate or Apple ID you first installed PPSign with, or iOS won't update it in place.")
 		}
 	}
 

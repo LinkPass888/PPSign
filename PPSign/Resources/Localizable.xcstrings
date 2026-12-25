@@ -1,6 +1,214 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "PPSign is installed with an Apple ID (team %@). Updates are signed with your Apple ID on this device and need IDevice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign is installed with an Apple ID (team %@). Updates are signed with your Apple ID on this device and need IDevice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign 是用 Apple ID 安装的（团队 %@）。更新会在本机用你的 Apple ID 签名，并使用 IDevice 安装。"
+          }
+        }
+      }
+    },
+    "PPSign was installed with an Apple ID (team %@). The update is signed with your Apple ID and installed over IDevice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign was installed with an Apple ID (team %@). The update is signed with your Apple ID and installed over IDevice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign 是用 Apple ID 安装的（团队 %@）。更新将使用你的 Apple ID 签名并通过 IDevice 安装。"
+          }
+        }
+      }
+    },
+    "IDevice updates need a pairing file. Set it up in Settings → Installation, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice updates need a pairing file. Set it up in Settings → Installation, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IDevice 更新需要配对文件。请在“设置 → 安装”中配置后再试。"
+          }
+        }
+      }
+    },
+    "Apple ID updates are signed on this device and need IDevice. Switch to idevice in Settings → Installation, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID updates are signed on this device and need IDevice. Switch to idevice in Settings → Installation, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID 更新需要在本机签名，必须使用 IDevice。请在“设置 → 安装”中切换到 idevice 后再试。"
+          }
+        }
+      }
+    },
+    "No signing certificate is selected. Import or select the certificate you installed PPSign with in Settings → Certificates." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No signing certificate is selected. Import or select the certificate you installed PPSign with in Settings → Certificates."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未选择签名证书。请在“设置 → 证书”中导入或选择你安装 PPSign 时所用的证书。"
+          }
+        }
+      }
+    },
+    "PPSign couldn't tell how it was installed. Import a certificate in Settings → Certificates, or sign in with your Apple ID in Settings → Apple ID, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign couldn't tell how it was installed. Import a certificate in Settings → Certificates, or sign in with your Apple ID in Settings → Apple ID, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法判断 PPSign 的安装方式。请在“设置 → 证书”中导入证书，或在“设置 → Apple ID”中登录 Apple ID 后再试。"
+          }
+        }
+      }
+    },
+    "PPSign is installed with an Apple ID. Updates are signed with your Apple ID on this device and need IDevice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign is installed with an Apple ID. Updates are signed with your Apple ID on this device and need IDevice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign 是用 Apple ID 安装的。更新会在本机用你的 Apple ID 签名，并使用 IDevice 安装。"
+          }
+        }
+      }
+    },
+    "PPSign was installed with an Apple ID. Sign in with the same Apple ID in Settings → Apple ID, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign was installed with an Apple ID. Sign in with the same Apple ID in Settings → Apple ID, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign 是用 Apple ID 安装的。请在“设置 → Apple ID”中登录同一个 Apple ID 后再试。"
+          }
+        }
+      }
+    },
+    "PPSign was installed with an Apple ID. The update is signed with your Apple ID and installed over IDevice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign was installed with an Apple ID. The update is signed with your Apple ID and installed over IDevice."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PPSign 是用 Apple ID 安装的。更新将使用你的 Apple ID 签名并通过 IDevice 安装。"
+          }
+        }
+      }
+    },
+    "Sign with the certificate or Apple ID you first installed PPSign with, or iOS won't update it in place." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign with the certificate or Apple ID you first installed PPSign with, or iOS won't update it in place."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请使用你最初安装 PPSign 时所用的证书或 Apple ID 签名，否则 iOS 不会就地更新。"
+          }
+        }
+      }
+    },
+    "The update would be signed with bundle ID %@ instead of %@, so it can't replace PPSign in place. Sign in with the Apple ID that installed PPSign." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The update would be signed with bundle ID %@ instead of %@, so it can't replace PPSign in place. Sign in with the Apple ID that installed PPSign."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新将被签名为标识符 %@，而不是 %@，无法就地替换 PPSign。请登录安装 PPSign 时所用的 Apple ID。"
+          }
+        }
+      }
+    },
+    "This Apple ID signs as team %@, but PPSign was installed by team %@. Sign in with the Apple ID that installed PPSign, or iOS will install a second copy instead of updating." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Apple ID signs as team %@, but PPSign was installed by team %@. Sign in with the Apple ID that installed PPSign, or iOS will install a second copy instead of updating."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前 Apple ID 属于团队 %@，但 PPSign 是由团队 %@ 安装的。请登录安装 PPSign 时所用的 Apple ID，否则 iOS 会安装成第二个副本，而不是覆盖更新。"
+          }
+        }
+      }
+    },
+    "Updates must be signed with the certificate or Apple ID you first installed PPSign with, or iOS won't update it in place." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updates must be signed with the certificate or Apple ID you first installed PPSign with, or iOS won't update it in place."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新必须使用你最初安装 PPSign 时所用的证书或 Apple ID 签名，否则 iOS 不会就地更新。"
+          }
+        }
+      }
+    },
     "%lld binaries only had signs common in normal apps" : {
       "localizations" : {
         "en" : {

@@ -90,19 +90,25 @@ struct UpdatesSettingsView: View {
 					Text(_method == 0
 						 ? .localized("Server: your certificate is sent over HTTPS, the update is signed remotely, and iOS installs it. No pairing file needed.")
 						 : .localized("IDevice: the update is signed on-device and installed over a pairing file."))
-					Text(.localized("Sign with the certificate you first installed PPSign with, or iOS won't update it in place."))
+					Text(_updateHint)
 				}
 			}
 
 			if _method == 1 {
 				Section {
 					if !_manager.hasPairing {
-						Label(.localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server."), systemImage: "exclamationmark.triangle.fill")
+						Label(_pairingHint, systemImage: "exclamationmark.triangle.fill")
 							.font(.footnote)
 							.foregroundStyle(.secondary)
 					}
 				} footer: {
 					Text(.localized("IDevice updates need the loopback VPN connected. Enable LocalDevVPN, then update."))
+				}
+			} else if _manager.updateIdentity.isAppleID {
+				Section {
+					Label(.localized("Apple ID updates are signed on this device and need IDevice. Switch to idevice in Settings → Installation, then try again."), systemImage: "exclamationmark.triangle.fill")
+						.font(.footnote)
+						.foregroundStyle(.secondary)
 				}
 			} else if !_manager.isServerConfigured {
 				Section {
@@ -111,6 +117,26 @@ struct UpdatesSettingsView: View {
 						.foregroundStyle(.secondary)
 				}
 			}
+		}
+	}
+
+	private var _pairingHint: String {
+		_manager.updateIdentity.isAppleID
+			? String.localized("IDevice updates need a pairing file. Set it up in Settings → Installation, then try again.")
+			: String.localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server.")
+	}
+
+	private var _updateHint: String {
+		switch _manager.updateIdentity {
+		case .appleID(let teamID, _):
+			if let teamID {
+				return String.localized("PPSign is installed with an Apple ID (team %@). Updates are signed with your Apple ID on this device and need IDevice.", arguments: teamID)
+			}
+			return .localized("PPSign is installed with an Apple ID. Updates are signed with your Apple ID on this device and need IDevice.")
+		case .certificate:
+			return .localized("Sign with the certificate you first installed PPSign with, or iOS won't update it in place.")
+		case .unknown:
+			return .localized("Updates must be signed with the certificate or Apple ID you first installed PPSign with, or iOS won't update it in place.")
 		}
 	}
 

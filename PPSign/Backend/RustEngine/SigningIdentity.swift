@@ -167,8 +167,14 @@ enum AppleIDSigner {
 	/// Signs `app` with the signed-in Apple ID through the Rust engine and
 	/// registers the result as a Signed library entry, mirroring the
 	/// certificate pipeline's layout (Signed/<uuid>/<App>.app).
+	/// `confirmAppIDConsumption` is off for self-update: PPSign's own App ID
+	/// is already registered by the team that installed it.
 	@MainActor
-	static func sign(_ app: AppInfoPresentable, options: Options = OptionsManager.shared.options) async throws -> Signed {
+	static func sign(
+		_ app: AppInfoPresentable,
+		options: Options = OptionsManager.shared.options,
+		confirmAppIDConsumption: Bool = true
+	) async throws -> Signed {
 		let engine = RustEngine.shared
 		let log = SigningLog.shared
 		log.reset()
@@ -188,7 +194,7 @@ enum AppleIDSigner {
 
 			// Ask before signing: how many App IDs Apple would register for this
 			// app, and whether the team has enough left.
-			if let bundleID = Bundle(url: sourceURL)?.bundleIdentifier ?? app.identifier {
+			if confirmAppIDConsumption, let bundleID = Bundle(url: sourceURL)?.bundleIdentifier ?? app.identifier {
 				try await _confirmAppIDConsumption(bundleID: bundleID, engine: engine)
 			}
 

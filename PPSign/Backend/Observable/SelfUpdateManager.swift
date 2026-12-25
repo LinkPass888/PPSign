@@ -15,6 +15,19 @@ enum SelfUpdateMethod: Int {
 	case idevice = 1
 }
 
+/// How this copy of PPSign was installed, read from its embedded
+/// provisioning profile instead of guessing from the selected certificate.
+enum SelfInstallIdentity: Equatable {
+	case appleID(teamID: String?, teamName: String?)
+	case certificate(teamID: String?, teamName: String?)
+	case unknown
+
+	var isAppleID: Bool {
+		if case .appleID = self { return true }
+		return false
+	}
+}
+
 struct SelfUpdateRelease: Identifiable, Equatable {
 	let id: Int
 	let tag: String
@@ -85,6 +98,49 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	func resolvedCertificate() -> CertificatePair? {
 		Storage.shared.certificate(for: UserDefaults.standard.string(forKey: Storage.selfUpdateCertificateKey))
 			?? Storage.shared.selectedCertificate
+	}
+
+	/// How PPSign itself was installed. A free Apple ID profile lives 7 days
+	/// and its app carries the team suffix in its bundle ID; a paid
+	/// certificate profile lives a year and the app keeps its plain bundle ID.
+	/// Without a readable embedded profile, a team-suffixed bundle ID among the
+	/// saved accounts still identifies an Apple ID install.
+	static let currentInstallIdentity: SelfInstallIdentity = {
+		let bundleID = Bundle.main.bundleIdentifier ?? ""
+		if let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+		   let profile = CertificateReader(url).decoded {
+			let teamID = profile.TeamIdentifier.first
+			let teamSuffixed = teamID.map {
+				bundleID.hasSuffix(".\($0)") && bundleID.count > $0.count + 1
+			} ?? false
+			let ttl = profile.TimeToLive > 0
+				? TimeInterval(profile.TimeToLive)
+				: profile.ExpirationDate.timeIntervalSince(profile.CreationDate)
+			let personalTeam = profile.ProvisionsAllDevices != true
+				&& ttl > 0 && ttl <= 10 * 24 * 60 * 60
+			if teamSuffixed || personalTeam {
+				return .appleID(teamID: teamID, teamName: profile.TeamName)
+			}
+			return .certificate(teamID: teamID, teamName: profile.TeamName)
+		}
+		for teamID in AppleAccountStore.accounts.compactMap(\.teamID)
+		where bundleID.hasSuffix(".\(teamID)") {
+			return .appleID(teamID: teamID, teamName: nil)
+		}
+		return .unknown
+	}()
+
+	var updateIdentity: SelfInstallIdentity { Self.currentInstallIdentity }
+
+	/// The signed-in Apple ID's team when it differs from the team PPSign was
+	/// installed by; an update would otherwise install as a second copy.
+	var appleIDTeamMismatch: (signed: String, installed: String)? {
+		guard case .appleID(let installed, _) = Self.currentInstallIdentity,
+			  let installed,
+			  let signed = AppleAccountStore.selected?.teamID,
+			  signed != installed
+		else { return nil }
+		return (signed, installed)
 	}
 
 	var method: SelfUpdateMethod {
@@ -251,20 +307,33 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@MainActor
 	func performUpdate(to release: SelfUpdateRelease) async {
 		failureNeedsVPN = false
-		guard canSelfInstall else {
-			let message: String = method == .server
-				? .localized("The updater server isn't available in this build.")
-				: .localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server.")
+		let plan = resolveSigningPlan()
+		if case .unavailable(let message) = plan {
 			phase = .failed(message)
 			return
 		}
-		guard let certificate = resolvedCertificate() else {
-			phase = .failed(.localized("No signing certificate selected. Choose one in Update settings."))
+		guard canSelfInstall else {
+			let message: String
+			if method == .server {
+				message = .localized("The updater server isn't available in this build.")
+			} else if plan.isAppleID {
+				message = .localized("IDevice updates need a pairing file. Set it up in Settings → Installation, then try again.")
+			} else {
+				message = .localized("IDevice updates need a pairing file. Set it up in Installation settings, or switch to Server.")
+			}
+			phase = .failed(message)
 			return
 		}
 
 		installProgress = 0
-		FileLogger.log("Update \(release.version) [\(method == .server ? "server" : "idevice")] cert=\(certificate.nickname ?? Storage.shared.getProvisionFileDecoded(for: certificate)?.Name ?? "?")", category: "update")
+		switch plan {
+		case .certificate(let certificate):
+			FileLogger.log("Update \(release.version) [\(method == .server ? "server" : "idevice")] cert=\(certificate.nickname ?? Storage.shared.getProvisionFileDecoded(for: certificate)?.Name ?? "?")", category: "update")
+		case .appleID(let teamID):
+			FileLogger.log("Update \(release.version) [idevice] apple-id team=\(teamID ?? "?")", category: "update")
+		case .unavailable:
+			break
+		}
 
 		let keepAlive = BackgroundTaskManager(
 			taskName: "SelfUpdate",
@@ -275,13 +344,21 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		defer { keepAlive.stop() }
 
 		do {
-			switch method {
-			case .server:
-				let installed = try await installViaServer(release: release, certificate: certificate)
-				phase = installed ? .done : .idle
-			case .idevice:
-				try await installViaIDevice(release: release, certificate: certificate)
+			switch plan {
+			case .certificate(let certificate):
+				switch method {
+				case .server:
+					let installed = try await installViaServer(release: release, certificate: certificate)
+					phase = installed ? .done : .idle
+				case .idevice:
+					try await installViaIDevice(release: release, certificate: certificate)
+					phase = .done
+				}
+			case .appleID(let teamID):
+				try await installViaIDeviceAppleID(release: release, expectedTeamID: teamID)
 				phase = .done
+			case .unavailable:
+				break
 			}
 		} catch is CancellationError {
 			phase = .idle
@@ -294,6 +371,56 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			failureNeedsVPN = method == .idevice && Self.isLoopbackFailure(error, reason: reason)
 			phase = .failed(reason)
 		}
+	}
+
+	private enum SigningPlan {
+		case certificate(CertificatePair)
+		case appleID(teamID: String?)
+		case unavailable(String)
+
+		var isAppleID: Bool {
+			if case .appleID = self { return true }
+			return false
+		}
+	}
+
+	/// The identity that can replace this copy of PPSign in place: whatever
+	/// installed it wins, falling back to a selected certificate and then a
+	/// signed-in Apple ID when the install source can't be read.
+	@MainActor
+	private func resolveSigningPlan() -> SigningPlan {
+		let certificate = resolvedCertificate()
+		let appleIDNeedsIDevice: String = .localized("Apple ID updates are signed on this device and need IDevice. Switch to idevice in Settings → Installation, then try again.")
+		switch Self.currentInstallIdentity {
+		case .appleID(let teamID, _):
+			guard method == .idevice else { return .unavailable(appleIDNeedsIDevice) }
+			guard let account = AppleAccountStore.selected else {
+				return .unavailable(.localized("PPSign was installed with an Apple ID. Sign in with the same Apple ID in Settings → Apple ID, then try again."))
+			}
+			if let teamID, let signedTeamID = account.teamID, signedTeamID != teamID {
+				return .unavailable(String.localized(
+					"This Apple ID signs as team %@, but PPSign was installed by team %@. Sign in with the Apple ID that installed PPSign, or iOS will install a second copy instead of updating.",
+					arguments: signedTeamID, teamID
+				))
+			}
+			return .appleID(teamID: teamID)
+		case .certificate:
+			guard let certificate else {
+				return .unavailable(.localized("No signing certificate is selected. Import or select the certificate you installed PPSign with in Settings → Certificates."))
+			}
+			return .certificate(certificate)
+		case .unknown:
+			if let certificate { return .certificate(certificate) }
+			if AppleAccountStore.selected != nil {
+				guard method == .idevice else { return .unavailable(appleIDNeedsIDevice) }
+				return .appleID(teamID: nil)
+			}
+			return .unavailable(.localized("PPSign couldn't tell how it was installed. Import a certificate in Settings → Certificates, or sign in with your Apple ID in Settings → Apple ID, then try again."))
+		}
+	}
+
+	private static func failure(_ message: String, code: Int = -8) -> NSError {
+		NSError(domain: "SelfUpdate", code: code, userInfo: [NSLocalizedDescriptionKey: message])
 	}
 
 	/// Only failures caused by the loopback tunnel being down should offer LocalDevVPN;
@@ -393,19 +520,118 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		scratch.forEach { Storage.shared.deleteApp(for: $0) }
 		scratch.removeAll()
 
-		if !(await LoopbackVPN.isRouteAvailable()) {
-			var connected = false
-			if LoopbackVPN.isAutoConnectEnabled {
-				connected = await LoopbackVPN.ensureConnected()
-			}
-			if !connected {
-				let message = LoopbackVPN.isAppInstalled ? LoopbackVPN.notConnectedMessage : LoopbackVPN.notInstalledMessage
-				throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: message])
-			}
-		}
+		try await ensureIDeviceRoute()
 
 		let proxy = InstallationProxy(viewModel: viewModel)
 		try await proxy.install(at: package, suspend: true)
+	}
+
+	/// Signs the update with the signed-in Apple ID and installs it over IDevice.
+	/// The signed app must keep PPSign's exact bundle ID (team suffix included)
+	/// or iOS installs a second copy instead of replacing it in place.
+	@MainActor
+	private func installViaIDeviceAppleID(release: SelfUpdateRelease, expectedTeamID: String?) async throws {
+		guard let url = release.downloadURL else {
+			throw Self.failure(.localized("This release has no downloadable IPA."), code: -1)
+		}
+		guard let installedBundleID = Bundle.main.bundleIdentifier else {
+			throw Self.failure(.localized("PPSign couldn't tell how it was installed. Import a certificate in Settings → Certificates, or sign in with your Apple ID in Settings → Apple ID, then try again."))
+		}
+
+		phase = .downloading(0)
+		let ipa = try await download(from: url)
+
+		phase = .importing
+		let imported = try await withCheckedThrowingContinuation { (c: CheckedContinuation<AppInfoPresentable, Error>) in
+			FR.handlePackageFile(ipa) { c.resume(with: $0) }
+		}
+		try? FileManager.default.removeItem(at: ipa)
+
+		// A self-update must not leave its temp import/signed entries in the Library, whatever the outcome.
+		var scratch: [AppInfoPresentable] = [imported]
+		defer { scratch.forEach { Storage.shared.deleteApp(for: $0) } }
+
+		phase = .signing
+		try await RustEngine.shared._ensureSession()
+		guard let account = RustEngine.shared.signedInAccount ?? AppleAccountStore.selected else {
+			throw Self.failure(.localized("PPSign was installed with an Apple ID. Sign in with the same Apple ID in Settings → Apple ID, then try again."))
+		}
+		let accountTeamID = account.teamID
+		if let expectedTeamID, let accountTeamID, accountTeamID != expectedTeamID {
+			throw Self.failure(String.localized(
+				"This Apple ID signs as team %@, but PPSign was installed by team %@. Sign in with the Apple ID that installed PPSign, or iOS will install a second copy instead of updating.",
+				arguments: accountTeamID, expectedTeamID
+			))
+		}
+
+		// Apple ID signing appends the team suffix to the IPA's bundle ID. Check
+		// that result before asking Apple to sign, so a mismatch fails without
+		// registering anything.
+		if let accountTeamID {
+			let sourceBundleID = Storage.shared.getAppDirectory(for: imported)
+				.flatMap { Bundle(url: $0)?.bundleIdentifier } ?? imported.identifier
+			if let sourceBundleID, !sourceBundleID.isEmpty {
+				let suffix = ".\(accountTeamID)"
+				let baseID = sourceBundleID.hasSuffix(suffix)
+					? String(sourceBundleID.dropLast(suffix.count))
+					: sourceBundleID
+				let expectedSignedID = baseID + suffix
+				guard expectedSignedID == installedBundleID else {
+					throw Self.failure(String.localized(
+						"The update would be signed with bundle ID %@ instead of %@, so it can't replace PPSign in place. Sign in with the Apple ID that installed PPSign.",
+						arguments: expectedSignedID, installedBundleID
+					))
+				}
+			}
+		}
+
+		var options = OptionsManager.shared.options
+		options.appVersion = release.version
+		options.escapeScan = false
+		options.removeExtensions = false
+		options.removeWatchApp = false
+		options.removeProvisioning = false
+		let signed = try await AppleIDSigner.sign(imported, options: options, confirmAppIDConsumption: false)
+		scratch.append(signed)
+		// The signer records a Library history entry; a self-update is not one.
+		if let signedUUID = signed.uuid {
+			InstallHistory.shared.remove([signedUUID])
+			AppOrigins.shared.set(nil, for: signedUUID)
+		}
+
+		guard signed.identifier == installedBundleID else {
+			throw Self.failure(String.localized(
+				"The update would be signed with bundle ID %@ instead of %@, so it can't replace PPSign in place. Sign in with the Apple ID that installed PPSign.",
+				arguments: signed.identifier ?? "?", installedBundleID
+			))
+		}
+
+		phase = .installing
+		let viewModel = InstallerStatusViewModel(isIdevice: true)
+		let handler = ArchiveHandler(app: signed, viewModel: viewModel)
+		try await handler.move()
+		let package = try await handler.archive()
+
+		scratch.forEach { Storage.shared.deleteApp(for: $0) }
+		scratch.removeAll()
+
+		try await ensureIDeviceRoute()
+
+		let proxy = InstallationProxy(viewModel: viewModel)
+		try await proxy.install(at: package, suspend: true)
+	}
+
+	@MainActor
+	private func ensureIDeviceRoute() async throws {
+		if await LoopbackVPN.isRouteAvailable() { return }
+		var connected = false
+		if LoopbackVPN.isAutoConnectEnabled {
+			connected = await LoopbackVPN.ensureConnected()
+		}
+		if !connected {
+			let message = LoopbackVPN.isAppInstalled ? LoopbackVPN.notConnectedMessage : LoopbackVPN.notInstalledMessage
+			throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: message])
+		}
 	}
 
 	// MARK: - Server signing
