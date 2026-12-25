@@ -382,7 +382,11 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 		scratch.removeAll()
 
 		if !(await LoopbackVPN.isRouteAvailable()) {
-			if !LoopbackVPN.isAutoConnectEnabled || !(await LoopbackVPN.ensureConnected()) {
+			var connected = false
+			if LoopbackVPN.isAutoConnectEnabled {
+				connected = await LoopbackVPN.ensureConnected()
+			}
+			if !connected {
 				let message = LoopbackVPN.isAppInstalled ? LoopbackVPN.notConnectedMessage : LoopbackVPN.notInstalledMessage
 				throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: message])
 			}
