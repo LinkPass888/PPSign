@@ -1,6 +1,118 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld binaries only had signs common in normal apps" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld binaries only had signs common in normal apps"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个二进制文件只有普通应用中常见的迹象"
+          }
+        }
+      }
+    },
+    "Anti-tamper code, or hiding something" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anti-tamper code, or hiding something"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "反篡改代码，或是在隐藏什么"
+          }
+        }
+      }
+    },
+    "Can be used, not necessarily is. Hold a binary to allow it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can be used, not necessarily is. Hold a binary to allow it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以被利用，但不一定被利用。长按二进制文件即可允许。"
+          }
+        }
+      }
+    },
+    "Common in anti-debugging" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Common in anti-debugging"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "常见于反调试"
+          }
+        }
+      }
+    },
+    "Common in crash reporters" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Common in crash reporters"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "常见于崩溃收集工具"
+          }
+        }
+      }
+    },
+    "Issues Sandbox Tokens" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Issues Sandbox Tokens"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "签发沙盒令牌"
+          }
+        }
+      }
+    },
+    "Mentions App Data Paths" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mentions App Data Paths"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "提及应用数据路径"
+          }
+        }
+      }
+    },
     "PPSign Repos" : {
       "localizations" : {
         "en" : {
@@ -93,6 +205,38 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未设置密码" } }
       }
     },
+    "Raw Syscalls With Hidden Numbers" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raw Syscalls With Hidden Numbers"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "数字被隐藏的原始系统调用"
+          }
+        }
+      }
+    },
+    "Reaches the Sandbox by Raw Syscall" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reaches the Sandbox by Raw Syscall"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过原始系统调用访问沙盒"
+          }
+        }
+      }
+    },
     "Set Password" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Set Password" } },
@@ -105,6 +249,22 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Create Anyway" } },
         "ja" : { "stringUnit" : { "state" : "translated", "value" : "そのまま作成" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仍要创建" } }
+      }
+    },
+    "The server answered %lld, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server answered %lld, %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器返回了 %lld，%@"
+          }
+        }
       }
     },
     "This backup includes certificates and account credentials. Without a password, anyone with the file can read them." : {

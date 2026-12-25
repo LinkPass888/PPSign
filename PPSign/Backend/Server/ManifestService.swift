@@ -57,12 +57,12 @@ enum ManifestService {
 			return nil
 		}
 		
-		comps.queryItems = [
+		comps.setQuery([
 			URLQueryItem(name: "bundleid", value: identifier),
 			URLQueryItem(name: "name", value: name),
 			URLQueryItem(name: "version", value: version),
 			URLQueryItem(name: "fetchurl", value: payload.absoluteString),
-		]
+		])
 		
 		return comps.url
 	}
@@ -76,5 +76,13 @@ enum ManifestService {
 		}
 		
 		return data.starts(with: Array("<?xml".utf8))
+	}
+}
+
+extension URLComponents {
+	// URLQueryItem leaves + alone, servers read that as a space (app names like "C++")
+	mutating func setQuery(_ items: [URLQueryItem]) {
+		queryItems = items
+		percentEncodedQuery = percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
 	}
 }

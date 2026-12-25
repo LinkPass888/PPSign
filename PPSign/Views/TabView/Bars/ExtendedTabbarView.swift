@@ -21,9 +21,8 @@ struct ExtendedTabbarView: View {
     @ObservedObject private var _tabPrefs = TabBarPreferences.shared
     @AppStorage("Feather.showSourcesUpdateBadge") private var _showSourcesUpdateBadge: Bool = true
 
-    private var _visibleDefaultTabs: [TabEnum] {
-        _tabPrefs.visibleTabs
-    }
+    // Hidden tabs stay in the TabView, since UIKit crashes when a removed tab comes back
+    @State private var _visibleDefaultTabs = TabBarPreferences.shared.visibleTabs
 
     @State private var _isAddingPresenting = false
 
@@ -67,7 +66,7 @@ struct ExtendedTabbarView: View {
         case .allRepositories, .source:
             fallback = .sources
         }
-        return .main(_visibleDefaultTabs.contains(fallback) ? fallback : _tabPrefs.resolvedLaunchTab)
+        return .main(_visibleDefaultTabs.contains(fallback) ? fallback : _fallbackTab)
     }
 
     private func _badgeCount(for tab: TabEnum) -> Int {
@@ -78,11 +77,12 @@ struct ExtendedTabbarView: View {
 
     var body: some View {
         TabView(selection: tabSelectionBinding) {
-            ForEach(_visibleDefaultTabs.placed, id: \.self) { placed in
+            ForEach(_tabPrefs.orderedTabs.placed, id: \.self) { placed in
                 Tab(placed.tab.title, systemImage: placed.tab.icon, value: TabSelection.main(placed.tab)) {
                     TabEnum.view(for: placed.tab)
                 }
                 .badge(_badgeCount(for: placed.tab))
+                .hidden(!_visibleDefaultTabs.contains(placed.tab))
             }
 
             ForEach(TabEnum.customizableTabs, id: \.self) { tab in
@@ -141,11 +141,7 @@ struct ExtendedTabbarView: View {
         .onAppear {
             selectedTab = _selection(for: tabSelection.selectedTab)
         }
-        .onChange(of: _tabPrefs.hidden) { _, _ in
-            if case .main(let tab) = selectedTab, !_visibleDefaultTabs.contains(tab) {
-                selectedTab = .main(_tabPrefs.resolvedLaunchTab)
-            }
-        }
+        .onChange(of: _tabPrefs.visibleTabs) { _, tabs in _show(tabs) }
         .onChange(of: tabSelection.selectedTab) { _, newValue in
             guard _tab(of: selectedTab) != newValue else { return }
             withAnimation(.easeInOut(duration: 0.3)) {
@@ -159,6 +155,27 @@ struct ExtendedTabbarView: View {
         }
     }
 
+    /// UIKit aborts when the open tab gets hidden, so it moves on first and hiding waits for that
+    private func _show(_ tabs: [TabEnum]) {
+        guard _visibleDefaultTabs.contains(where: { !tabs.contains($0) }) else { return _visibleDefaultTabs = tabs }
+
+        if case .main(let tab) = selectedTab, !tabs.contains(tab) {
+            let staying = _visibleDefaultTabs.filter(tabs.contains)
+            let next = [tabSelection.selectedTab, _tabPrefs.resolvedLaunchTab].first(where: staying.contains) ?? staying.first
+            if let next { selectedTab = .main(next) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            let latest = _tabPrefs.visibleTabs
+            if case .main(let tab) = selectedTab, !latest.contains(tab) { return _show(latest) }
+            _visibleDefaultTabs = latest
+        }
+    }
+
+    private var _fallbackTab: TabEnum {
+        let launch = _tabPrefs.resolvedLaunchTab
+        return _visibleDefaultTabs.contains(launch) ? launch : _visibleDefaultTabs.first ?? launch
+    }
+
     private func _tab(of selection: TabSelection) -> TabEnum? {
         switch selection {
         case .main(let tab), .customizable(let tab): tab
@@ -168,7 +185,7 @@ struct ExtendedTabbarView: View {
 
     private func _selection(for tab: TabEnum) -> TabSelection {
         if _visibleDefaultTabs.contains(tab) { return .main(tab) }
-        return TabEnum.customizableTabs.contains(tab) ? .customizable(tab) : .main(_tabPrefs.resolvedLaunchTab)
+        return TabEnum.customizableTabs.contains(tab) ? .customizable(tab) : .main(_fallbackTab)
     }
     
     // The sidebar can open these before the Sources tab has loaded anything.

@@ -66,7 +66,9 @@ struct StorageDetailView: View {
 				}
 			} header: {
 				if !_all.isEmpty {
-					Text(verbatim: .localized("%lld items · %@", arguments: _all.count, _total.formattedFileSize))
+					Text(verbatim: _all.allSatisfy(\.isMeasured)
+						? .localized("%lld items · %@", arguments: _all.count, _total.formattedFileSize)
+						: .localized("%lld items", arguments: _all.count))
 				}
 			}
 		}
@@ -186,7 +188,7 @@ private extension StorageDetailView {
 				let picked = _all.filter { _selection.contains($0.id) }
 				DestructiveConfirm.present(
 					title: .localized("Delete %lld", arguments: picked.count),
-					message: (picked.reduce(0) { $0 + $1.size }).formattedFileSize
+					message: picked.allSatisfy(\.isMeasured) ? picked.reduce(0) { $0 + $1.size }.formattedFileSize : ""
 				) {
 					_delete(picked)
 					_isEditing = false
@@ -237,9 +239,11 @@ struct StorageEntryLabel: View {
 					.foregroundStyle(.secondary)
 			}
 
-			Text(entry.size.formattedFileSize)
+			Text(entry.isMeasured ? entry.size.formattedFileSize : "000 KB")
 				.font(.subheadline)
 				.foregroundStyle(.secondary)
+				.redacted(reason: entry.isMeasured ? [] : .placeholder)
+				.animation(.easeOut(duration: 0.2), value: entry.isMeasured)
 		}
 	}
 

@@ -75,15 +75,16 @@ extension DownloadManager {
 		guard !activeDownloads.isEmpty else { return }
 
 		completedDownloadNames = []
-		allActivityDownloads = Dictionary(uniqueKeysWithValues: activeDownloads.map {
+		// Forgiving init: duplicate ids (the same app queued twice) must not trap
+		allActivityDownloads = Dictionary(activeDownloads.map {
 			($0.id, (fileName: $0.fileName, downloaded: $0.bytesDownloaded, total: $0.totalBytes))
-		})
+		}) { $1 }
 
 		let currentFileName = activeDownloads.count > 1
 			? .localized("Multiple Downloads")
 			: (activeDownloads.first?.fileName ?? .localized("Download"))
 
-		let appNames = Array(allActivityDownloads.values.map { truncateAppName($0.fileName) })
+		let appNames = DownloadActivityAttributes.ContentState.shortened(allActivityDownloads.values.map { truncateAppName($0.fileName) })
 
 		let totalProgress = activeDownloads.reduce(0.0) { $0 + $1.progress }
 		let averageProgress = activeDownloads.isEmpty ? 0.0 : totalProgress / Double(activeDownloads.count)
@@ -215,8 +216,9 @@ extension DownloadManager {
 			estimatedCompletionDate = Date().addingTimeInterval(estimatedSeconds)
 		}
 
-		// Keep names until archived (not when downloading finishes).
-		let appNames = Array(allActivityDownloads.values.map { truncateAppName($0.fileName) })
+		// Keep names until archived (not when downloading finishes). Capped: the
+		// state has a 4 KB limit and a long session can collect many downloads.
+		let appNames = DownloadActivityAttributes.ContentState.shortened(allActivityDownloads.values.map { truncateAppName($0.fileName) })
 		let totalCount = allActivityDownloads.count
 
 		// The "X" in "X/Y" — counts finished downloads, not finished archives.
@@ -312,7 +314,7 @@ extension DownloadManager {
 	private struct TimeoutError: Error {}
 
 	private func completeLiveActivity() {
-		guard #available(iOS 16.2, *), let activity = _downloadActivity else { return }
+		guard #available(iOS 16.2, *), let activity = _downloadActivity, !isActivityShowingCompletion else { return }
 
 		// In foreground, dismiss instead of showing a completion banner.
 		if !isAppInBackground {
@@ -322,7 +324,7 @@ extension DownloadManager {
 
 		let completedNames = completedDownloadNames.isEmpty
 			? activity.content.state.appNames
-			: completedDownloadNames.map { truncateAppName($0) }
+			: DownloadActivityAttributes.ContentState.shortened(completedDownloadNames.map { truncateAppName($0) })
 
 		// Keep the original total so the banner reads X/X.
 		let totalCount = activity.content.state.totalDownloads

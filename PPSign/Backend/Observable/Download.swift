@@ -20,6 +20,9 @@ class Download: Identifiable, @unchecked Sendable {
 	@Published var isImporting: Bool = false
 	@Published var isSigning: Bool = false
 
+	/// Network drops resume on their own, this one waits for the user
+	var isPausedByUser = false
+
 	var phase: DownloadPhase {
 		if isSigning { return .signing }
 		if isImporting { return .importing }

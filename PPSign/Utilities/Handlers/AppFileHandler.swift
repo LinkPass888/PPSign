@@ -114,41 +114,24 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 
 		let download = self._download
 		let gate = ProgressGate()
-		let race = ExtractionRace()
 
 		do {
-			let work = Task.detached(priority: .utility) { [self] in
-				do {
-					try RustArchive.extract(
-						self._ipa,
-						to: self._uniqueWorkDir,
-						progress: { progress in
-							guard gate.admit(progress) else { return }
-							if let download {
-								DispatchQueue.main.async {
-									download.unpackageProgress = progress
-								}
+			// No deadline: a very large IPA can take longer than five minutes.
+			try await Task.detached(priority: .utility) { [self] in
+				try RustArchive.extract(
+					self._ipa,
+					to: self._uniqueWorkDir,
+					progress: { progress in
+						guard gate.admit(progress) else { return }
+						if let download {
+							DispatchQueue.main.async {
+								download.unpackageProgress = progress
 							}
 						}
-					)
-					self.uniqueWorkDirPayload = self._uniqueWorkDir.appendingPathComponent("Payload")
-					race.finish(.success(()))
-				} catch {
-					race.finish(.failure(error))
-				}
-			}
-
-			// 5-minute timeout for large files. This is a real deadline: the
-			// continued extraction is cancelled and no longer holds the caller.
-			let timeout = Task {
-				try? await Task.sleep(for: .seconds(300))
-				guard !Task.isCancelled else { return }
-				work.cancel()
-				race.finish(.failure(self._error(.extract, reason: .localized("Extraction timed out after 5 minutes. The file may be very large, incomplete, or corrupted."))))
-			}
-			defer { timeout.cancel() }
-
-			try await race.wait()
+					}
+				)
+				self.uniqueWorkDirPayload = self._uniqueWorkDir.appendingPathComponent("Payload")
+			}.value
 		} catch let error as ImportError {
 			throw error
 		} catch {
@@ -265,40 +248,6 @@ final class AppFileHandler: NSObject, @unchecked Sendable {
 		// A moved-but-unregistered payload is unreachable from the library, so it would leak forever.
 		if !_didAddToDatabase {
 			try? _fileManager.removeFileIfNeeded(at: _fileManager.unsigned(_uuid))
-		}
-	}
-}
-
-/// One-shot result shared between an extraction task and its timeout task so
-/// either can finish the wait without the other keeping it alive.
-private final class ExtractionRace: @unchecked Sendable {
-	private let _lock = NSLock()
-	private var _result: Result<Void, Error>?
-	private var _continuation: CheckedContinuation<Void, Error>?
-
-	func finish(_ result: Result<Void, Error>) {
-		_lock.lock()
-		guard _result == nil else {
-			_lock.unlock()
-			return
-		}
-		_result = result
-		let continuation = _continuation
-		_continuation = nil
-		_lock.unlock()
-		continuation?.resume(with: result)
-	}
-
-	func wait() async throws {
-		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-			_lock.lock()
-			if let result = _result {
-				_lock.unlock()
-				continuation.resume(with: result)
-			} else {
-				_continuation = continuation
-				_lock.unlock()
-			}
 		}
 	}
 }

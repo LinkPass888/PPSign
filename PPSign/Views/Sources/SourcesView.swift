@@ -120,7 +120,7 @@ struct SourcesView: View {
 				repositoriesSection
 			}
 		}
-		.searchable(text: $_searchText, placement: .platform())
+		.pinnedSearch(text: $_searchText, prompt: .localized("Search"))
 		.overlay {
 			emptyStateView
 		}

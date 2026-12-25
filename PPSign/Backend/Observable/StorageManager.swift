@@ -85,6 +85,12 @@ struct StorageEntry: Identifiable, SortableItem {
 	let isProtected: Bool
 	let appUuid: String?
 
+	var isMeasured: Bool { size >= 0 }
+
+	func withSize(_ size: Int64) -> StorageEntry {
+		StorageEntry(id: id, name: name, version: version, size: size, date: date, url: url, isDirectory: isDirectory, childCount: childCount, isProtected: isProtected, appUuid: appUuid)
+	}
+
 	var sortName: String { name }
 	var sortDate: Date { date }
 	var sortSize: Int64 { size }
@@ -99,6 +105,7 @@ final class StorageManager: ObservableObject {
 	@Published private(set) var entries: [StorageLocation: [StorageEntry]] = [:]
 
 	private var _scan: Task<Void, Never>?
+	private var _listings: [StorageLocation: Int] = [:]
 
 	private init() {}
 
@@ -112,11 +119,24 @@ final class StorageManager: ObservableObject {
 		}
 	}
 
+	// Folder sizes are the slow part, so list first and fill sizes in after
 	func refreshEntries(at location: StorageLocation) async {
 		let library = _librarySnapshot()
-		entries[location] = await Task.detached(priority: .utility) {
+		// Measuring is slow, an older pass must not bring back what changed since
+		let pass = _listings[location, default: 0] + 1
+		_listings[location] = pass
+		if case .directory = location {
+			let known = Dictionary((entries[location] ?? []).map { ($0.id, $0.size) }) { $1 }
+			let listed = await Task.detached(priority: .userInitiated) {
+				StorageScanner.entries(at: location, library, measuring: false)
+			}.value
+			guard _listings[location] == pass else { return }
+			entries[location] = listed.map { $0.size < 0 ? $0.withSize(known[$0.id] ?? -1) : $0 }
+		}
+		let measured = await Task.detached(priority: .utility) {
 			StorageScanner.entries(at: location, library)
 		}.value
+		if _listings[location] == pass { entries[location] = measured }
 	}
 
 	func delete(_ items: [StorageEntry]) {
@@ -306,10 +326,10 @@ private enum StorageScanner {
 		)
 	}
 
-	static func entries(at location: StorageLocation, _ library: LibrarySnapshot) -> [StorageEntry] {
+	static func entries(at location: StorageLocation, _ library: LibrarySnapshot, measuring: Bool = true) -> [StorageEntry] {
 		switch location {
 		case .directory(let url):
-			return contents(of: url).map { entry($0, library) }
+			return contents(of: url).map { entry($0, library, measuring: measuring) }
 		case .category(let category):
 			return categoryEntries(category, library)
 		}
@@ -394,7 +414,7 @@ private enum StorageScanner {
 			+ contents(of: libraryDirectory).filter { $0.lastPathComponent != cachesDirectory.lastPathComponent }
 	}
 
-	private static func entry(_ url: URL, _ library: LibrarySnapshot) -> StorageEntry {
+	private static func entry(_ url: URL, _ library: LibrarySnapshot, measuring: Bool = true) -> StorageEntry {
 		let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
 		let isDirectory = values?.isDirectory == true
 
@@ -402,7 +422,7 @@ private enum StorageScanner {
 			id: url.path,
 			name: url.lastPathComponent,
 			version: nil,
-			size: fm.allocatedSize(at: url),
+			size: isDirectory && !measuring ? -1 : fm.allocatedSize(at: url),
 			date: values?.contentModificationDate ?? .distantPast,
 			url: url,
 			isDirectory: isDirectory,

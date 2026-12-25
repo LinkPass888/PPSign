@@ -41,12 +41,104 @@ fn report(finished: u64, total: u64, last_permille: &AtomicU64, progress: &Progr
     }
 }
 
+/// Rejects archives whose entry names or links could write outside the folder
+/// they are extracted into. `enclosed_name` drops `..` names on its own, but a
+/// link inside the archive pointing out and an entry written through it would
+/// still land anywhere on disk.
+fn validate_entries(archive: &mut zip::ZipArchive<File>) -> Result<(), String> {
+    use std::collections::HashMap;
+
+    // rel path -> is it a symbolic link
+    let mut kinds: HashMap<String, bool> = HashMap::new();
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        let Some(rel) = entry
+            .enclosed_name()
+            .and_then(|p| normalize_rel(&p.to_string_lossy().replace('\\', "/")))
+        else {
+            return Err("the archive tries to write outside its folder".into());
+        };
+        if let Some(&was_symlink) = kinds.get(&rel) {
+            // Listing a folder twice is harmless; two different things under one
+            // name is how a link gets overwritten by a file following it.
+            if !entry.is_dir() || was_symlink {
+                return Err("the archive has two entries with the same name".into());
+            }
+        }
+        kinds.insert(rel.clone(), entry.is_symlink());
+
+        if entry.is_symlink() {
+            let mut target = String::new();
+            entry.read_to_string(&mut target).map_err(|e| e.to_string())?;
+            if link_escapes(&rel, &target) {
+                return Err("the archive has a link that leads outside its folder".into());
+            }
+        }
+    }
+
+    // An entry below a link would be written wherever the link points.
+    for rel in kinds.keys() {
+        let mut cursor = rel.as_str();
+        while let Some((parent, _)) = cursor.rsplit_once('/') {
+            if kinds.get(parent) == Some(&true) {
+                return Err("the archive tries to write through a link".into());
+            }
+            cursor = parent;
+        }
+    }
+    Ok(())
+}
+
+/// `rel` without `.` or `..` parts; None when it climbs out of the root.
+fn normalize_rel(rel: &str) -> Option<String> {
+    let mut parts: Vec<&str> = Vec::new();
+    for part in rel.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    if parts.is_empty() {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+/// True when the link at `rel` with `target` points outside the archive root.
+fn link_escapes(rel: &str, target: &str) -> bool {
+    let target = target.replace('\\', "/");
+    if target.is_empty() || target.starts_with('/') || target.contains(':') {
+        return true;
+    }
+    // A link in the top-level folder is followed from the root itself.
+    let mut depth = rel.rsplit_once('/').map_or(0, |(parent, _)| {
+        parent.split('/').filter(|part| !part.is_empty() && *part != ".").count() as isize
+    });
+    for part in target.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                depth -= 1;
+                if depth < 0 {
+                    return true;
+                }
+            }
+            _ => depth += 1,
+        }
+    }
+    false
+}
+
 /// Extract `zip_path` into `dest`, entries in parallel. `progress` gets
 /// 0.0–1.0 by uncompressed bytes.
 pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), String> {
     let file = File::open(zip_path).map_err(|e| format!("open {}: {e}", zip_path.display()))?;
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("read {}: {e}", zip_path.display()))?;
+    validate_entries(&mut archive)?;
     let count = archive.len();
     let total: u64 = (0..count)
         .filter_map(|i| archive.by_index_raw(i).ok().map(|f| f.size()))
@@ -93,11 +185,9 @@ pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), S
                         #[cfg(unix)]
                         std::os::unix::fs::symlink(&target, &out).map_err(|e| e.to_string())?;
                     } else {
-                        // Fixed-size buffering instead of holding the whole file in memory.
-                        let mut writer = BufWriter::with_capacity(
-                            COPY_BUFFER,
-                            File::create(&out).map_err(|e| e.to_string())?,
-                        );
+                        // Fixed-size buffering instead of holding the whole file in memory, and
+                        // never follow a link that happens to sit at the destination.
+                        let mut writer = BufWriter::with_capacity(COPY_BUFFER, create_new_file(&out)?);
                         io::copy(&mut entry, &mut writer).map_err(|e| e.to_string())?;
                         writer.flush().map_err(|e| e.to_string())?;
                         #[cfg(unix)]
@@ -128,6 +218,18 @@ pub fn extract(zip_path: &Path, dest: &Path, progress: Progress) -> Result<(), S
         }
         Ok(())
     })
+}
+
+/// Creates `path` for writing without following a symbolic link at its name.
+fn create_new_file(path: &Path) -> Result<File, String> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    options.open(path).map_err(|e| e.to_string())
 }
 
 /// One entry to write into the archive: a regular file or a symbolic link.
@@ -602,6 +704,101 @@ mod tests {
     fn refuses_more_entries_than_a_standard_zip_holds() {
         assert!(validate_entry_count(u16::MAX as usize).is_ok());
         assert!(validate_entry_count(u16::MAX as usize + 1).is_err());
+    }
+
+    /// Writes a tiny archive of `(name, body, is_link)` entries, all stored.
+    fn write_entries(dir: &Path, entries: &[(&str, &[u8], bool)]) -> PathBuf {
+        let path = dir.join("evil.zip");
+        let file = File::create(&path).unwrap();
+        let mut zip = zip::ZipWriter::new(file);
+        for (name, body, is_link) in entries {
+            if *is_link {
+                zip.add_symlink(
+                    *name,
+                    std::str::from_utf8(body).unwrap(),
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+            } else {
+                zip.start_file(
+                    *name,
+                    zip::write::SimpleFileOptions::default().unix_permissions(0o644),
+                )
+                .unwrap();
+                zip.write_all(body).unwrap();
+            }
+        }
+        zip.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn refuses_traversal_names() {
+        let dir = TestDir::new("traversal");
+        let zip = write_entries(&dir.0, &[("../evil.txt", b"x", false)]);
+        let dest = dir.0.join("out");
+        let error = extract(&zip, &dest, None).unwrap_err();
+        assert!(error.contains("outside its folder"), "{error}");
+        assert!(!dir.0.join("evil.txt").exists());
+    }
+
+    #[test]
+    fn refuses_escaping_symlink() {
+        let dir = TestDir::new("symlink");
+        let zip = write_entries(
+            &dir.0,
+            &[
+                ("Payload/link", b"../../outside", true),
+                ("Payload/link/evil.txt", b"x", false),
+            ],
+        );
+        let dest = dir.0.join("out");
+        let error = extract(&zip, &dest, None).unwrap_err();
+        assert!(error.contains("link"), "{error}");
+        assert!(!dir.0.join("outside").exists());
+    }
+
+    #[test]
+    fn refuses_writing_through_an_inside_link() {
+        let dir = TestDir::new("through-link");
+        let zip = write_entries(
+            &dir.0,
+            &[
+                ("Payload/a", b"b", true),
+                ("Payload/a/evil.txt", b"x", false),
+            ],
+        );
+        let dest = dir.0.join("out");
+        let error = extract(&zip, &dest, None).unwrap_err();
+        assert!(error.contains("through a link"), "{error}");
+    }
+
+    #[test]
+    fn refuses_link_escaping_through_dot_parts() {
+        let dir = TestDir::new("dot-escape");
+        let zip = write_entries(
+            &dir.0,
+            &[("./link", b"../outside", true)],
+        );
+        let dest = dir.0.join("out");
+        let error = extract(&zip, &dest, None).unwrap_err();
+        assert!(error.contains("link"), "{error}");
+    }
+
+    #[test]
+    fn allows_relative_links_inside_the_archive() {
+        let dir = TestDir::new("inside-link");
+        let zip = write_entries(
+            &dir.0,
+            &[
+                ("Payload/App.app/Versions/A/App", b"bin", false),
+                ("Payload/App.app/App", b"Versions/A/App", true),
+            ],
+        );
+        let dest = dir.0.join("out");
+        extract(&zip, &dest, None).unwrap();
+        let meta = fs::symlink_metadata(dest.join("Payload/App.app/App")).unwrap();
+        assert!(meta.file_type().is_symlink());
     }
 
     #[test]

@@ -75,7 +75,8 @@ struct LibraryView: View {
 
     private func _matches(_ app: AppInfoPresentable) -> Bool {
         if _selectedScope == .updates, _update(for: app) == nil { return false }
-        return _searchText.isEmpty || (app.name?.localizedCaseInsensitiveContains(_searchText) ?? false)
+        let query = _searchText.trimmingCharacters(in: .whitespaces)
+        return query.isEmpty || (app.name?.localizedCaseInsensitiveContains(query) ?? false)
     }
 
     private func _update(for app: AppInfoPresentable) -> AppUpdate? {
@@ -91,7 +92,11 @@ struct LibraryView: View {
     }
     
     private var hasNoContent: Bool {
-        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty && _selectedScope != .all
+        filteredSignedApps.isEmpty && filteredImportedApps.isEmpty
+    }
+
+    private var _hasSearchQuery: Bool {
+        !_searchText.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     // MARK: Body
@@ -796,7 +801,9 @@ struct LibraryView: View {
     // MARK: Empty State View
     @ViewBuilder
     private var emptyStateView: some View {
-        if _selectedScope == .updates {
+        if _hasSearchQuery {
+            NBContentUnavailable(.localized("No Results"), systemImage: "magnifyingglass", description: "")
+        } else if _selectedScope == .updates {
             NBContentUnavailable(
                 .localized("Up to Date"),
                 systemImage: "checkmark.circle",
@@ -901,12 +908,15 @@ struct LibraryView: View {
             _alertDownloadString = ""
         }
         Button(.localized("OK")) {
-            if let url = URL(string: _alertDownloadString) {
-                _ = downloadManager.startDownload(
-                    from: url,
-                    id: "FeatherManualDownload_\(UUID().uuidString)"
-                )
+            let address = _alertDownloadString.trimmingCharacters(in: .whitespacesAndNewlines)
+            _alertDownloadString = ""
+            guard let url = URL(string: address), url.host != nil else {
+                return Toast.error(.localized("Invalid URL"))
             }
+            _ = downloadManager.startDownload(
+                from: url,
+                id: "FeatherManualDownload_\(UUID().uuidString)"
+            )
         }
     }
 }

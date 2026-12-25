@@ -697,11 +697,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 	private func _handleBackgroundDownload(task: BGProcessingTask) {
         let gate = BGTaskCompletionGate()
         task.expirationHandler = {
-            DownloadManager.shared.pauseAllDownloads()
+            DownloadManager.shared.pauseAllDownloads(byUser: false)
             gate.complete(task, success: false)
         }
 
-        DownloadManager.shared.resumeAllDownloads()
+        DownloadManager.shared.resumeAllDownloads(byUser: false)
 
         let timeout: TimeInterval = 4 * 60
         let startTime = Date()

@@ -16,6 +16,18 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
 		guard let download = getDownloadTask(by: downloadTask) else { return }
+
+		// A failed response still lands here as a file; report what the server said
+		// instead of importing an error page as if it were the IPA.
+		if let status = (downloadTask.response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
+			let reason = HTTPURLResponse.localizedString(forStatusCode: status)
+			let error = NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse, userInfo: [
+				NSLocalizedDescriptionKey: String.localized("The server answered %lld, %@", arguments: status, reason)
+			])
+			removeResumeData(for: download)
+			fail(download, error: error, status: .localized("Download failed"))
+			return
+		}
 		
 		if isAppInBackground {
 			let activeDownloads = downloads.filter { $0.progress > 0 && $0.progress < 1.0 && $0.id != download.id }

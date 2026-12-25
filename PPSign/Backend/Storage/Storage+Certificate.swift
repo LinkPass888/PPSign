@@ -61,23 +61,25 @@ extension Storage {
 		isDefault: Bool = false,
 		completion: @escaping (Error?) -> Void
 	) {
-		let generator = UIImpactFeedbackGenerator(style: .light)
-		
-		let new = CertificatePair(context: context)
-		new.uuid = uuid
-		new.date = Date()
-		new.password = password
-		new.ppQCheck = ppq
-		new.expiration = expiration
-		new.nickname = nickname
-		new.isDefault = isDefault
-		new.sortIndex = _nextCertificateSortIndex()
-		Storage.shared.revokagedCertificate(for: new)
-		saveContext()
-		ProvisionDecodedCache.invalidate(uuid: uuid)
-		CertificateReminders.reschedule()
-		generator.impactOccurred()
-		completion(nil)
+		context.performAndWait {
+			let generator = UIImpactFeedbackGenerator(style: .light)
+
+			let new = CertificatePair(context: context)
+			new.uuid = uuid
+			new.date = Date()
+			new.password = password
+			new.ppQCheck = ppq
+			new.expiration = expiration
+			new.nickname = nickname
+			new.isDefault = isDefault
+			new.sortIndex = _nextCertificateSortIndex()
+			Storage.shared.revokagedCertificate(for: new)
+			saveContext()
+			ProvisionDecodedCache.invalidate(uuid: uuid)
+			CertificateReminders.reschedule()
+			generator.impactOccurred()
+			completion(nil)
+		}
 	}
 	
 	func deleteCertificate(for cert: CertificatePair) {

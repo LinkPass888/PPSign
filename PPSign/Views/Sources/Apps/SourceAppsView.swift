@@ -91,12 +91,6 @@ struct SourceAppsView: View {
     var onRefresh: (() async -> Void)?
     var isSourcesRoot = false
     
-    /// True once a non-empty list is loaded — gates the search bar above skeleton/empty.
-    private var _hasLoadedContent: Bool {
-        if let sources = _sources, !sources.isEmpty { return true }
-        return false
-    }
-
     private var _updates: [AppUpdate] {
         updateChecker.updates(in: Set(object.compactMap(\.identifier)))
     }
@@ -118,7 +112,7 @@ struct SourceAppsView: View {
         ZStack {
             if let sources = _sources, !sources.isEmpty {
                 tableView(for: sources)
-                    .ignoresSafeArea(.container, edges: _showsTabBar ? .bottom : [.top, .bottom])
+                    .ignoresSafeArea(.container, edges: .bottom)
                     .background(Color(.systemBackground))
             } else if _sources == nil || isLoading || !viewModel.isFinished {
                 // Loading or a load in flight — show skeleton, never the empty/error
@@ -142,16 +136,15 @@ struct SourceAppsView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: _showsUpdates)
-        .safeAreaInset(edge: .top, spacing: 0) {
+        .navigationTitle(_navigationTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .legacyOpaqueNavigationBar()
+        // Pinned search stays put while the list loads or switches between apps and updates.
+        .pinnedSearch(text: $_searchText, prompt: .localized("Search"), hasLargeTitle: false) {
             if _showsTabBar {
                 SourceTabBarView(selectedTab: _selectedTab, updateCount: _updates.count) { _selectedTab = $0 }
             }
         }
-        .navigationTitle(_navigationTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .legacyOpaqueNavigationBar()
-        // Attach the search bar only once a real list exists, else it floats above skeleton/empty.
-        .if(_hasLoadedContent) { $0.searchable(text: $_searchText, placement: .platform()) }
         .refreshable {
             if let refreshCallback = onRefresh {
                 await refreshCallback()

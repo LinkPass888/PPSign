@@ -161,7 +161,10 @@ struct EscapeScanView: View {
 		} footer: {
 			VStack(alignment: .leading, spacing: 4) {
 				if !report.isClean {
-					Text(.localized("Can be used, not necessarily is. Some apps use these for anti-debugging or file access. Hold a binary to allow it."))
+					Text(.localized("Can be used, not necessarily is. Hold a binary to allow it."))
+				}
+				if !report.weak.isEmpty {
+					Text(verbatim: .localized("%lld binaries only had signs common in normal apps", arguments: report.weak.count))
 				}
 				if report.allowed > 0 {
 					Text(verbatim: .localized("Skipped %lld allowed binaries", arguments: report.allowed))
@@ -237,7 +240,7 @@ struct EscapeScanView: View {
 			Text(finding.rule.title).font(.subheadline.weight(.semibold))
 			Text(finding.rule.exploits)
 				.font(.caption.weight(.medium))
-				.foregroundStyle(.orange)
+				.foregroundStyle(finding.rule.isWeak ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
 			ForEach(finding.details, id: \.self) { detail in
 				Text(detail)
 					.font(.caption.monospaced())

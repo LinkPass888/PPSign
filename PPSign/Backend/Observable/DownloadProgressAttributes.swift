@@ -55,6 +55,11 @@ struct DownloadActivityAttributes: ActivityAttributes {
 			if isCompleted { return .completed }
 			return isPaused ? .paused : .downloading
 		}
+
+		/// Updates are limited to 4 KB, and only the first few names fit on screen anyway
+		static func shortened(_ names: [String]) -> [String] {
+			names.prefix(4).map { String($0.prefix(40)) }
+		}
 	}
 
 	var startTime: Date

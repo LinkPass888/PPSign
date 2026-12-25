@@ -288,7 +288,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 		processPendingDownloads()
 
-		for download in downloads where download.isPaused {
+		for download in downloads where download.isPaused && !download.isPausedByUser {
 			resumeDownload(download)
 		}
 
@@ -400,17 +400,24 @@ class DownloadManager: NSObject, ObservableObject {
 	func saveResumeData(for download: Download) {
 		guard let resumeData = download.resumeData else { return }
 		
-		let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-		let resumeDataPath = documentsPath.appendingPathComponent("ResumeData_\(download.id).data")
-		
-		try? resumeData.write(to: resumeDataPath)
+		try? resumeData.write(to: resumeDataURL(for: download))
 	}
 	
 	private func loadResumeData(for download: Download) -> Data? {
-		let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-		let resumeDataPath = documentsPath.appendingPathComponent("ResumeData_\(download.id).data")
-		
-		return try? Data(contentsOf: resumeDataPath)
+		try? Data(contentsOf: resumeDataURL(for: download))
+	}
+
+	func removeResumeData(for download: Download) {
+		try? FileManager.default.removeItem(at: resumeDataURL(for: download))
+	}
+
+	private func resumeDataURL(for download: Download) -> URL {
+		Self.resumeDataURL(for: download.id)
+	}
+
+	/// Hashed, ids of source apps contain their download URL
+	static func resumeDataURL(for id: String) -> URL {
+		URL.documentsDirectory.appendingPathComponent("ResumeData_\(id.sha256() ?? id).data")
 	}
 	
 	// MARK: - Notification Methods
@@ -660,6 +667,7 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
 	func resumeDownload(_ download: Download) {
+		download.isPausedByUser = false
 		if download.resumeData == nil {
 			download.resumeData = loadResumeData(for: download)
 		}
@@ -697,7 +705,8 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 	}
 
-	func pauseDownload(_ download: Download) {
+	func pauseDownload(_ download: Download, byUser: Bool = true) {
+		download.isPausedByUser = byUser
 		download.task?.cancel { resumeData in
 			download.resumeData = resumeData
 			self.saveResumeData(for: download)
@@ -710,9 +719,7 @@ class DownloadManager: NSObject, ObservableObject {
 		download.task?.cancel()
 		download.isActive = false
 
-		let documentsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-		let resumeDataPath = documentsPath.appendingPathComponent("ResumeData_\(download.id).data")
-		try? FileManager.default.removeItem(at: resumeDataPath)
+		removeResumeData(for: download)
 
 		DispatchQueue.main.async {
 			if let index = self.downloads.firstIndex(where: { $0.id == download.id }) {
@@ -740,9 +747,9 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 	}
 	
-	func pauseAllDownloads() {
+	func pauseAllDownloads(byUser: Bool = true) {
 		for download in downloads {
-			pauseDownload(download)
+			pauseDownload(download, byUser: byUser)
 		}
 		
 		DispatchQueue.main.async {
@@ -757,8 +764,8 @@ class DownloadManager: NSObject, ObservableObject {
 		}
 	}
 	
-	func resumeAllDownloads() {
-		for download in downloads where download.isPaused {
+	func resumeAllDownloads(byUser: Bool = true) {
+		for download in downloads where download.isPaused && (byUser || !download.isPausedByUser) {
 			resumeDownload(download)
 		}
 
