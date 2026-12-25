@@ -27,8 +27,9 @@ struct ServerView: View {
 					}
 				}
 				.settingsAnchor(.localized("Server Type"))
-				Toggle(.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
-					.disabled(_serverMethod != 1)
+				if _serverMethod == 1 {
+					Toggle(.localized("Only use localhost address"), systemImage: "lifepreserver", isOn: $_ipFix)
+				}
 			}
 			
 			if _serverMethod == 0 {
