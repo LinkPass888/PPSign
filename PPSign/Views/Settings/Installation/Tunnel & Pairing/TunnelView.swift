@@ -1,16 +1,18 @@
 //
-//  AdvancedSettingsView.swift
+//  TunnelView.swift
 //  PPSign
 //
-//  Pairing, loopback, and the device IP, mirroring SideInstaller's
-//  Loopback and Advanced settings.
+//  Pairing, loopback, and mobile data for idevice installs,
+//  formerly the standalone Advanced page.
 //
 
 import SwiftUI
 import NimbleViews
 
-struct AdvancedSettingsView: View {
-	@AppStorage(DeviceIPSettings.key) private var _deviceIP = DeviceIPSettings.defaultAddress
+struct TunnelView: View {
+	@Environment(\.settingsFocus) private var _focus
+	@Binding var showAdvanced: Bool
+	@AppStorage(LoopbackVPN.mobileDataFallbackKey) private var _serverOnMobileData = true
 	@AppStorage(LoopbackVPN.autoConnectKey) private var _autoConnectVPN = true
 	@State private var _hasPairingFile = false
 	@State private var _hasClassicPairing = false
@@ -21,32 +23,35 @@ struct AdvancedSettingsView: View {
 	@State private var _directLockdownStatus = ""
 	@State private var _directLockdownIsOn = false
 	@State private var _isLocalDevVPNInstalled = false
-	@State private var _showWireGuardGuide = false
-
-	private var _deviceIPIsValid: Bool {
-		DeviceIPSettings.isValidIPv4(_deviceIP.trimmingCharacters(in: .whitespacesAndNewlines))
-	}
 
 	var body: some View {
-		NBList(.localized("Advanced")) {
+		Group {
 			_pairingSection
 			_loopbackSection
-			_deviceIPSection
-		}
-		.onAppear(perform: _refreshStatus)
-		.onChange(of: _hasOnDevicePairing) { _ in _refreshStatus() }
-		.sheet(isPresented: $_showWireGuardGuide) {
-			NavigationStack {
-				_wireGuardGuide
-					.navigationTitle(.localized("Set up Loopback"))
-					.navigationBarTitleDisplayMode(.inline)
-					.toolbar {
-						ToolbarItem(placement: .cancellationAction) {
-							Button(.localized("Done")) { _showWireGuardGuide = false }
-						}
-					}
+
+			NBSection(.localized("Mobile Data")) {
+				Toggle(.localized("Use Server on Mobile Data"), systemImage: "antenna.radiowaves.left.and.right", isOn: $_serverOnMobileData)
+					.settingsAnchor(.localized("Use Server on Mobile Data"))
+			} footer: {
+				Text(.localized("iOS blocks IDevice installs on cellular. When enabled, PPSign switches to Server instead."))
+			}
+
+			Section {
+				Button {
+					showAdvanced = true
+				} label: {
+					Label(.localized("Advanced"), systemImage: "slider.horizontal.3")
+				}
+			} footer: {
+				Text(.localized("Device IP and the WireGuard loopback guide."))
 			}
 		}
+		.onAppear {
+			_refreshStatus()
+			_applyFocus()
+		}
+		.onChange(of: _focus) { _ in _applyFocus() }
+		.onChange(of: _hasOnDevicePairing) { _ in _refreshStatus() }
 	}
 
 	// MARK: Pairing
@@ -61,6 +66,7 @@ struct AdvancedSettingsView: View {
 					value: _pairingStatusText,
 					isOn: _hasPairingFile
 				)
+				.settingsAnchor(.localized("Pairing"))
 				_importPairingButton
 				_exportPairingButton
 			} footer: {
@@ -73,9 +79,9 @@ struct AdvancedSettingsView: View {
 					value: _pairingStatusText,
 					isOn: _hasPairingFile
 				)
+				.settingsAnchor(.localized("Pairing"))
 				_importPairingButton
 				_exportPairingButton
-				.settingsAnchor(.localized("Pairing"))
 			} footer: {
 				Text(.localized("Pairing lets PPSign talk to this device over the loopback tunnel, like a computer would."))
 			}
@@ -107,12 +113,6 @@ struct AdvancedSettingsView: View {
 			)
 			.settingsAnchor(.localized("Direct Lockdown (No VPN)"))
 
-			Button {
-				_showWireGuardGuide = true
-			} label: {
-				Label(.localized("Set up Loopback"), systemImage: "link")
-			}
-
 			if _isLocalDevVPNInstalled {
 				Toggle(.localized("Start LocalDevVPN when needed"), systemImage: "network", isOn: $_autoConnectVPN)
 					.settingsAnchor(.localized("Start LocalDevVPN when needed"))
@@ -134,38 +134,9 @@ struct AdvancedSettingsView: View {
 			} label: {
 				Label(.localized("Refresh Status"), systemImage: "arrow.clockwise")
 			}
+			.settingsAnchor(.localized("Refresh Status"))
 		} footer: {
 			Text(.localized("The loopback tunnel routes this device's own address back to itself, so pairing and installation work without a computer. It needs Wi-Fi."))
-		}
-	}
-
-	// MARK: Device IP
-
-	@ViewBuilder
-	private var _deviceIPSection: some View {
-		NBSection(.localized("Advanced")) {
-			HStack {
-				Text(.localized("Device IP"))
-				Spacer()
-				TextField(DeviceIPSettings.defaultAddress, text: $_deviceIP)
-					.textInputAutocapitalization(.never)
-					.autocorrectionDisabled()
-					.keyboardType(.numbersAndPunctuation)
-					.multilineTextAlignment(.trailing)
-					.foregroundStyle(_deviceIPIsValid ? Color.secondary : Color.red)
-					.frame(maxWidth: 160)
-			}
-			.settingsAnchor(.localized("Device IP"))
-
-			if _deviceIP != DeviceIPSettings.defaultAddress {
-				Button(.localized("Reset to Default"), systemImage: "arrow.counterclockwise") {
-					_deviceIP = DeviceIPSettings.defaultAddress
-				}
-			}
-		} footer: {
-			Text(verbatim: _deviceIPIsValid
-				? .localized("The loopback address of this device. Pairing, heartbeat, and installation connect to it. Leave it at %@ unless your tunnel uses another address.", arguments: DeviceIPSettings.defaultAddress)
-				: .localized("That is not a valid IPv4 address; %@ is used instead.", arguments: DeviceIPSettings.defaultAddress))
 		}
 	}
 
@@ -199,52 +170,6 @@ struct AdvancedSettingsView: View {
 				Label(.localized("Export Pairing File"), systemImage: "square.and.arrow.up")
 			}
 		}
-	}
-
-	// MARK: WireGuard guide
-
-	@ViewBuilder
-	private var _wireGuardGuide: some View {
-		List {
-			NBSection(.localized("WireGuard Loopback")) {
-				_step(1, .localized("Install WireGuard from the App Store."))
-				_step(2, .localized("Add a loopback tunnel: in WireGuard, tap + and create a tunnel whose peer routes %@/32 back to this device, or import a loopback configuration file.", arguments: DeviceIPSettings.current))
-				_step(3, .localized("Turn the tunnel on. The Loopback status above should switch to On."))
-				_step(4, .localized("Keep Wi-Fi on while pairing, installing, or refreshing. Pure cellular and this device's own hotspot do not work."))
-			} footer: {
-				Text(.localized("LocalDevVPN sets the same tunnel up automatically; WireGuard is the manual alternative."))
-			}
-
-			Section {
-				Button {
-					UIApplication.open("https://apps.apple.com/app/id1441195209")
-				} label: {
-					Label(.localized("Get WireGuard"), systemImage: "arrow.down.app")
-				}
-				if _isLocalDevVPNInstalled {
-					Button {
-						LoopbackVPN.connect()
-					} label: {
-						Label(.localized("Start LocalDevVPN now"), systemImage: "bolt.horizontal.circle")
-					}
-				}
-			}
-		}
-		.listStyle(.insetGrouped)
-	}
-
-	private func _step(_ number: Int, _ text: String) -> some View {
-		HStack(alignment: .top, spacing: 12) {
-			Text("\(number)")
-				.font(.footnote.weight(.bold))
-				.foregroundStyle(.white)
-				.frame(width: 22, height: 22)
-				.background(Color.accentColor, in: Circle())
-			Text(text)
-				.font(.subheadline)
-				.fixedSize(horizontal: false, vertical: true)
-		}
-		.padding(.vertical, 2)
 	}
 
 	private func _statusRow(title: String, value: String, isOn: Bool) -> some View {
@@ -300,5 +225,20 @@ struct AdvancedSettingsView: View {
 			return (false, .localized("No available network interface"))
 		}
 		return (false, .localized("Not reachable"))
+	}
+}
+
+// MARK: - View extension
+private extension TunnelView {
+	/// Settings search lands on the subpage for its rows.
+	func _applyFocus() {
+		guard let focus = _focus else { return }
+		let advancedAnchors: [String] = [
+			.localized("WireGuard Loopback"),
+			.localized("Device IP")
+		]
+		if advancedAnchors.contains(focus) {
+			showAdvanced = true
+		}
 	}
 }

@@ -26,7 +26,6 @@ enum SettingsPage: CaseIterable {
 	case signingOptions
 	case tweaks
 	case installation
-	case advanced
 	case jit
 	case filesCompression
 	case webManager
@@ -51,7 +50,6 @@ enum SettingsPage: CaseIterable {
 		case .signingOptions: .localized("Signing Options")
 		case .tweaks: .localized("Tweaks")
 		case .installation: .localized("Installation")
-		case .advanced: .localized("Advanced")
 		case .jit: .localized("JIT")
 		case .filesCompression: .localized("Files & Compression")
 		case .webManager: .localized("Web Manager")
@@ -78,7 +76,6 @@ enum SettingsPage: CaseIterable {
 		case .signingOptions: "signature"
 		case .tweaks: "syringe"
 		case .installation: "arrow.down.app"
-		case .advanced: "slider.horizontal.3"
 		case .jit: "bolt.horizontal.circle"
 		case .filesCompression: "archivebox"
 		case .webManager: "externaldrive.badge.wifi"
@@ -105,8 +102,7 @@ enum SettingsPage: CaseIterable {
 		case .appleID: ["Development Certificates", "App ID Permissions"]
 		case .signingOptions: ["Presets", "Display Names", "Identifiers", "Library Identifiers", "Show Logs While Signing", "PPQ Protection", "Merge Entitlements", "Keychain Isolation", "Block Sandbox Escape", "Remove App Groups", "Scan Before Signing", "Minimum Requirement", "Signing Type", "Injection Path", "Injection Folder", "Inject into Extensions", "Replace Existing Tweaks", "File Sharing", "iTunes File Sharing", "Pro Motion", "Game Mode", "iPad Fullscreen", "Fix File Picker", "Remove URL Scheme", "Remove Extensions", "Remove Provisioning", "Force Localize", "Auto Sign", "Install After Signing", "Delete After Signing", "Replace Substrate with ElleKit", "Disable Liquid Glass", "Enable iPhone Duo Support"]
 		case .tweaks: []
-		case .installation: ["Installation Type", "Server Type", "Use Server on Mobile Data", "Detect Failed Installs"]
-		case .advanced: ["Pairing", "Loopback", "Device IP", "Start LocalDevVPN when needed"]
+		case .installation: ["Installation Type", "Server Type", "Use Server on Mobile Data", "Detect Failed Installs", "Pairing", "Loopback", "Direct Lockdown (No VPN)", "WireGuard Loopback", "Start LocalDevVPN when needed", "Refresh Status", "Device IP"]
 		case .jit: []
 		case .filesCompression: ["Compression Level", "Compression Engine", "Show Sheet when Exporting", "Remember Last Export Location", "Import Folders"]
 		case .webManager: ["Enable Server", "Port", "Require Password", "Keep Alive"]
@@ -135,7 +131,6 @@ enum SettingsPage: CaseIterable {
 		case .signingOptions: ConfigurationView()
 		case .tweaks: TweakLibraryList().navigationTitle(.localized("Tweaks"))
 		case .installation: InstallationView()
-		case .advanced: AdvancedSettingsView()
 		case .jit: JITView()
 		case .filesCompression: FilesCompressionView()
 		case .webManager: WebManagerView()

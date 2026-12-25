@@ -8,7 +8,7 @@
 import UIKit
 
 /// The loopback address of this device, as in SideInstaller's Advanced
-/// settings. Editable in Settings → Advanced; pairing, heartbeat, and
+/// settings. Editable in Settings → Installation (idevice); pairing, heartbeat, and
 /// loopback detection all read it from here.
 enum DeviceIPSettings {
 	static let key = "PPSign.deviceIP"

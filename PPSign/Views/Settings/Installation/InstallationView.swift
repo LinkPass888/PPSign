@@ -10,9 +10,14 @@ import NimbleViews
 
 // MARK: - View
 struct InstallationView: View {
+	@Environment(\.scenePhase) private var _scenePhase
+	@Environment(\.settingsFocus) private var _focus
 	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
-	@AppStorage(LoopbackVPN.mobileDataFallbackKey) private var _serverOnMobileData = true
 	@State private var _showMethodChangedAlert = false
+	@State private var _suppressMethodAlert = false
+	@State private var _hasPairingFile = false
+	@State private var _isLoopbackOn = false
+	@State private var _showAdvanced = false
 
 	private let _installationMethods: [String] = [
 		.localized("Server"),
@@ -38,12 +43,7 @@ struct InstallationView: View {
 			}
 
 			if _installationMethod == 1 {
-				NBSection(.localized("Mobile Data")) {
-					Toggle(.localized("Use Server on Mobile Data"), systemImage: "antenna.radiowaves.left.and.right", isOn: $_serverOnMobileData)
-						.settingsAnchor(.localized("Use Server on Mobile Data"))
-				} footer: {
-					Text(.localized("iOS blocks IDevice installs on cellular. When enabled, PPSign switches to Server instead."))
-				}
+				TunnelView(showAdvanced: $_showAdvanced)
 			}
 			
 			NBSection(.localized("Apple ID Signing")) {
@@ -53,11 +53,48 @@ struct InstallationView: View {
 					Text(.localized("idevice (Loopback)"))
 						.foregroundStyle(.secondary)
 				}
+				HStack(spacing: 12) {
+					Image(systemName: _hasPairingFile ? "checkmark.circle.fill" : "circle.dashed")
+						.foregroundStyle(_hasPairingFile ? Color.green : Color.secondary)
+					Text(.localized("Pairing"))
+					Spacer()
+					Text(_pairingSummary)
+						.foregroundStyle(.secondary)
+				}
+				HStack(spacing: 12) {
+					Image(systemName: _isLoopbackOn ? "checkmark.circle.fill" : "circle.dashed")
+						.foregroundStyle(_isLoopbackOn ? Color.green : Color.secondary)
+					Text(.localized("Loopback"))
+					Spacer()
+					Text(_loopbackSummary)
+						.foregroundStyle(.secondary)
+				}
+				if _installationMethod != 1 {
+					Button {
+						_suppressMethodAlert = true
+						_installationMethod = 1
+					} label: {
+						Label(.localized("Manage Pairing & Loopback"), systemImage: "link")
+					}
+				}
 			} footer: {
 				Text(.localized("Apple ID signed apps always install over idevice (loopback), whatever is chosen above. Using the local server can make iOS fail with \"iOS couldn't install the app. If a copy is already installed, delete it and try again.\""))
 			}
 		}
+		.onAppear(perform: _applyFocus)
+		.onChange(of: _focus) { _ in _applyFocus() }
+		.navigationDestination(isPresented: $_showAdvanced) {
+			TunnelAdvancedView()
+		}
+		.onChange(of: _scenePhase) { phase in
+			if phase == .active { _refreshConnectionSummary() }
+		}
 		.onChange(of: _installationMethod) { newValue in
+			_refreshConnectionSummary()
+			if _suppressMethodAlert {
+				_suppressMethodAlert = false
+				return
+			}
 			guard newValue == 1 else { return }
 			_showMethodChangedAlert = true
 		}
@@ -73,4 +110,46 @@ struct InstallationView: View {
 		}
 		.animation(.default, value: _installationMethod)
     }
+}
+
+// MARK: - View extension
+private extension InstallationView {
+	var _pairingSummary: String {
+		_hasPairingFile ? .localized("Paired") : .localized("Not paired")
+	}
+
+	var _loopbackSummary: String {
+		_isLoopbackOn ? .localized("On") : .localized("Off")
+	}
+
+	func _refreshConnectionSummary() {
+		_hasPairingFile = HeartbeatManager.hasAnyPairingFile()
+		_isLoopbackOn = LoopbackVPN.isTunnelUp
+	}
+
+	/// Settings search lands here for both Server and idevice rows; show the
+	/// matching installation method so the searched anchor exists.
+	func _applyFocus() {
+		_refreshConnectionSummary()
+		guard let focus = _focus else { return }
+		let tunnelAnchors: [String] = [
+			.localized("Pairing"),
+			.localized("Loopback"),
+			.localized("Direct Lockdown (No VPN)"),
+			.localized("WireGuard Loopback"),
+			.localized("Start LocalDevVPN when needed"),
+			.localized("Refresh Status"),
+			.localized("Device IP")
+		]
+		let serverAnchors: [String] = [
+			.localized("Server Type"),
+			.localized("Detect Failed Installs")
+		]
+		if tunnelAnchors.contains(focus), _installationMethod != 1 {
+			_suppressMethodAlert = true
+			_installationMethod = 1
+		} else if serverAnchors.contains(focus), _installationMethod != 0 {
+			_installationMethod = 0
+		}
+	}
 }
