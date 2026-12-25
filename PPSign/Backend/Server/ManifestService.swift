@@ -11,6 +11,7 @@ import OSLog
 // itms-services:// only accepts a manifest from a publicly trusted host
 enum ManifestService {
 	private static let endpoints = [
+		"https://ryuksign-install.ryuksign.workers.dev/genPlist",
 		"https://api.palera.in/genPlist",
 	]
 	

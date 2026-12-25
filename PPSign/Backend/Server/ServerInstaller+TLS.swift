@@ -56,16 +56,33 @@ extension ServerInstaller {
 			return !self.getIPFix()
 			? (Self.getLocalAddress() ?? localhost)
 			: localhost
-		} else {
+		} else if LocalCertificate.isEnabled {
 			return LocalCertificate.host
+		} else {
+			return readCommonName() ?? localhost
 		}
 	}
 	
 	func tls() throws -> TLSConfiguration? {
-		try LocalCertificate.prepare()
-		let crt = LocalCertificate.chainURL
-		let pem = LocalCertificate.keyURL
-		FileLogger.log("cert=on device", category: "install")
+		let crt: URL
+		let pem: URL
+
+		if LocalCertificate.isEnabled {
+			try LocalCertificate.prepare()
+			crt = LocalCertificate.chainURL
+			pem = LocalCertificate.keyURL
+			FileLogger.log("cert=on device", category: "install")
+		} else {
+			guard let pair = Self.certificatePair() else {
+				FileLogger.error("server.crt or server.pem missing from both Documents and the bundle", category: "install")
+				return nil
+			}
+			crt = pair.crt
+			pem = pair.pem
+
+			let source = crt.path.contains("/Documents/") ? "Documents" : "bundle"
+			FileLogger.log("cert=\(source) expires=\(Self.certificateExpiry(crt))", category: "install")
+		}
 		
 		do {
 			let chain = try NIOSSLCertificate.fromPEMFile(crt.path)
@@ -81,9 +98,78 @@ extension ServerInstaller {
 		}
 	}
 	
+	func readCommonName() -> String? {
+		guard
+			let url = Self.getUrl("commonName", ext: "txt"),
+			let name = try? String(contentsOf: url, encoding: .utf8)
+				.trimmingCharacters(in: .whitespacesAndNewlines),
+			!name.isEmpty
+		else {
+			return nil
+		}
+		
+		// A wildcard CN is not a hostname; any concrete label under it both matches the cert and resolves.
+		return name.hasPrefix("*.") ? "local" + name.dropFirst() : name
+	}
 }
 
 extension ServerInstaller {
+	// Newest expiry wins so a bundled cert can replace a stale download. Each
+	// candidate's PEM is parsed once instead of on every comparison.
+	static func certificatePair() -> (crt: URL, pem: URL)? {
+		let documents = (
+			crt: URL.documentsDirectory.appendingPathComponent("server.crt"),
+			pem: URL.documentsDirectory.appendingPathComponent("server.pem")
+		)
+		let bundled = Bundle.main.url(forResource: "server", withExtension: "crt").flatMap { crt in
+			Bundle.main.url(forResource: "server", withExtension: "pem").map { (crt: crt, pem: $0) }
+		}
+
+		let existing = [documents, bundled]
+			.compactMap { $0 }
+			.filter { FileManager.default.fileExists(atPath: $0.crt.path) && FileManager.default.fileExists(atPath: $0.pem.path) }
+
+		var best: (pair: (crt: URL, pem: URL), expiry: Date)?
+		for pair in existing {
+			let expiry = certificateExpiry(pair.crt)
+			if best == nil || expiry > best!.expiry {
+				best = (pair: pair, expiry: expiry)
+			}
+		}
+		return best?.pair
+	}
+
+	static func certificateExpiry(_ url: URL) -> Date {
+		(try? String(contentsOf: url, encoding: .utf8)).map { certificateExpiry(pem: $0) } ?? .distantPast
+	}
+
+	static func certificateExpiry(pem: String) -> Date {
+		guard
+			let leaf = try? PEMDocument.parseMultiple(pemString: pem).first,
+			let certificate = try? X509.Certificate(pemDocument: leaf)
+		else {
+			return .distantPast
+		}
+		return certificate.notValidAfter
+	}
+
+	static func getUrl(_ name: String, ext: String) -> URL? {
+		let fileManager = FileManager.default
+
+		let documentsURL = URL.documentsDirectory.appendingPathComponent("\(name).\(ext)")
+		let bundlesURL = Bundle.main.url(forResource: name, withExtension: ext)
+
+		if fileManager.fileExists(atPath: documentsURL.path) {
+			return documentsURL
+		}
+
+		if let bundlesURL, fileManager.fileExists(atPath: bundlesURL.path) {
+			return bundlesURL
+		}
+
+		return nil
+	}
+	
 	static func resolve(_ host: String) -> [String] {
 		var hints = addrinfo(ai_flags: 0, ai_family: AF_UNSPEC, ai_socktype: SOCK_STREAM,
 							 ai_protocol: 0, ai_addrlen: 0, ai_canonname: nil, ai_addr: nil, ai_next: nil)
