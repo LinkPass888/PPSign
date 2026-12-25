@@ -241,7 +241,7 @@ struct SourceAppsView: View {
             let edges = proxy.safeAreaInsets
             tableView(
                 for: sources,
-                insets: UIEdgeInsets(top: edges.top, leading: edges.leading, bottom: edges.bottom, trailing: edges.trailing)
+                insets: UIEdgeInsets(top: edges.top, left: edges.leading, bottom: edges.bottom, right: edges.trailing)
             )
             .ignoresSafeArea(edges: .vertical)
         }
