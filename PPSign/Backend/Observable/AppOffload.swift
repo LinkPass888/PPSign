@@ -114,7 +114,7 @@ extension AppOffload {
 		guard !apps.isEmpty else { return }
 		let shared = AppOffload.shared
 		let offloadable = apps.filter { !shared.contains($0) }
-		let title = apps.count == 1
+		let title: String = apps.count == 1
 			? .localized("Delete %@?", arguments: apps[0].name ?? .localized("Unknown"))
 			: .localized("Delete %lld Apps?", arguments: apps.count)
 
@@ -126,9 +126,9 @@ extension AppOffload {
 			return
 		}
 
-		var message = .localized("Offloading only removes the files and keeps your Library as it is.")
+		var message: String = .localized("Offloading only removes the files and keeps your Library as it is.")
 		if !offloadable.allSatisfy(shared.canDownload) {
-			message += " " + .localized("Apps without a download link would have to be imported again.")
+			message += " " + String.localized("Apps without a download link would have to be imported again.")
 		}
 		DestructiveConfirm.present(
 			title: title,
