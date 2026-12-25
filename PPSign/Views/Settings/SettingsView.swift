@@ -118,8 +118,6 @@ struct SettingsView: View {
 extension SettingsView {
     @ViewBuilder
     private func _sections() -> some View {
-        _feedback()
-
         NBSection(.localized("Signing")) {
             NavigationLink(value: SettingsRoute(page: .appleID)) {
                 HStack {
@@ -176,6 +174,8 @@ extension SettingsView {
             _link(.logs)
             _link(.reset)
         }
+
+        _feedback()
     }
 
     @ViewBuilder
@@ -223,7 +223,7 @@ extension SettingsView {
 
     @ViewBuilder
     private func _feedback() -> some View {
-        Section {
+        NBSection(.localized("Other")) {
             NavigationLink(value: SettingsRoute(page: .about)) {
                 Label {
                     Text(verbatim: .localized("About %@", arguments: Bundle.main.name))

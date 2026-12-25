@@ -2483,7 +2483,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "设备连接失败（代码 %lld）。请在「高级」中配对本机并开启回环隧道。"
+            "value" : "设备连接失败（代码 %lld）。请在「安装」中配对本机并开启回环隧道。"
           }
         }
       }
@@ -38726,7 +38726,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一般"
+            "value" : "通用"
           }
         }
       }
@@ -56908,7 +56908,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其他"
+            "value" : "其它"
           }
         }
       }
@@ -65086,7 +65086,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "重置软件源、证书、应用和一般内容与设置。"
+            "value" : "重置软件源、证书、应用和通用内容与设置。"
           }
         }
       }
@@ -85593,7 +85593,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你无法用“%@”自身来更新它，请将安装方式改为 idevice 或使用其他工具进行更新。"
+            "value" : "你无法用“%@”自身来更新它，请将安装方式改为设备直连或使用其它工具进行更新。"
           }
         }
       }
@@ -93134,7 +93134,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其他源"
+            "value" : "其它源"
           }
         }
       }
@@ -94202,7 +94202,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "其他版本"
+            "value" : "其它版本"
           }
         }
       }
@@ -94380,7 +94380,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "删除其他版本？"
+            "value" : "删除其它版本？"
           }
         }
       }
@@ -94469,7 +94469,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 的其他版本占用 %2$@。"
+            "value" : "%1$@ 的其它版本占用 %2$@。"
           }
         }
       }
@@ -96160,7 +96160,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从资源库中删除所安装应用的其他副本。除非你选择更多，否则只删除旧版本。"
+            "value" : "从资源库中删除所安装应用的其它副本。除非你选择更多，否则只删除旧版本。"
           }
         }
       }
@@ -97406,7 +97406,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "配对来自其他设备，已丢弃。"
+            "value" : "配对来自其它设备，已丢弃。"
           }
         }
       }
@@ -110059,7 +110059,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "从同一应用的其他副本建议 Bundle ID。"
+            "value" : "从同一应用的其它副本建议 Bundle ID。"
           }
         }
       }
@@ -117239,7 +117239,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "针对其他应用的数据"
+            "value" : "针对其它应用的数据"
           }
         }
       }
@@ -118249,7 +118249,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "代码藏在名称像其他文件的文件中"
+            "value" : "代码藏在名称像其它文件的文件中"
           }
         }
       }
@@ -123204,7 +123204,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "仅用于 GitHub 仓库源和更新检查。它能把 GitHub API 上限从每小时 60 次提高到 5,000 次，并允许访问你的令牌有权访问的私有仓库。"
+            "value" : "仅用于 GitHub 软件源和更新检查。它能把 GitHub API 上限从每小时 60 次提高到 5,000 次，并允许访问你的令牌有权访问的私有仓库。"
           }
         }
       }
@@ -123738,7 +123738,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anisette 提供 Apple 登录所需的设备证明。“自动”会先尝试所选服务器，然后再尝试其他服务器。"
+            "value" : "Anisette 提供 Apple 登录所需的设备证明。“自动”会先尝试所选服务器，然后再尝试其它服务器。"
           }
         }
       }
@@ -127387,7 +127387,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "回环隧道使用的本机地址，配对、保持连接和安装会通过它连接。除非你的隧道使用其他地址，否则请保持为 %@。"
+            "value" : "回环隧道使用的本机地址，配对、保持连接和安装会通过它连接。除非你的隧道使用其它地址，否则请保持为 %@。"
           }
         }
       }
