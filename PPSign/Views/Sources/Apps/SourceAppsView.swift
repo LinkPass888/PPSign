@@ -238,8 +238,12 @@ struct SourceAppsView: View {
     
     private func _table(_ sources: [ASRepository]) -> some View {
         GeometryReader { proxy in
-            tableView(for: sources, insets: proxy.safeAreaInsets)
-                .ignoresSafeArea(edges: .vertical)
+            let edges = proxy.safeAreaInsets
+            tableView(
+                for: sources,
+                insets: UIEdgeInsets(top: edges.top, leading: edges.leading, bottom: edges.bottom, trailing: edges.trailing)
+            )
+            .ignoresSafeArea(edges: .vertical)
         }
         .background(Color(.systemBackground))
     }
