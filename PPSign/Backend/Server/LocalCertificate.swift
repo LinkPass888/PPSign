@@ -11,23 +11,10 @@ import SwiftASN1
 import X509
 
 enum LocalCertificate {
-	static let enabledKey = "PPSign.useLocalCertificate"
-	private static let _legacyEnabledKey = "RyukSign.useLocalCertificate"
 	static let host = "ppsign.localhost"
 
-	static var isEnabled: Bool {
-		_migrateLegacyEnabledKeyIfNeeded()
-		return UserDefaults.standard.bool(forKey: enabledKey)
-	}
-
-	/// Carry over the pre-rename toggle so an already enabled local certificate stays on.
-	private static func _migrateLegacyEnabledKeyIfNeeded() {
-		let defaults = UserDefaults.standard
-		guard defaults.object(forKey: enabledKey) == nil,
-			  let legacy = defaults.object(forKey: _legacyEnabledKey) as? Bool
-		else { return }
-		defaults.set(legacy, forKey: enabledKey)
-	}
+	/// On-device CA is the only certificate for Fully Local installs
+	static var isEnabled: Bool { true }
 
 	static var chainURL: URL { _directory.appendingPathComponent("server.crt") }
 	static var keyURL: URL { _directory.appendingPathComponent("server.pem") }
