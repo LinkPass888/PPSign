@@ -59,14 +59,23 @@ struct TunnelView: View {
 	@ViewBuilder
 	private var _pairingSection: some View {
 		if #available(iOS 27.0, *) {
-			OnDevicePairingSection(hasPairingFile: $_hasOnDevicePairing)
+			// On-device pairing already shows the paired state; the manual
+			// Pairing row below only appears while that section reports unpaired
+			// (for example a Classic-only file, which on-device pairing can't see).
+			let onDevice = OnDevicePairingSection(hasPairingFile: $_hasOnDevicePairing)
+			if _hasOnDevicePairing {
+				onDevice.settingsAnchor(.localized("Pairing"))
+			} else {
+				onDevice
+			}
 			NBSection(.localized("Pairing File")) {
-				_statusRow(
-					title: .localized("Pairing"),
-					value: _pairingStatusText,
-					isOn: _hasPairingFile
-				)
-				.settingsAnchor(.localized("Pairing"))
+				if !_hasOnDevicePairing {
+					_statusRow(
+						title: .localized("Pairing"),
+						value: _pairingStatusText,
+						isOn: _hasPairingFile
+					)
+				}
 				_importPairingButton
 				_exportPairingButton
 			} footer: {

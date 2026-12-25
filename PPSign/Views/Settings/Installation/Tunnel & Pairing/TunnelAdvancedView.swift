@@ -11,7 +11,6 @@ import NimbleViews
 
 struct TunnelAdvancedView: View {
 	@AppStorage(DeviceIPSettings.key) private var _deviceIP = DeviceIPSettings.defaultAddress
-	@State private var _isLocalDevVPNInstalled = false
 
 	private var _deviceIPIsValid: Bool {
 		DeviceIPSettings.isValidIPv4(_deviceIP.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -55,19 +54,7 @@ struct TunnelAdvancedView: View {
 				} label: {
 					Label(.localized("Get WireGuard"), systemImage: "arrow.down.app")
 				}
-				if _isLocalDevVPNInstalled {
-					Button {
-						LoopbackVPN.connect()
-					} label: {
-						Label(.localized("Start LocalDevVPN now"), systemImage: "bolt.horizontal.circle")
-					}
-				}
-			} footer: {
-				Text(.localized("LocalDevVPN sets the same tunnel up automatically; WireGuard is the manual alternative."))
 			}
-		}
-		.onAppear {
-			_isLocalDevVPNInstalled = LoopbackVPN.isAppInstalled
 		}
 	}
 }

@@ -134890,6 +134890,102 @@
           }
         }
       }
+    },
+    "Apple ID signed apps always install through idevice (loopback)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID signed apps always install through idevice (loopback)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple ID 签名的应用始终通过设备直连（回环）方式安装。"
+          }
+        }
+      }
+    },
+    "Device IP and the WireGuard loopback guide." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device IP and the WireGuard loopback guide."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备 IP 与 WireGuard 回环指南。"
+          }
+        }
+      }
+    },
+    "Installs directly with a pairing file. Reliable, and needs no SSL certificate." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installs directly with a pairing file. Reliable, and needs no SSL certificate."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用配对文件直接安装，稳定可靠，无需 SSL 证书。"
+          }
+        }
+      }
+    },
+    "Installs through a local server. Recommended for most people." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installs through a local server. Recommended for most people."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过本地服务器安装，适合大多数人。"
+          }
+        }
+      }
+    },
+    "Manage Pairing & Loopback" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage Pairing & Loopback"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "管理配对与回环"
+          }
+        }
+      }
+    },
+    "On" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
