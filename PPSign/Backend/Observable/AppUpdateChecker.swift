@@ -96,6 +96,7 @@ final class AppUpdateChecker: ObservableObject {
 			NotificationCenter.default.publisher(for: .skippedUpdatesChanged).map { _ in }.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: AppOrigins.didChange).map { _ in }.eraseToAnyPublisher(),
 			NotificationCenter.default.publisher(for: InstalledAppState.deviceAppsDidChange).map { _ in }.eraseToAnyPublisher(),
+			SourceCollections.shared.$hiddenApps.removeDuplicates().map { _ in }.eraseToAnyPublisher(),
 			_trigger.eraseToAnyPublisher()
 		)
 		.debounce(for: .milliseconds(300), scheduler: RunLoop.main)
@@ -278,6 +279,7 @@ final class AppUpdateChecker: ObservableObject {
 			sources: sources,
 			library: library,
 			ignored: SkippedUpdatesManager.shared.bundleIDs,
+			hidden: SourceCollections.shared.hiddenApps,
 			pins: pins
 		)
 
@@ -348,6 +350,7 @@ final class AppUpdateChecker: ObservableObject {
 		let sources: [SourceSnapshot]
 		let library: [LibraryEntry]
 		let ignored: Set<String>
+		let hidden: Set<String>
 		let pins: [String: AppOrigin]
 	}
 
@@ -386,7 +389,10 @@ final class AppUpdateChecker: ObservableObject {
 			for app in source.repository.apps {
 				sourceIDs[app.currentUniqueId] = source.id
 
-				guard let keys = app.id.flatMap({ keysByAppID[$0] }) else { continue }
+				guard
+					let keys = app.id.flatMap({ keysByAppID[$0] }),
+					!SourceCollections.isHidden(app, in: source.repository, hidden: input.hidden)
+				else { continue }
 
 				let candidate = AppUpdate.Candidate(sourceID: source.id, sourceName: source.name, repository: source.repository, app: app)
 				for key in keys { groups[key]?.candidates.append(candidate) }

@@ -29,3 +29,21 @@ public enum NBSpacing {
 	/// Inset padding for a card-style list row in regular width.
 	public static let cellPadding: CGFloat = 12
 }
+
+public extension View {
+	func adaptiveCard() -> some View { modifier(_AdaptiveCard()) }
+}
+
+private struct _AdaptiveCard: ViewModifier {
+	@Environment(\.horizontalSizeClass) private var _sizeClass
+
+	func body(content: Content) -> some View {
+		if _sizeClass == .compact {
+			content
+		} else {
+			content
+				.padding(NBSpacing.cellPadding)
+				.background(Color(.quaternarySystemFill), in: RoundedRectangle(cornerRadius: NBRadius.card, style: .continuous))
+		}
+	}
+}

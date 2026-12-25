@@ -11,6 +11,7 @@ import NimbleViews
 // MARK: - View
 struct InstallationView: View {
 	@AppStorage("Feather.installationMethod") private var _installationMethod: Int = 0
+	@AppStorage(LoopbackVPN.mobileDataFallbackKey) private var _serverOnMobileData = true
 	@State private var _showMethodChangedAlert = false
 
 	private let _installationMethods: [String] = [
@@ -34,6 +35,15 @@ struct InstallationView: View {
 			
 			if _installationMethod == 0 {
 				ServerView()
+			}
+
+			if _installationMethod == 1 {
+				NBSection(.localized("Mobile Data")) {
+					Toggle(.localized("Use Server on Mobile Data"), systemImage: "antenna.radiowaves.left.and.right", isOn: $_serverOnMobileData)
+						.settingsAnchor(.localized("Use Server on Mobile Data"))
+				} footer: {
+					Text(.localized("iOS blocks IDevice installs on cellular. When enabled, PPSign switches to Server instead."))
+				}
 			}
 			
 			NBSection(.localized("Apple ID Signing")) {

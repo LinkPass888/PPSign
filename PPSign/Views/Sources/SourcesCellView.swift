@@ -6,21 +6,24 @@
 //
 
 import SwiftUI
+import AltSourceKit
 import NimbleViews
 import NukeUI
 
 // MARK: - View
 struct SourcesCellView: View {
-	@Environment(\.horizontalSizeClass) private var horizontalSizeClass
 	@AppStorage("PPSign.sourcesShowAppCount") private var _showsAppCount = true
+	@AppStorage(SourcesLayoutPicker.key) private var _isGrid = false
 	@ObservedObject private var _viewModel = SourcesViewModel.shared
-	@ObservedObject private var _favorites = SourceFavorites.shared
+	@ObservedObject private var _collections = SourceCollections.shared
 
 	var source: AltSource
 	var isEditMode: Bool = false
+	var isWide = false
 
 	@State private var _isExcluded: Bool = false
 	@State private var _isEditingUserAgent = false
+	@State private var _isCreatingGroup = false
 
 	private var _sourceIdentifier: String {
 		source.identifier ?? source.sourceURL?.absoluteString ?? ""
@@ -28,31 +31,14 @@ struct SourcesCellView: View {
 
 	// MARK: Body
 	var body: some View {
-		let isRegular = horizontalSizeClass != .compact
-
-		let cellContent = HStack {
-			FRIconCellView(
-				title: source.name ?? .localized("Unknown"),
-				subtitle: _subtitle,
-				iconUrl: source.iconURL
-			)
-			if _isExcluded {
-				Image(systemName: "eye.slash")
-					.foregroundColor(.secondary)
-					.font(.caption2)
-			}
-		}
-		.padding(isRegular ? 12 : 0)
-		.background(
-			isRegular
-			? RoundedRectangle(cornerRadius: 18, style: .continuous)
-				.fill(Color(.quaternarySystemFill))
-			: nil
-		)
+		let cellContent = _content
 		.onAppear { _isExcluded = PPSignAPI.isSourceExcluded(_sourceIdentifier) }
 		.sheet(isPresented: $_isEditingUserAgent) {
 			SourceUserAgentView(source: source)
 				.adaptiveSheetSizing()
+		}
+		.sheet(isPresented: $_isCreatingGroup) {
+			SourceGroupEditorView(selection: [source])
 		}
 
 		if isEditMode {
@@ -71,6 +57,7 @@ struct SourcesCellView: View {
 				}
 				.contextMenu {
 					_favoriteAction()
+					_groupMenu()
 					_copyAction()
 					_excludeAction()
 					Divider()
@@ -86,21 +73,77 @@ struct SourcesCellView: View {
 
 // MARK: - Extension: View
 extension SourcesCellView {
-	private var _subtitle: String {
-		let url = source.sourceURL?.absoluteString ?? ""
-		guard _showsAppCount, let count = _viewModel.sources[source]?.apps.count else { return url }
-		return .localized("%lld Apps", arguments: count) + " • " + url
+	private var _repository: ASRepository? { _viewModel.sources[source] }
+	private var _host: String { source.sourceURL?.host ?? source.sourceURL?.absoluteString ?? "" }
+	private var _count: Int? { _showsAppCount ? _repository?.apps.count : nil }
+	private var _badge: String? { _isExcluded ? "eye.slash" : nil }
+
+	@ViewBuilder
+	private var _content: some View {
+		if _isGrid {
+			CollectionTile(
+				title: source.name ?? .localized("Unknown"),
+				caption: _count.map(ASRepository.countTitle) ?? _host,
+				badge: isEditMode ? nil : _badge,
+				previews: isEditMode && isWide ? [] : _repository?.previewIcons ?? [],
+				isWide: isWide
+			) {
+				_icon
+			}
+		} else {
+			HStack {
+				FRIconCellView(
+					title: source.name ?? .localized("Unknown"),
+					subtitle: _host,
+					iconUrl: source.iconURL
+				)
+				if let _badge {
+					Image(systemName: _badge)
+						.font(.caption)
+						.foregroundStyle(.secondary)
+				}
+				RowCount(count: _count)
+			}
+			.adaptiveCard()
+		}
+	}
+
+	private var _icon: some View {
+		LazyImage(url: source.iconURL) { state in
+			(state.image ?? Image("App_Unknown")).appIconStyle(size: 44)
+		}
 	}
 
 	private func _favoriteAction() -> some View {
-		let isFavorite = _favorites.contains(source)
+		let isFavorite = _collections.isFavorite(source)
 		return Button {
-			_favorites.toggle(source)
+			_collections.toggleFavorite(source)
 		} label: {
 			Label(
 				isFavorite ? .localized("Unfavorite") : .localized("Favorite"),
 				systemImage: isFavorite ? "star.slash" : "star"
 			)
+		}
+	}
+
+	private func _groupMenu() -> some View {
+		Menu {
+			ForEach(_collections.groups) { group in
+				Button {
+					_collections.toggle(source, in: group)
+				} label: {
+					if group.sources.contains(_sourceIdentifier) {
+						Label(group.name, systemImage: "checkmark")
+					} else {
+						Text(group.name)
+					}
+				}
+			}
+			Button(.localized("New Group"), systemImage: "plus") {
+				_isCreatingGroup = true
+			}
+		} label: {
+			Label(.localized("Add to Group"), systemImage: "rectangle.stack")
 		}
 	}
 
@@ -127,5 +170,19 @@ extension SourcesCellView {
 				systemImage: _isExcluded ? "eye" : "eye.slash"
 			)
 		}
+	}
+}
+
+extension ASRepository {
+	/// Repos list many versions of the same app in a row, so only take each once
+	var previewIcons: [URL] {
+		var seen: Set<String> = []
+		return Array(apps.prefix(60).filter { seen.insert($0.id ?? $0.currentName).inserted }.compactMap(\.iconURL).prefix(3))
+	}
+
+	static func countTitle(_ count: Int) -> String {
+		count < 1000
+			? .localized("%lld Apps", arguments: count)
+			: .localized("%@ Apps", arguments: count.formatted(.number.notation(.compactName)))
 	}
 }

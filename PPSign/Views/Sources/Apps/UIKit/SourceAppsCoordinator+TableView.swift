@@ -129,6 +129,24 @@ extension SourceAppsTableRepresentableView.Coordinator {
 
                 var actions: [UIMenuElement] = []
 
+                let collections = SourceCollections.shared
+                if let appID = entry.app.id,
+                   let uuid = Storage.shared.getAllApps().first(where: { $0.originalIdentifier == appID || $0.identifier == appID })?.uuid {
+                    actions.append(UIAction(
+                        title: .localized("View in Library"),
+                        image: UIImage(systemName: "square.grid.2x2")
+                    ) { _ in
+                        TabSelectionObserver.shared.navigateToLibraryWithHighlight(uuid: uuid)
+                    })
+                }
+                let isFavorite = collections.isFavorite(entry.app, in: entry.source)
+                actions.append(UIAction(
+                    title: isFavorite ? .localized("Unfavorite") : .localized("Favorite"),
+                    image: UIImage(systemName: isFavorite ? "star.slash" : "star")
+                ) { _ in
+                    collections.toggleFavorite(entry.app, in: entry.source)
+                })
+
                 let githubURL: URL? = {
                     if let website = entry.source.website, let repo = GitHubRepositoryRef(url: website) {
                         return repo.webURL
@@ -177,6 +195,35 @@ extension SourceAppsTableRepresentableView.Coordinator {
                 }
 
                 actions.append(contentsOf: [downloadsMenu, versionsMenu])
+
+                if entry.app.id != nil {
+                    if collections.isHidden(entry.app, in: entry.source) {
+                        actions.append(UIAction(
+                            title: .localized("Unhide"),
+                            image: UIImage(systemName: "eye")
+                        ) { _ in
+                            collections.unhide(entry.app, in: entry.source)
+                        })
+                    } else {
+                        let hideChildren: [UIMenuElement] = [
+                            UIAction(title: .localized("In This Source"), image: UIImage(systemName: "eye.slash")) { _ in
+                                if let key = collections.hide(entry.app, in: entry.source) {
+                                    Toast.undo(.localized("Hid %@", arguments: entry.app.currentName), systemImage: "eye.slash", restore: {
+                                        collections.setHidden([key], hidden: false)
+                                    }, commit: {})
+                                }
+                            },
+                            UIAction(title: .localized("In All Sources"), image: UIImage(systemName: "eye.slash.circle")) { _ in
+                                if let key = collections.hide(entry.app, in: nil) {
+                                    Toast.undo(.localized("Hid %@", arguments: entry.app.currentName), systemImage: "eye.slash", restore: {
+                                        collections.setHidden([key], hidden: false)
+                                    }, commit: {})
+                                }
+                            }
+                        ]
+                        actions.append(UIMenu(title: .localized("Hide App"), image: UIImage(systemName: "eye.slash"), children: hideChildren))
+                    }
+                }
 
                 // Installed apps only. GitHub repository sources synthesize
                 // app.id, so resolve the real bundle IDs the same way the

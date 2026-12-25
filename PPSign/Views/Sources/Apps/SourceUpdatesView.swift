@@ -50,7 +50,8 @@ struct SourceUpdatesView: View {
 							onSelect(update)
 						}
 						.contextMenu {
-							UpdateMenuItems(update: update) { onSelect(update) }
+							OtherSourcesButton(update: update) { onSelect(update) }
+							SourceAppMenu(app: update.best.app, repository: update.best.repository, sourceID: update.best.sourceID, updateKey: update.id)
 						}
 					}
 				}
@@ -112,21 +113,19 @@ struct SourceUpdatesView: View {
 			.onTapGesture { onOpen(candidate) }
 			.contextMenu {
 				PinSourceButton(candidate: candidate, key: update.id)
-				UpdateMenuItems(update: update) { onSelect(update) }
+				OtherSourcesButton(update: update) { onSelect(update) }
+				SourceAppMenu(app: candidate.app, repository: candidate.repository, sourceID: candidate.sourceID, updateKey: update.id)
 			}
 	}
 }
 
-struct UpdateMenuItems: View {
+struct OtherSourcesButton: View {
 	let update: AppUpdate
 	var onChooseSource: () -> Void
 
 	var body: some View {
 		if update.candidates.count > 1 {
 			Button(.localized("Other Sources"), systemImage: "square.stack", action: onChooseSource)
-		}
-		Button(.localized("Ignore Updates"), systemImage: "bell.slash") {
-			SkippedUpdatesManager.shared.ignore(update.id)
 		}
 	}
 }

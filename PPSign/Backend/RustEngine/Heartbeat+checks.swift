@@ -154,6 +154,8 @@ extension HeartbeatManager {
 	/// Blocks while probing, so call off the main thread.
 	func shouldUseDirectLockdown() -> Bool {
 		guard Self.hasClassicPairingFile() else { return false }
+		// Direct lockdown dials the local Wi-Fi/hotspot address; cellular has none
+		guard NetworkInterfaces.localAddress != nil else { return false }
 		// A Classic-only pairing file cannot build an RSD tunnel, so skip it
 		// even while the loopback VPN is up.
 		let rsdUnavailable = !Self.hasRsdPairingFile()

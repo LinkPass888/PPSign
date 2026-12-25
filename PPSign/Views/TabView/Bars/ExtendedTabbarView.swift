@@ -19,6 +19,7 @@ struct ExtendedTabbarView: View {
     @ObservedObject private var updateChecker = AppUpdateChecker.shared
     @ObservedObject private var _tweakManager = TweakManager.shared
     @ObservedObject private var _tabPrefs = TabBarPreferences.shared
+    @ObservedObject private var _collections = SourceCollections.shared
     @AppStorage("Feather.showSourcesUpdateBadge") private var _showSourcesUpdateBadge: Bool = true
 
     // Hidden tabs stay in the TabView, since UIKit crashes when a removed tab comes back
@@ -38,6 +39,8 @@ struct ExtendedTabbarView: View {
         case main(TabEnum)
         case customizable(TabEnum)
         case allRepositories
+        case favorites
+        case group(UUID)
         case source(String)
     }
         
@@ -63,7 +66,7 @@ struct ExtendedTabbarView: View {
             return selectedTab
         case .customizable(let tab):
             fallback = tab
-        case .allRepositories, .source:
+        case .allRepositories, .favorites, .group, .source:
             fallback = .sources
         }
         return .main(_visibleDefaultTabs.contains(fallback) ? fallback : _fallbackTab)
@@ -107,6 +110,20 @@ struct ExtendedTabbarView: View {
                     }
                 }
                 
+                Tab(.localized("Favorite Apps"), systemImage: "star", value: TabSelection.favorites) {
+                    NavigationStack {
+                        _sourceApps(_collections.favoriteSources(_sources), title: .localized("Favorite Apps"), favoritesOnly: true)
+                    }
+                }
+
+                ForEach(_collections.groups) { group in
+                    Tab(group.name, systemImage: "rectangle.stack", value: TabSelection.group(group.id)) {
+                        NavigationStack {
+                            _sourceApps(group.resolve(_sources), title: group.name)
+                        }
+                    }
+                }
+
                 ForEach(_sources, id: \.identifier) { source in
                     Tab(value: TabSelection.source(source.identifier ?? "")) {
                         NavigationStack {
@@ -179,7 +196,7 @@ struct ExtendedTabbarView: View {
     private func _tab(of selection: TabSelection) -> TabEnum? {
         switch selection {
         case .main(let tab), .customizable(let tab): tab
-        case .allRepositories, .source: nil
+        case .allRepositories, .favorites, .group, .source: nil
         }
     }
 
@@ -189,11 +206,13 @@ struct ExtendedTabbarView: View {
     }
     
     // The sidebar can open these before the Sources tab has loaded anything.
-    private func _sourceApps(_ sources: [AltSource]) -> some View {
+    private func _sourceApps(_ sources: [AltSource], title: String? = nil, favoritesOnly: Bool = false) -> some View {
         SourceAppsView(
             object: sources,
             viewModel: viewModel,
-            onRefresh: { await viewModel.fetchSources(_sources, refresh: true) }
+            onRefresh: { await viewModel.fetchSources(_sources, refresh: true) },
+            title: title,
+            favoritesOnly: favoritesOnly
         )
         .task { await viewModel.fetchSources(_sources) }
     }

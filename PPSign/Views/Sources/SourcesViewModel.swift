@@ -35,7 +35,8 @@ final class SourcesViewModel: ObservableObject {
 
 	@MainActor
 	func sourceID(for repository: ASRepository) -> String? {
-		sources.first { $0.value == repository }?.key.identifier
+		// Lists with hidden or favorite apps pass on filtered copies
+		sources.first { $0.value.id == repository.id && $0.value.name == repository.name }?.key.identifier
 	}
 
 	@MainActor

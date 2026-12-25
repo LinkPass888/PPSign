@@ -28,10 +28,27 @@ enum DeviceIPSettings {
 
 enum LoopbackVPN {
 	static let autoConnectKey = "Feather.autoConnectLoopbackVPN"
+	static let mobileDataFallbackKey = "PPSign.serverOnMobileData"
 	static let appStoreURL = "https://apps.apple.com/us/app/localdevvpn/id6755608044"
 
 	static var notConnectedMessage: String {
 		.localized("LocalDevVPN isn't connected. Connect it and try again.")
+	}
+
+	static var mobileDataMessage: String {
+		.localized("Join Wi-Fi, turn on Personal Hotspot, or use Server.")
+	}
+
+	/// Whether IDevice installs blocked on cellular automatically switch to Server
+	static var usesServerOnMobileData: Bool {
+		UserDefaults.standard.object(forKey: mobileDataFallbackKey) as? Bool ?? true
+	}
+
+	/// iOS blocks IDevice installs on cellular, and direct lockdown needs a local network address
+	static func isBlockedOnMobileData() async -> Bool {
+		await Task.detached(priority: .utility) {
+			NetworkInterfaces.localAddress == nil
+		}.value
 	}
 
 	static var isAutoConnectEnabled: Bool {

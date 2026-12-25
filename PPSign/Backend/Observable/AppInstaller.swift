@@ -24,7 +24,7 @@ final class AppInstaller: ObservableObject {
 	@Published private(set) var isAwaitingVPN = false
 
 	private let _isSharing: Bool
-	private let _installationMethod: Int
+	private var _installationMethod: Int
 	private let _serverMethod = UserDefaults.standard.integer(forKey: "Feather.serverMethod")
 	private let _useShareSheet = UserDefaults.standard.bool(forKey: "Feather.useShareSheetForArchiving")
 
@@ -140,9 +140,13 @@ final class AppInstaller: ObservableObject {
 
 			switch _installationMethod {
 			case 1:
-				try await _awaitLoopbackVPN()
-				try await InstallationProxy(viewModel: viewModel)
-					.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
+				if try await _connect() {
+					try await InstallationProxy(viewModel: viewModel)
+						.install(at: packageUrl, suspend: app.identifier == Bundle.main.bundleIdentifier!)
+				} else {
+					try _switchToServer()
+					await _serveForOTA(packageUrl)
+				}
 			default:
 				await _serveForOTA(packageUrl)
 			}
@@ -150,6 +154,24 @@ final class AppInstaller: ObservableObject {
 			_progressTask?.cancel()
 			_finish(.failure(error))
 		}
+	}
+
+	/// - Returns: False when mobile data blocks IDevice installs
+	private func _connect() async throws -> Bool {
+		if await LoopbackVPN.isBlockedOnMobileData() { return false }
+		try await _awaitLoopbackVPN()
+		return true
+	}
+
+	private func _switchToServer() throws {
+		guard LoopbackVPN.usesServerOnMobileData, app.identifier != Bundle.main.bundleIdentifier else {
+			throw Self.error(LoopbackVPN.mobileDataMessage)
+		}
+		FileLogger.log("blocked on mobile data, using the server method", category: "install")
+		Toast.info(.localized("IDevice installs need Wi-Fi, using Server instead"), systemImage: "antenna.radiowaves.left.and.right")
+		_installationMethod = 0
+		viewModel.isIDevice = false
+		_server = try ServerInstaller(app: app, viewModel: viewModel)
 	}
 
 	private func _awaitLoopbackVPN() async throws {

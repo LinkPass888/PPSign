@@ -50,8 +50,8 @@ struct SourceAppsView: View {
 
     @AppStorage(SortOption.rawValueKey) private var _sortOptionRawValue: String = SortOption.date.rawValue
     @AppStorage(sortAscendingKey) private var _sortAscending: Bool = true
-    @AppStorage("Feather.sourcesTabShowAllReposDirectly") private var _showsAllReposDirectly = false
     @AppStorage("Feather.sourcesShowUpdatesAsTab") private var _sourcesShowUpdatesAsTab: Bool = false
+    @AppStorage("PPSign.showHiddenApps") private var _showsHiddenApps = false
 
     @State private var _sortOption: SortOption = .default
     @State private var _selectedRoute: SourceAppRoute?
@@ -74,9 +74,12 @@ struct SourceAppsView: View {
     
     @ObservedObject var appNavigationManager = AppNavigationManager.shared
     @ObservedObject private var updateChecker = AppUpdateChecker.shared
+    @ObservedObject private var _collections = SourceCollections.shared
 
     private var _navigationTitle: String {
-        if object.count == 1 {
+        if let title {
+            title
+        } else if object.count == 1 {
             object[0].name ?? .localized("Unknown")
         } else {
             .localized("%lld Sources", arguments: object.count)
@@ -88,11 +91,14 @@ struct SourceAppsView: View {
     @State private var _sources: [ASRepository]?
     // Bumped only on a real repository reload — lets the table detect a data change in O(1) instead of deep-comparing [ASRepository].
     @State private var _sourcesVersion: Int = 0
+    @State private var _loadGeneration = 0
     var onRefresh: (() async -> Void)?
     var isSourcesRoot = false
+    var title: String? = nil
+    var favoritesOnly = false
     
     private var _updates: [AppUpdate] {
-        updateChecker.updates(in: Set(object.compactMap(\.identifier)))
+        favoritesOnly ? [] : updateChecker.updates(in: Set(object.compactMap(\.identifier)))
     }
 
     private var _searchedUpdates: [AppUpdate] {
@@ -114,6 +120,12 @@ struct SourceAppsView: View {
                 tableView(for: sources)
                     .ignoresSafeArea(.container, edges: .bottom)
                     .background(Color(.systemBackground))
+            } else if favoritesOnly && _sources != nil && !isLoading && viewModel.isFinished {
+                NBContentUnavailable(
+                    .localized("No Favorite Apps"),
+                    systemImage: "star",
+                    description: .localized("Hold an app and choose Favorite to pin it here.")
+                )
             } else if _sources == nil || isLoading || !viewModel.isFinished {
                 // Loading or a load in flight — show skeleton, never the empty/error
                 // state, so the mid-load window can't flash "Couldn't load apps".
@@ -170,6 +182,12 @@ struct SourceAppsView: View {
         .onChange(of: appNavigationManager.pendingAppNavigation, perform: handlePendingNavigation)
         .onChange(of: _sources, perform: handleSourcesChange)
         .onChange(of: _uiReadyForNavigation, perform: handleUIReadyChange)
+        .onChange(of: _collections.hiddenApps) { _ in _load() }
+        .onChange(of: _showsHiddenApps) { _ in _load() }
+        .onChange(of: object.compactMap(\.identifier)) { _ in _load() }
+        .onChange(of: _collections.favoriteApps) { _ in
+            if favoritesOnly { _load() }
+        }
         .onChange(of: _updates.isEmpty) { isEmpty in
             if isEmpty {
                 showUpdatesOnly = false
@@ -206,10 +224,14 @@ struct SourceAppsView: View {
                     Label(.localized("Updates Only"), systemImage: "arrow.down.circle")
                 }
             }
-            if isSourcesRoot {
-                Toggle(isOn: $_showsAllReposDirectly) {
-                    Label(.localized("Show All Repos by Default"), systemImage: "square.stack")
+            if !_collections.hiddenApps.isEmpty {
+                Toggle(isOn: $_showsHiddenApps) {
+                    Label(.localized("Show Hidden Apps"), systemImage: "eye")
                 }
+            }
+            if isSourcesRoot {
+                SourcesHomePicker(isInMenu: true)
+                    .pickerStyle(.menu)
             }
         }
     }
@@ -420,8 +442,17 @@ struct SourceAppsView: View {
         isLoading = true
         _uiReadyForNavigation = false
 
+        let repositories = object.compactMap { viewModel.sources[$0] }
+        let hidden = _showsHiddenApps ? [] : _collections.hiddenApps
+        let favorites = favoritesOnly ? _collections.favoriteApps : nil
+        _loadGeneration += 1
+        let generation = _loadGeneration
+
         Task { @MainActor in
-            let loadedSources = object.compactMap { viewModel.sources[$0] }
+            let loadedSources = await Task.detached(priority: .userInitiated) {
+                SourceCollections.visible(repositories, hidden: hidden, favorites: favorites)
+            }.value
+            guard generation == _loadGeneration else { return }
             Logger.misc.info("SourceAppsView _load: \(loadedSources.count, privacy: .public)/\(object.count, privacy: .public) repositories available")
             _sources = loadedSources
             _sourcesVersion += 1

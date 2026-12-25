@@ -12,6 +12,7 @@ import NukeUI
 
 struct SourceAppsCellView: View {
 	@AppStorage("Feather.storeCellAppearance") private var _storeCellAppearance: Int = 0
+	@ObservedObject private var _collections = SourceCollections.shared
 	
 	var source: ASRepository
 	var app: ASRepository.App
@@ -38,6 +39,7 @@ struct SourceAppsCellView: View {
 				}
 				DownloadButtonView(app: app, source: source)
 			}
+			.opacity(_collections.isHidden(app, in: source) ? 0.4 : 1)
 			
 			if _storeCellAppearance != 0,
 			   let desc = app.localizedDescription {

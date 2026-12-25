@@ -21,12 +21,17 @@ struct SourcesView: View {
 	@State private var _activeIndividualSource: AltSource? = nil
 	@State private var _isEditMode = false
 	@State private var _selectedSources: Set<AltSource> = []
+	@State private var _groupEditor: GroupEditor?
+	@State private var _isChoosingFavoriteSources = false
+	@State private var _isShowingHiddenApps = false
+	@State private var _favorites = SourceCollections.Matches()
+	@State private var _collection: Collection?
+	@AppStorage(SourcesLayoutPicker.key) private var _isGrid = false
+	@AppStorage("PPSign.sourcesShowAppCount") private var _showsAppCount = true
 
-	@AppStorage("Feather.sourcesTabShowAllReposDirectly")
-	private var _sourcesTabShowAllReposDirectly: Bool = false
 	@AppStorage("PPSign.sourcesSort") private var _sort: SourceSort = .name
 	@AppStorage("PPSign.sourcesSortAscending") private var _sortAscending = true
-	@ObservedObject private var _favorites = SourceFavorites.shared
+	@ObservedObject private var _collections = SourceCollections.shared
 
 	/// Sources not excluded from "All Repositories"
 	private var _nonExcludedSources: [AltSource] {
@@ -52,6 +57,9 @@ struct SourcesView: View {
 	var body: some View {
 		NBNavigationView(.localized("Sources")) {
 			mainContent
+				.navigationDestination(isPresented: $_shouldNavigateToAllRepos) {
+					_apps(_nonExcludedSources)
+				}
 		}
 		.task(id: Array(_sources)) {
 			await viewModel.fetchSources(_sources)
@@ -78,46 +86,65 @@ struct SourcesView: View {
 
 	@ViewBuilder
 	private var mainContent: some View {
-		if _sourcesTabShowAllReposDirectly && !_filteredSources.isEmpty {
-			allRepositoriesDirectView
-		} else {
+		switch _sources.isEmpty ? .list : _collections.home {
+		case .list:
 			sourcesListView
+		case .all:
+			_homeApps(_nonExcludedSources)
+		case .favorites:
+			_homeApps(_collections.favoriteSources(_sources), title: .localized("Favorite Apps"), favoritesOnly: true)
+		case .group(let id):
+			if let group = _collections.group(id) {
+				_homeApps(group.resolve(_sources), title: group.name)
+			} else {
+				sourcesListView
+			}
 		}
 	}
 
-	@ViewBuilder
-	private var allRepositoriesDirectView: some View {
+	private func _apps(_ sources: [AltSource], title: String? = nil, favoritesOnly: Bool = false, isRoot: Bool = false) -> SourceAppsView {
 		SourceAppsView(
-			object: _nonExcludedSources,
+			object: sources,
 			viewModel: viewModel,
 			onRefresh: {
 				await self.viewModel.fetchSources(self._sources, refresh: true)
 			},
-			isSourcesRoot: true
+			isSourcesRoot: isRoot,
+			title: title,
+			favoritesOnly: favoritesOnly
 		)
-		.toolbar {
-			NBToolbarButton(
-				.localized("Add"),
-				systemImage: "plus",
-				style: .icon,
-				placement: .topBarTrailing,
-				isDisabled: _addingSourceLoading
-			) {
-				_isAddingPresenting = true
+	}
+
+	private func _homeApps(_ sources: [AltSource], title: String? = nil, favoritesOnly: Bool = false) -> some View {
+		_apps(sources, title: title, favoritesOnly: favoritesOnly, isRoot: true)
+			.id(_collections.home)
+			.toolbar {
+				NBToolbarButton(
+					.localized("Add"),
+					systemImage: "plus",
+					style: .icon,
+					placement: .topBarTrailing
+				) {
+					_isAddingPresenting = true
+				}
 			}
-		}
-		.sheet(isPresented: $_isAddingPresenting) {
-			SourcesAddView()
-				.adaptiveSheetSizing()
-		}
+			.sheet(isPresented: $_isAddingPresenting) {
+				SourcesAddView()
+					.adaptiveSheetSizing()
+			}
 	}
 
 	@ViewBuilder
 	private var sourcesListView: some View {
-		NBListAdaptable {
-			if !_filteredSources.isEmpty {
-				allRepositoriesSection
-				repositoriesSection
+		Group {
+			if _isGrid {
+				ScrollView {
+					LazyVStack(spacing: 12) { _sections }
+						.padding(.horizontal)
+						.padding(.bottom)
+				}
+			} else {
+				NBListAdaptable { _sections }
 			}
 		}
 		.pinnedSearch(text: $_searchText, prompt: .localized("Search"))
@@ -134,49 +161,195 @@ struct SourcesView: View {
 			SourcesAddView()
 				.adaptiveSheetSizing()
 		}
+		.sheet(item: $_groupEditor) { editor in
+			SourceGroupEditorView(group: editor.group, selection: editor.selection)
+		}
+		.sheet(isPresented: $_isChoosingFavoriteSources) {
+			FavoriteSourcesView()
+		}
+		.navigationDestination(isPresented: $_isShowingHiddenApps) {
+			HiddenAppsView()
+		}
+		.navigationDestination(isPresented: Binding(get: { _collection != nil }, set: { if !$0 { _collection = nil } })) {
+			_collection.map(_destination)
+		}
+		.task(id: [_collections.favoriteApps, _collections.favoriteScope, viewModel.sources.count] as [AnyHashable]) {
+			let favorites = _collections.favoriteApps
+			let repositories = _collections.favoriteSources(_sources).compactMap { viewModel.sources[$0] }
+			_favorites = await Task.detached(priority: .utility) {
+				SourceCollections.matches(of: favorites, in: repositories)
+			}.value
+		}
 	}
 
 	@ViewBuilder
-	private var allRepositoriesSection: some View {
-		Section {
-			NavigationLink(isActive: $_shouldNavigateToAllRepos) {
-				SourceAppsView(
-					object: _nonExcludedSources,
-					viewModel: viewModel,
-					onRefresh: {
-						await self.viewModel.fetchSources(self._sources, refresh: true)
+	private var _sections: some View {
+		if !_filteredSources.isEmpty {
+			Section {
+				if !_isGrid {
+					_allRepositoriesItem()
+					_collectionItems
+				} else if _fillsRow(_collections.groups.count + (_collections.favoriteApps.isEmpty ? 1 : 2)) {
+					CollectionTileGrid {
+						_allRepositoriesItem()
+						_collectionItems
 					}
-				)
-			} label: {
-				allRepositoriesLabel
+				} else {
+					_allRepositoriesItem(isWide: true)
+					CollectionTileGrid { _collectionItems }
+				}
 			}
-			.buttonStyle(.plain)
-			.onChange(of: _shouldNavigateToAllRepos) { isActive in
-				if isActive {
-					_activeIndividualSource = nil
+			.disabled(_isEditMode)
+
+			repositoriesSection
+		}
+	}
+
+	/// Phones show two tiles per row, so an odd one out goes full width instead of leaving a hole
+	private func _fillsRow(_ count: Int) -> Bool {
+		horizontalSizeClass != .compact || count.isMultiple(of: 2)
+	}
+
+	private func _allRepositoriesItem(isWide: Bool = false) -> some View {
+		_collectionItem(
+			.localized("All Repositories"),
+			subtitle: .localized("See all apps from your sources"),
+			count: _appCount(_nonExcludedSources),
+			previews: Array(_nonExcludedSources.filter { viewModel.sources[$0] != nil }.compactMap(\.iconURL).prefix(3)),
+			isWide: isWide
+		) {
+			_activeIndividualSource = nil
+			_shouldNavigateToAllRepos = true
+		} icon: { size in
+			Image("Repositories").appIconStyle(size: size)
+		}
+	}
+
+	@ViewBuilder
+	private var _collectionItems: some View {
+		if !_collections.favoriteApps.isEmpty {
+			_collectionItem(
+				.localized("Favorite Apps"),
+				subtitle: _collections.favoriteScope == nil
+					? .localized("From all sources")
+					: .localized("From %lld sources", arguments: _collections.favoriteSources(_sources).count),
+				count: _favorites.count
+			) {
+				_collection = .favorites
+			} icon: { size in
+				SourceCollectionIcon(icons: _favorites.icons, systemImage: "star.fill", badge: "star.fill", size: size)
+			}
+			.contextMenu { _favoritesMenu }
+		}
+
+		ForEach(_collections.groups) { group in
+			let sources = group.resolve(_sources)
+			_collectionItem(
+				group.name,
+				subtitle: sources.compactMap(\.name).joined(separator: ", "),
+				count: _appCount(sources)
+			) {
+				_collection = .group(group.id)
+			} icon: { size in
+				SourceCollectionIcon(icons: sources.compactMap(\.iconURL), systemImage: "rectangle.stack.fill", size: size)
+			}
+			.contextMenu { _groupMenu(group) }
+			.swipeActions {
+				Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+					_confirmDeleteGroup(group)
+				}
+				.tint(.red)
+				Button(.localized("Edit"), systemImage: "pencil") {
+					_groupEditor = GroupEditor(group: group)
 				}
 			}
 		}
-		.disabled(_isEditMode)
 	}
 
 	@ViewBuilder
-	private var allRepositoriesLabel: some View {
-		let isRegular = horizontalSizeClass != .compact
-		HStack(spacing: 18) {
-			Image("Repositories").appIconStyle()
-			NBTitleWithSubtitleView(
-				title: .localized("All Repositories"),
-				subtitle: .localized("See all apps from your sources")
-			)
+	private func _collectionItem(
+		_ title: String,
+		subtitle: String,
+		count: Int?,
+		previews: [URL] = [],
+		isWide: Bool = false,
+		open: @escaping () -> Void,
+		@ViewBuilder icon: @escaping (CGFloat) -> some View
+	) -> some View {
+		let count = _showsAppCount ? count : nil
+		if _isGrid {
+			Button(action: open) {
+				CollectionTile(title: title, caption: count.map(ASRepository.countTitle), previews: previews, isWide: isWide) { icon(44) }
+			}
+			.buttonStyle(.plain)
+		} else {
+			CollectionRow(title: title, subtitle: subtitle, count: count, action: open) { icon(54) }
 		}
-		.padding(isRegular ? 12 : 0)
-		.background(
-			isRegular
-			? RoundedRectangle(cornerRadius: 18, style: .continuous)
-				.fill(Color(.quaternarySystemFill))
-			: nil
-		)
+	}
+
+	private func _appCount(_ sources: [AltSource]) -> Int? {
+		let loaded = sources.compactMap { viewModel.sources[$0] }
+		return loaded.isEmpty ? nil : loaded.reduce(0) { $0 + $1.apps.count }
+	}
+
+	@ViewBuilder
+	private func _destination(_ collection: Collection) -> some View {
+		switch collection {
+		case .favorites:
+			_apps(_collections.favoriteSources(_sources), title: .localized("Favorite Apps"), favoritesOnly: true)
+		case .group(let id):
+			if let group = _collections.group(id) { _apps(group.resolve(_sources), title: group.name) }
+		}
+	}
+
+	@ViewBuilder
+	private var _favoritesMenu: some View {
+		Button(.localized("Choose Sources"), systemImage: "line.3.horizontal.decrease") {
+			_isChoosingFavoriteSources = true
+		}
+		_homeToggle(.favorites)
+		Divider()
+		Button(.localized("Clear Favorites"), systemImage: "star.slash", role: .destructive) {
+			DestructiveConfirm.present(
+				title: .localized("Clear Favorites"),
+				confirmTitle: .localized("Clear"),
+				warning: ""
+			) {
+				_collections.clearFavoriteApps()
+			}
+		}
+	}
+
+	@ViewBuilder
+	private func _groupMenu(_ group: SourceGroup) -> some View {
+		Button(.localized("Edit"), systemImage: "pencil") {
+			_groupEditor = GroupEditor(group: group)
+		}
+		_homeToggle(.group(group.id))
+		Divider()
+		Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+			_confirmDeleteGroup(group)
+		}
+	}
+
+	private func _confirmDeleteGroup(_ group: SourceGroup) {
+		DestructiveConfirm.present(
+			title: .localized("Delete %@?", arguments: group.name),
+			message: .localized("Its repositories stay."),
+			confirmTitle: .localized("Delete"),
+			warning: ""
+		) {
+			_collections.delete(group)
+		}
+	}
+
+	private func _homeToggle(_ home: SourcesHome) -> some View {
+		Toggle(isOn: Binding(
+			get: { _collections.home == home },
+			set: { _collections.home = $0 ? home : .list }
+		)) {
+			Label(.localized("Open by Default"), systemImage: "house")
+		}
 	}
 
 	private var _sortedSources: [AltSource] {
@@ -196,12 +369,12 @@ struct SourcesView: View {
 	@ViewBuilder
 	private var repositoriesSection: some View {
 		let sources = _sortedSources
-		let favorites = sources.filter(_favorites.contains)
-		let others = sources.filter { !_favorites.contains($0) }
+		let favorites = sources.filter(_collections.isFavorite)
+		let others = sources.filter { !_collections.isFavorite($0) }
 
 		if !favorites.isEmpty {
 			NBSection(.localized("Favorites"), secondary: "\(favorites.count)") {
-				ForEach(favorites) { _row(for: $0) }
+				_rows(favorites)
 			}
 		}
 
@@ -211,25 +384,47 @@ struct SourcesView: View {
 				.localized("Repositories"),
 				secondary: sectionTitle
 			) {
-				ForEach(others) { _row(for: $0) }
+				_rows(others)
 			}
 		}
 	}
 
 	@ViewBuilder
-	private func _row(for source: AltSource) -> some View {
-		if _isEditMode {
-			editModeRow(for: source)
+	private func _rows(_ sources: [AltSource]) -> some View {
+		if !_isGrid {
+			ForEach(sources) { _row(for: $0) }
+		} else if sources.count == 1, !_fillsRow(1) {
+			_row(for: sources[0], isWide: true)
 		} else {
-			normalModeRow(for: source)
+			CollectionTileGrid {
+				ForEach(sources) { _row(for: $0) }
+			}
 		}
 	}
 
 	@ViewBuilder
-	private func editModeRow(for source: AltSource) -> some View {
-		HStack(spacing: 12) {
-			selectionButton(for: source)
-			SourcesCellView(source: source, isEditMode: true)
+	private func _row(for source: AltSource, isWide: Bool = false) -> some View {
+		if _isEditMode {
+			editModeRow(for: source, isWide: isWide)
+		} else {
+			normalModeRow(for: source, isWide: isWide)
+		}
+	}
+
+	@ViewBuilder
+	private func editModeRow(for source: AltSource, isWide: Bool) -> some View {
+		Group {
+			if _isGrid {
+				SourcesCellView(source: source, isEditMode: true, isWide: isWide)
+					.overlay(alignment: isWide ? .trailing : .topTrailing) {
+						selectionButton(for: source).padding(14)
+					}
+			} else {
+				HStack(spacing: 12) {
+					selectionButton(for: source)
+					SourcesCellView(source: source, isEditMode: true)
+				}
+			}
 		}
 		.contentShape(Rectangle())
 		.onTapGesture {
@@ -251,7 +446,7 @@ struct SourcesView: View {
 	}
 
 	@ViewBuilder
-	private func normalModeRow(for source: AltSource) -> some View {
+	private func normalModeRow(for source: AltSource, isWide: Bool) -> some View {
 		let isActive = Binding(
 			get: { _activeIndividualSource == source },
 			set: { isActive in
@@ -273,7 +468,7 @@ struct SourcesView: View {
 				}
 			)
 		} label: {
-			SourcesCellView(source: source, isEditMode: false)
+			SourcesCellView(source: source, isWide: isWide)
 		}
 		.buttonStyle(.plain)
 	}
@@ -313,6 +508,19 @@ struct SourcesView: View {
 
 		ToolbarItem(placement: .topBarTrailing) {
 			if _isEditMode {
+				Button {
+					_groupEditor = GroupEditor(selection: Array(_selectedSources))
+					_isEditMode = false
+				} label: {
+					Image(systemName: "rectangle.stack.badge.plus")
+						.accessibilityLabel(String.localized("New Group"))
+				}
+				.disabled(_selectedSources.isEmpty)
+			}
+		}
+
+		ToolbarItem(placement: .topBarTrailing) {
+			if _isEditMode {
 				Button(role: .destructive) {
 					deleteSelectedSources()
 				} label: {
@@ -337,17 +545,28 @@ struct SourcesView: View {
 
 	private var _sortMenu: some View {
 		Menu {
-			Picker(.localized("Sort by"), selection: $_sort) {
-				ForEach(SourceSort.allCases, id: \.self) { option in
-					Label(option.title, systemImage: option.systemImage).tag(option)
+			SourcesLayoutPicker()
+				.pickerStyle(.inline)
+
+			Menu(.localized("Sort By"), systemImage: "arrow.up.arrow.down") {
+				Picker(.localized("Sort By"), selection: $_sort) {
+					ForEach(SourceSort.allCases, id: \.self) { option in
+						Label(option.title, systemImage: option.systemImage).tag(option)
+					}
 				}
+				SortOrderPicker(ascending: $_sortAscending)
 			}
 
-			SortOrderPicker(ascending: $_sortAscending)
-
 			Section {
-				Toggle(isOn: $_sourcesTabShowAllReposDirectly) {
-					Label(.localized("Show All Repos by Default"), systemImage: "square.stack")
+				SourcesHomePicker(isInMenu: true)
+					.pickerStyle(.menu)
+				Button(.localized("New Group"), systemImage: "rectangle.stack.badge.plus") {
+					_groupEditor = GroupEditor()
+				}
+				if !_collections.hiddenApps.isEmpty {
+					Button(.localized("Hidden Apps"), systemImage: "eye.slash") {
+						_isShowingHiddenApps = true
+					}
 				}
 			}
 		} label: {
@@ -383,14 +602,19 @@ struct SourcesView: View {
 	}
 
 	private func deleteSelectedSources() {
+		let sources = Array(_selectedSources)
 		withAnimation {
-			Storage.shared.trashSources(Array(_selectedSources))
+			Storage.shared.trashSources(sources)
 			_selectedSources.removeAll()
 			_isEditMode = false
 		}
 	}
 
 	// MARK: - Navigation Handler
+	private func _openAllRepositories() {
+		if _collections.home != .all { _shouldNavigateToAllRepos = true }
+	}
+
 	private func handlePendingNavigation(_ pendingNavigation: AppNavigationManager.PendingAppNavigation?) {
 		guard let navigation = pendingNavigation else { return }
 
@@ -404,15 +628,24 @@ struct SourcesView: View {
 
 				// Let the source close before opening All Repositories.
 				DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-					self._shouldNavigateToAllRepos = true
+					self._openAllRepositories()
 				}
 				return
 			}
 		}
 
-		if !_shouldNavigateToAllRepos {
-			_shouldNavigateToAllRepos = true
+		if !_homeShows(navigation) { _openAllRepositories() }
+	}
+
+	/// The default view opens apps of its own sources itself
+	private func _homeShows(_ navigation: AppNavigationManager.PendingAppNavigation) -> Bool {
+		let sources: [AltSource] = switch _collections.home {
+		case .list: []
+		case .all: _nonExcludedSources
+		case .favorites: _collections.favoriteSources(_sources)
+		case .group(let id): _collections.group(id)?.resolve(_sources) ?? []
 		}
+		return sources.contains { navigation.sourceIdentifier == nil || $0.identifier == navigation.sourceIdentifier }
 	}
 
 	private func appExistsInRepository(appId: String, repository: ASRepository) -> Bool {
@@ -438,6 +671,20 @@ struct NoRepositoriesView: View {
 				NBButton(.localized("Add Source"), style: .text)
 			}
 		}
+	}
+}
+
+// MARK: - Routes
+extension SourcesView {
+	private enum Collection {
+		case favorites
+		case group(UUID)
+	}
+
+	struct GroupEditor: Identifiable {
+		let id = UUID()
+		var group: SourceGroup?
+		var selection: [AltSource] = []
 	}
 }
 
