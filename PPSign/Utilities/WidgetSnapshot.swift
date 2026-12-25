@@ -6,14 +6,11 @@
 import Foundation
 
 struct WidgetSnapshot: Codable, Equatable {
-	struct Certificate: Codable, Equatable {
+	/// The Apple ID signed app whose 7-day profile ends first.
+	struct AppleID: Codable, Equatable {
 		var name: String
+		var bundleID: String
 		var expiration: Date
-		var isRevoked: Bool
-
-		func daysLeft(at date: Date) -> Int {
-			max(0, Calendar.current.dateComponents([.day], from: date, to: expiration).day ?? 0)
-		}
 	}
 
 	struct Update: Codable, Equatable, Identifiable {
@@ -38,7 +35,9 @@ struct WidgetSnapshot: Codable, Equatable {
 		var isActive: Bool { state != .finished && state != .failed }
 	}
 
-	var certificate: Certificate?
+	/// Optional, so a snapshot saved before the switch to Apple ID (with the
+	/// old `certificate` key) still decodes.
+	var appleID: AppleID?
 	var updates: [Update] = []
 	var updateCount = 0
 	var downloads: [Download] = []

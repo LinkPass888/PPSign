@@ -68,6 +68,8 @@ extension RustEngine {
 		try await Task.detached(priority: .userInitiated) {
 			try Self._installProfiles(refreshed.map { dir.appendingPathComponent("\($0).mobileprovision") })
 		}.value
+		// The 7-day expiry just moved; let the widgets show it.
+		Task { await WidgetManager.shared.refresh() }
 		return refreshed
 	}
 

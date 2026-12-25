@@ -839,55 +839,55 @@
       }
     },
 
-    "Certificate" : {
+    "Apple ID" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Certificate"
+            "value" : "Apple ID"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "证书"
+            "value" : "Apple ID 签名"
           }
         }
       }
     },
 
-    "Certificate, app updates and downloads in one place." : {
+    "Apple ID, app updates and downloads in one place." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Certificate, app updates and downloads in one place."
+            "value" : "Apple ID, app updates and downloads in one place."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "证书、应用更新和下载一目了然。"
+            "value" : "Apple ID 到期、应用更新和下载一目了然。"
           }
         }
       }
     },
 
-    "How long your certificate lasts." : {
+    "Days left on your Apple ID signed apps." : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How long your certificate lasts."
+            "value" : "Days left on your Apple ID signed apps."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "查看证书还剩多久到期。"
+            "value" : "查看 Apple ID 签名应用还剩多少天到期。"
           }
         }
       }
@@ -929,19 +929,19 @@
       }
     },
 
-    "No Certificate" : {
+    "No Apple ID Apps" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No Certificate"
+            "value" : "No Apple ID Apps"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有证书"
+            "value" : "暂无 Apple ID 应用"
           }
         }
       }
@@ -1086,24 +1086,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "剩余天数"
-          }
-        }
-      }
-    },
-
-    "Revoked" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revoked"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已撤销"
           }
         }
       }

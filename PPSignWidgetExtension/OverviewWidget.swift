@@ -12,7 +12,7 @@ struct OverviewWidget: Widget {
 			OverviewWidgetView(entry: entry).widgetSurface()
 		}
 		.configurationDisplayName("Overview")
-		.description("Certificate, app updates and downloads in one place.")
+		.description("Apple ID, app updates and downloads in one place.")
 		.supportedFamilies([.systemMedium])
 	}
 }
@@ -20,19 +20,19 @@ struct OverviewWidget: Widget {
 private struct OverviewWidgetView: View {
 	let entry: SnapshotEntry
 
-	private var _status: CertificateStatus { CertificateStatus(entry) }
+	private var _status: AppleIDStatus { AppleIDStatus(entry) }
 	private var _activeDownloads: Int { entry.snapshot.downloads.filter(\.isActive).count }
 
 	var body: some View {
 		HStack(spacing: 16) {
-			Link(destination: WidgetLink.certificates) {
+			Link(destination: WidgetLink.library) {
 				VStack(spacing: 8) {
-					CertificateRing(status: _status).aspectRatio(1, contentMode: .fit)
+					AppleIDRing(status: _status).aspectRatio(1, contentMode: .fit)
 					Text(_status.title)
 						.font(.caption.weight(.semibold))
 						.foregroundStyle(.secondary)
 						.lineLimit(1)
-						.minimumScaleFactor(0.8)
+						.minimumScaleFactor(0.6)
 				}
 			}
 			VStack(spacing: 8) {

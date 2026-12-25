@@ -13,7 +13,7 @@ struct PPSignWidgetExtensionBundle: WidgetBundle {
     var body: some Widget {
         DownloadLiveActivity()
         PairingLiveActivityWidget()
-        CertificateWidget()
+        AppleIDWidget()
         UpdatesWidget()
         DownloadsWidget()
         OverviewWidget()

@@ -206,6 +206,9 @@ struct PPSignApp: App {
 		// Widget links
 		if url.scheme == "ppsign", let host = url.host {
 			switch host {
+			case "library":
+				TabSelectionObserver.shared.selectedTab = .library
+				return
 			case "certificates":
 				TabSelectionObserver.shared.selectedTab = .certificates
 				return

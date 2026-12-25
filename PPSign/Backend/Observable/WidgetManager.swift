@@ -49,6 +49,11 @@ final class WidgetManager {
 			.sink { [weak self] _ in Task { await self?.refresh() } }
 			.store(in: &_cancellables)
 
+		NotificationCenter.default.publisher(for: InstalledAppState.deviceAppsDidChange)
+			.debounce(for: .seconds(1), scheduler: RunLoop.main)
+			.sink { [weak self] _ in Task { await self?.refresh() } }
+			.store(in: &_cancellables)
+
 		Task { await refresh() }
 	}
 
@@ -68,15 +73,7 @@ final class WidgetManager {
 		let old = WidgetSnapshot.load()
 		var new = old ?? WidgetSnapshot()
 
-		new.certificate = Storage.shared.selectedCertificate.flatMap { certificate in
-			certificate.expiration.map {
-				WidgetSnapshot.Certificate(
-					name: certificate.nickname ?? Storage.shared.getProvisionFileDecoded(for: certificate)?.Name ?? .localized("Certificate"),
-					expiration: $0,
-					isRevoked: certificate.revoked
-				)
-			}
-		}
+		new.appleID = _appleID()
 
 		// Nothing is known about updates until the repositories are in
 		if !SourcesViewModel.shared.sources.isEmpty {
@@ -97,6 +94,72 @@ final class WidgetManager {
 
 	nonisolated static func reload() {
 		WidgetCenter.shared.reloadAllTimelines()
+	}
+
+	// MARK: Apple ID
+
+	/// How long an Apple ID provisioning profile lasts.
+	private static let _profileLifetime: TimeInterval = 7 * 24 * 3600
+
+	/// The Apple ID signed app whose profile ends first. A signed record with
+	/// no certificate was signed with the Apple ID; the device enumeration adds
+	/// installed apps and their real profile expiry when there is one.
+	private func _appleID() -> WidgetSnapshot.AppleID? {
+		struct Candidate {
+			var name: String
+			var bundleID: String
+			var expiration: Date
+		}
+		let teams = Set(AppleAccountStore.accounts.compactMap(\.teamID))
+		let team = AppleAccountStore.selected?.teamID
+		var candidates: [String: Candidate] = [:]
+
+		func add(name: String?, bundleID: String, expiration: Date) {
+			let key = Self._sourceBundleID(bundleID, teams: teams)
+			let display = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+			let label = display.isEmpty ? bundleID : display
+			if var existing = candidates[key] {
+				if existing.name == existing.bundleID, label != bundleID { existing.name = label }
+				existing.expiration = max(existing.expiration, expiration)
+				candidates[key] = existing
+			} else {
+				candidates[key] = Candidate(name: label, bundleID: bundleID, expiration: expiration)
+			}
+		}
+
+		for case let app as Signed in Storage.shared.getAllApps() where app.certificate == nil {
+			guard let id = app.identifier else { continue }
+			// Apple ID signing installs as `<bundleID>.<TeamID>`.
+			let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
+			var expiration = ProfileExpiryStore.expiry(for: resigned) ?? ProfileExpiryStore.expiry(for: id)
+			if expiration == nil, let date = app.date {
+				// Never refreshed: 7 days from signing.
+				expiration = date.addingTimeInterval(Self._profileLifetime)
+			}
+			guard let expiration else { continue }
+			add(name: app.name, bundleID: resigned, expiration: expiration)
+		}
+
+		for app in InstalledAppState.cachedDeviceApps {
+			let isAppleID = (app.teamID.map { teams.contains($0) } ?? false)
+				|| teams.contains { app.bundleID.hasSuffix("." + $0) }
+				|| SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
+			guard isAppleID else { continue }
+			guard let expiration = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
+				.compactMap({ $0 }).max() else { continue }
+			add(name: app.name, bundleID: app.bundleID, expiration: expiration)
+		}
+
+		guard let first = candidates.values.min(by: { $0.expiration < $1.expiration }) else { return nil }
+		return WidgetSnapshot.AppleID(name: first.name, bundleID: first.bundleID, expiration: first.expiration)
+	}
+
+	/// `<bundleID>.<TeamID>` back to the bundle ID the app was signed from.
+	private static func _sourceBundleID(_ bundleID: String, teams: Set<String>) -> String {
+		for team in teams where !team.isEmpty && bundleID.hasSuffix("." + team) {
+			return String(bundleID.dropLast(team.count + 1))
+		}
+		return bundleID
 	}
 
 	private func _downloads() async -> [WidgetSnapshot.Download] {

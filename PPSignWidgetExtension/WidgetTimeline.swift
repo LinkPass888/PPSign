@@ -16,7 +16,7 @@ struct SnapshotProvider: TimelineProvider {
 		SnapshotEntry(
 			date: .now,
 			snapshot: WidgetSnapshot(
-				certificate: .init(name: "PPSign", expiration: .now + 278 * 86400, isRevoked: false),
+				appleID: .init(name: "PPSign", bundleID: "com.linkpass.ppsign", expiration: .now + 6 * 86400),
 				updates: ["Orbiter", "Spotify", "YouTube"].map { .init(id: $0, name: $0, version: "2.0") },
 				updateCount: 3,
 				downloads: [
@@ -48,7 +48,7 @@ struct SnapshotProvider: TimelineProvider {
 }
 
 enum WidgetLink {
-	static let certificates = URL(string: "ppsign://certificates")!
+	static let library = URL(string: "ppsign://library")!
 	static let updates = URL(string: "ppsign://updates")!
 	static let downloads = URL(string: "ppsign://downloads")!
 }
