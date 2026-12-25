@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import NimbleExtensions
 
 extension View {
 	func urlImportAlert(isPresented: Binding<Bool>) -> some View {

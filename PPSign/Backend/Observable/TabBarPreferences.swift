@@ -9,6 +9,7 @@
 //
 
 import UIKit
+import NimbleExtensions
 
 final class TabBarPreferences: ObservableObject {
 	static let shared = TabBarPreferences()

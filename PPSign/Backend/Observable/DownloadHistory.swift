@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import NimbleExtensions
 
 struct DownloadRecord: Codable, Identifiable, Hashable {
 	enum Outcome: String, Codable {

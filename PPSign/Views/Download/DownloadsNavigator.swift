@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import NimbleExtensions
 
 /// Where progress shows inside the app, on top of the Downloads tab
 enum DownloadDisplay: String, CaseIterable {
