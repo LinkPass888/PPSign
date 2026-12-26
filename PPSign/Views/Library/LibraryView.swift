@@ -364,14 +364,19 @@ struct LibraryView: View {
     }
 
     /// Apple ID signing appends the team ID to the bundle ID; certificate
-    /// signing keeps it. Known account teams and remembered identity
-    /// choices classify the rest.
+    /// signing keeps it. Known account teams and exact signed records
+    /// classify the rest so a certificate-signed copy with the same base
+    /// bundle ID is never pulled into the Apple ID section.
     private func _isAppleIDSigned(_ app: RustEngine.SideloadedApp) -> Bool {
         if SigningIdentityStore.isInstalledWithTeamSuffix(app.bundleID, in: [app]) { return true }
+        let knownTeams = AppleAccountStore.accounts.compactMap(\.teamID)
+        if let team = app.teamID, !team.isEmpty, !knownTeams.isEmpty, !knownTeams.contains(team) {
+            return false
+        }
         if SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true { return true }
         return _signedApps.contains { signed in
-            guard signed.certificate == nil, let id = signed.originalIdentifier ?? signed.identifier else { return false }
-            return bundleIDMatches(app.bundleID, id)
+            guard signed.certificate == nil, let id = signed.identifier else { return false }
+            return app.bundleID == id
         }
     }
 
