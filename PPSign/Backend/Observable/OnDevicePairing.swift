@@ -130,6 +130,12 @@ final class OnDevicePairing: ObservableObject {
 
 	fileprivate func _showPin(_ pin: String) {
 		guard state.isActive else { return }
+		guard !pin.isEmpty else {
+			// The code typed on the iPhone was wrong; the host waits for another try.
+			state = .waiting
+			PairingLiveActivity.shared.waiting()
+			return
+		}
 		state = .pin(pin)
 		PairingLiveActivity.shared.show(code: pin)
 		_post(title: .localized("Pairing PIN"), body: pin, timeSensitive: true)

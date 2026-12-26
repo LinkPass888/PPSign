@@ -346,7 +346,7 @@ impl Sideloader {
 
         info!("App signed!");
 
-        Ok((app.bundle.bundle_dir.clone(), special))
+        Ok((app.into_bundle_dir(), special))
     }
 
     #[cfg(feature = "install")]

@@ -27,20 +27,24 @@ struct AnisetteServer: Identifiable, Hashable, Decodable {
 	let address: String
 	var id: String { address }
 
-	/// Default for a first sign-in: lillq's pool, which hands out a client
-	/// Apple currently accepts. Same default SideInstaller ships.
-	static let fallback = AnisetteServer(name: "lillq", address: "https://anisette.lillq.me")
+	/// Default for a first sign-in: iLoader's. lillq's pool, the default until
+	/// now, is offline indefinitely (2026-12-24).
+	static let fallback = AnisetteServer(name: "iLoader (Mac ADI)", address: "https://ani.iloader.app")
+
+	/// lillq's pool, kept on the list for when it comes back.
+	static let lillq = AnisetteServer(name: "lillq", address: "https://anisette.lillq.me")
 
 	static let bundledDefaults: [AnisetteServer] = [
 		fallback,
+		AnisetteServer(name: "iLoader 2 (Mac ADI)", address: "https://ani2.iloader.app"),
 		AnisetteServer(name: "SideStore (New)", address: "https://new.ani.sidestore.io"),
-		AnisetteServer(name: "SideStore", address: "https://ani.sidestore.io"),
-		AnisetteServer(name: "SideStore (.app)", address: "https://ani.sidestore.app"),
 		AnisetteServer(name: "StikStore (Mac ADI)", address: "https://ani3.stikstore.app"),
 		AnisetteServer(name: "StikStore 2 (Mac ADI)", address: "https://ani2.stikstore.app"),
-		AnisetteServer(name: "iLoader (Mac ADI)", address: "https://ani.iloader.app"),
-		AnisetteServer(name: "iLoader 2 (Mac ADI)", address: "https://ani2.iloader.app"),
-		AnisetteServer(name: "jkcoxson (Mac ADI)", address: "https://ani.jkcoxson.com"),
+		AnisetteServer(name: "jkcoxson (Mac ADI)", address: "https://mac-ani.jkcoxson.com"),
+		AnisetteServer(name: "jkcoxson", address: "https://ani.jkcoxson.com"),
+		AnisetteServer(name: "SideStore", address: "https://ani.sidestore.io"),
+		AnisetteServer(name: "SideStore (.app)", address: "https://ani.sidestore.app"),
+		lillq,
 	]
 
 	private struct ServerList: Decodable { let servers: [AnisetteServer] }
@@ -50,7 +54,7 @@ struct AnisetteServer: Identifiable, Hashable, Decodable {
 		request.setValue("PPSign", forHTTPHeaderField: "User-Agent")
 		let (data, _) = try await URLSession.shared.data(for: request)
 		let servers = try JSONDecoder().decode(ServerList.self, from: data).servers
-		return [fallback] + servers.filter { $0.address != fallback.address }
+		return [fallback] + servers.filter { $0.address != fallback.address && $0.address != lillq.address } + [lillq]
 	}
 }
 
@@ -68,13 +72,59 @@ enum AnisetteSettings {
 		set { UserDefaults.standard.set(newValue, forKey: autoKey) }
 	}
 
-	/// Servers a sign-in tries, in order. Auto tries the saved server first,
-	/// then the rest of the known list; off tries only the saved one.
+	// MARK: Server groups (SideInstaller 2.7.0)
+
+	/// macOS-ADI servers share identities with each other; jkcoxson's name a Mac
+	/// Apple spells differently and have their own group; lillq's pool is
+	/// offline and tried last.
+	private static let macOrder = ["ani.iloader.app", "new.ani.sidestore.io", "ani3.stikstore.app",
+	                              "ani2.stikstore.app", "ani2.iloader.app"]
+	private static let newerMacOrder = ["mac-ani.jkcoxson.com", "ani.jkcoxson.com"]
+	private static let poolHosts: Set<String> = ["anisette.lillq.me"]
+	private static let windowsHosts: Set<String> = ["win.ani.sidestore.io"]
+
+	private static func host(_ address: String) -> String {
+		URL(string: address)?.host?.lowercased() ?? address.lowercased()
+	}
+
+	/// Which ADI library the server runs: 0 macOS, 1 jkcoxson's macOS, 2 lillq's
+	/// pool, 3 Windows, 4 Android or unknown.
+	static func group(_ address: String) -> Int {
+		let h = host(address)
+		if macOrder.contains(h) { return 0 }
+		if newerMacOrder.contains(h) { return 1 }
+		if poolHosts.contains(h) { return 2 }
+		if windowsHosts.contains(h) { return 3 }
+		return 4
+	}
+
+	/// Auto tries the saved server first, then the rest of the known list:
+	/// macOS-ADI servers, jkcoxson's, lillq's pool (offline), Windows, others.
 	static func candidates(from servers: [AnisetteServer]) -> [String] {
 		guard auto else { return [url] }
-		var ordered = [url]
-		for server in servers where server.address != url {
-			ordered.append(server.address)
+		let pick = url
+		let addresses = [pick] + servers.map(\.address)
+		var ordered: [String] = []
+		var seen = Set<String>()
+		func add(_ address: String) {
+			if seen.insert(address).inserted { ordered.append(address) }
+		}
+		func grouped(_ kind: Int, order: [String] = []) -> [String] {
+			let all = addresses.filter { AnisetteSettings.group($0) == kind }
+			let preferred = order.compactMap { h in all.first { host($0) == h } }
+			return preferred + all.filter { a in !preferred.contains(a) }
+		}
+		let pickGroup = AnisetteSettings.group(pick)
+		// lillq is offline: a pick left on it waits its turn after the Mac servers.
+		if pickGroup != 2 { add(pick) }
+		switch pickGroup {
+		case 0: grouped(0, order: macOrder).forEach(add)
+		case 1: grouped(1, order: newerMacOrder).forEach(add)
+		case 3: grouped(3).forEach(add)
+		default: break
+		}
+		for kind in [0, 1, 2, 3, 4] where kind != pickGroup {
+			grouped(kind, order: kind == 0 ? macOrder : kind == 1 ? newerMacOrder : []).forEach(add)
 		}
 		return ordered
 	}
@@ -266,6 +316,9 @@ final class RustEngine: ObservableObject {
 
 		FileLogger.log("sign-in started", category: "appleid")
 		var lastError: Error?
+		// Each server tries up to 20 anisette identities on -29004. After two
+		// servers of the same kind refuse them all, another won't be luck.
+		var mismatchedServers: [Bool: Int] = [:]
 		for anisette in AnisetteSettings.candidates(from: servers) {
 			do {
 				let summary = try await _performSignIn(
@@ -283,10 +336,17 @@ final class RustEngine: ObservableObject {
 			} catch {
 				FileLogger.log("sign-in failed anisette=\(anisette): \(error.localizedDescription)", category: "appleid")
 				lastError = error
+				let text = error.localizedDescription.lowercased()
+				// Apple refused every anisette identity this server offered (-29004).
+				if text.contains("-29004") || text.contains("environment mismatch") {
+					let isWindows = AnisetteSettings.group(anisette) == 3
+					mismatchedServers[isWindows, default: 0] += 1
+					if mismatchedServers[isWindows, default: 0] >= 2 { throw error }
+					continue
+				}
 				// A wrong password or cancelled prompt fails the same way on
 				// every anisette server; only keep trying on server-side
 				// anisette failures, which mention anisette in the message.
-				let text = error.localizedDescription.lowercased()
 				if !text.contains("anisette") { throw error }
 			}
 		}

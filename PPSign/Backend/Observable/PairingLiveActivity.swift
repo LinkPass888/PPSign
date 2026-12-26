@@ -49,6 +49,13 @@ final class PairingLiveActivity {
 		}
 	}
 
+	func waiting() {
+		_enqueue { [self] in
+			guard let _activity else { return }
+			await _activity.update(Self._content(.waiting), alertConfiguration: nil)
+		}
+	}
+
 	func finish(paired: Bool) {
 		_enqueue { [self] in
 			guard let _activity else { return }

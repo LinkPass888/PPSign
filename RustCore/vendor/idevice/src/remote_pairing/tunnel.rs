@@ -14,6 +14,34 @@ pub use crate::tunnel::{CdTunnel, TunnelInfo};
 const CDTUNNEL_MAGIC: &[u8] = b"CDTunnel";
 const DEFAULT_MTU: u16 = 16000;
 
+/// The JSON body of a CDTunnel handshake response: the magic, a 2-byte length,
+/// then that many bytes. The length is the peer's, so it's checked against
+/// what arrived before the body is taken.
+fn handshake_response_body(response_data: &[u8]) -> Result<&[u8], IdeviceError> {
+    if response_data.len() < CDTUNNEL_MAGIC.len() + 2 {
+        return Err(IdeviceError::UnexpectedResponse(
+            "CDTunnel handshake response too short".into(),
+        ));
+    }
+    if &response_data[..CDTUNNEL_MAGIC.len()] != CDTUNNEL_MAGIC {
+        return Err(IdeviceError::UnexpectedResponse(
+            "CDTunnel handshake response missing magic header".into(),
+        ));
+    }
+    let body_len = u16::from_be_bytes([
+        response_data[CDTUNNEL_MAGIC.len()],
+        response_data[CDTUNNEL_MAGIC.len() + 1],
+    ]) as usize;
+    let body_start = CDTUNNEL_MAGIC.len() + 2;
+    response_data
+        .get(body_start..body_start + body_len)
+        .ok_or_else(|| {
+            IdeviceError::UnexpectedResponse(
+                "CDTunnel handshake response shorter than its length field".into(),
+            )
+        })
+}
+
 /// Wraps a `tokio::net::TcpStream` with TLS-PSK using a pure-Rust implementation
 /// and performs the CDTunnel handshake, returning a ready-to-use tunnel.
 ///
@@ -44,22 +72,7 @@ pub async fn connect_tls_psk_tunnel_native<S: ReadWrite>(
     debug!("Sent CDTunnel handshake request via TLS");
 
     let response_data = tls_stream.read_app_data().await?;
-    if response_data.len() < CDTUNNEL_MAGIC.len() + 2 {
-        return Err(IdeviceError::UnexpectedResponse(
-            "CDTunnel handshake response too short".into(),
-        ));
-    }
-    if &response_data[..CDTUNNEL_MAGIC.len()] != CDTUNNEL_MAGIC {
-        return Err(IdeviceError::UnexpectedResponse(
-            "CDTunnel handshake response missing magic header".into(),
-        ));
-    }
-    let body_len = u16::from_be_bytes([
-        response_data[CDTUNNEL_MAGIC.len()],
-        response_data[CDTUNNEL_MAGIC.len() + 1],
-    ]) as usize;
-    let body_start = CDTUNNEL_MAGIC.len() + 2;
-    let response_body = &response_data[body_start..body_start + body_len];
+    let response_body = handshake_response_body(&response_data)?;
 
     let response: serde_json::Value = serde_json::from_slice(response_body)
         .map_err(|e| IdeviceError::InternalError(e.to_string()))?;

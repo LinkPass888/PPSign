@@ -95,6 +95,17 @@ impl HostSource {
 /// Total wall clock the whole candidate sweep may spend, across every round.
 const DIAL_BUDGET: Duration = Duration::from_secs(18);
 
+/// How long the device has to take the RPPairing connection, and to verify the
+/// pairing file over it. Milliseconds on a route that works. Without a limit, a
+/// route that died under the dial (a loopback VPN that went down, or Airplane
+/// Mode) held up the caller for good.
+const RPPAIRING_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const PAIR_VERIFY_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a new pairing has, which the dial falls back to when the device
+/// doesn't know the pairing file and the caller gave a PIN callback. Longer,
+/// since a person may have to allow it on the device.
+const NEW_PAIRING_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// Cap on a single `connect()`.
 ///
 /// Every candidate is a local address — loopback, the VPN's peer, this device's
@@ -763,6 +774,9 @@ pub unsafe extern "C" fn tunnel_create_remotexpc(
 /// This path only supports pair-verify (existing pairing file required).
 /// For initial pairing, use `tunnel_pair_usb`.
 ///
+/// Without a `pin_callback` this path only does pair-verify (existing pairing
+/// file required): a file the device refuses is an error.
+///
 /// Equivalent to [`tunnel_create_rppairing_multihost`] with no extra candidate
 /// hosts and no interest in the failure kind.
 ///
@@ -808,6 +822,13 @@ pub unsafe extern "C" fn tunnel_create_rppairing(
 /// the whole sweep is bounded by one wall-clock budget, so extra candidates
 /// never lengthen a run that was going to fail anyway. The host that works is
 /// remembered and dialled first for the rest of the process.
+///
+/// A null `pin_callback` means the pairing file is only to be verified: a file
+/// the device refuses fails the call as `TunnelFailurePairVerify`. Only with a
+/// `pin_callback` does a refused file fall back to a new pairing, as
+/// `RemotePairingClient::connect` does. Pair-verify doesn't prove who answered,
+/// so that pairing would be with whatever did, which a caller that only reuses
+/// a file hasn't asked for.
 ///
 /// `out_failure_kind`, when non-null, is set on every return: `TunnelFailureNone`
 /// on success, otherwise which wall was hit. The raw error is still in the
@@ -872,26 +893,65 @@ pub unsafe extern "C" fn tunnel_create_rppairing_multihost(
     let res = run_sync_local(async {
         // Connect directly and use raw RPPairing protocol
         info!("tunnel dial: opening the RPPairing connection to {socket_addr}");
-        let stream = TcpStream::connect(socket_addr).await.map_err(|e| {
-            warn!(
-                "tunnel dial: RPPairing connect to {socket_addr} failed: {e} (kind {:?}, os error {:?})",
-                e.kind(),
-                e.raw_os_error()
-            );
-            TunnelFailure::new(
-                TunnelFailureKind::TunnelFailureRsdUnreachable,
-                IdeviceError::InternalError(format!("connect: {e}")),
-            )
-        })?;
+        let stream = tokio::time::timeout(RPPAIRING_CONNECT_TIMEOUT, TcpStream::connect(socket_addr))
+            .await
+            .unwrap_or_else(|_| {
+                Err(std::io::Error::new(
+                    ErrorKind::TimedOut,
+                    no_answer(RPPAIRING_CONNECT_TIMEOUT),
+                ))
+            })
+            .map_err(|e| {
+                warn!(
+                    "tunnel dial: RPPairing connect to {socket_addr} failed: {e} (kind {:?}, os error {:?})",
+                    e.kind(),
+                    e.raw_os_error()
+                );
+                TunnelFailure::new(
+                    TunnelFailureKind::TunnelFailureRsdUnreachable,
+                    IdeviceError::InternalError(format!("connect: {e}")),
+                )
+            })?;
         let conn = RpPairingSocket::new(stream);
 
         let mut rpc = RemotePairingClient::new(conn, &host);
-        rpc.connect(rpf, async || get_pin(pin_callback, &ctx))
+        // `RemotePairingClient::connect` in its two parts, for a limit each.
+        let verify = async {
+            rpc.attempt_pair_verify().await?;
+            Ok::<_, IdeviceError>(rpc.validate_pairing(rpf).await)
+        };
+        // No answer says nothing against the pairing file, so it counts as a
+        // device that can't be reached, not as one that refused the file.
+        let verified = tokio::time::timeout(PAIR_VERIFY_TIMEOUT, verify)
             .await
-            .map_err(|e| {
-                warn!("tunnel dial: pair-verify against {socket_addr} failed: {e:?}");
-                TunnelFailure::new(TunnelFailureKind::TunnelFailurePairVerify, e)
+            .map_err(|_| {
+                let e = no_answer(PAIR_VERIFY_TIMEOUT);
+                warn!("tunnel dial: pair-verify against {socket_addr}: {e}");
+                TunnelFailure::new(
+                    TunnelFailureKind::TunnelFailureRsdUnreachable,
+                    IdeviceError::InternalError(format!("pair-verify: {e}")),
+                )
             })?;
+        let paired = match verified {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(refused)) if pin_callback.is_none() => Err(refused),
+            Ok(Err(_)) => {
+                let pair = rpc.pair(rpf, async || get_pin(pin_callback, &ctx));
+                tokio::time::timeout(NEW_PAIRING_TIMEOUT, pair)
+                    .await
+                    .unwrap_or_else(|_| {
+                        Err(IdeviceError::InternalError(format!(
+                            "new pairing: {}",
+                            no_answer(NEW_PAIRING_TIMEOUT)
+                        )))
+                    })
+            }
+            Err(e) => Err(e),
+        };
+        paired.map_err(|e| {
+            warn!("tunnel dial: pair-verify against {socket_addr} failed: {e:?}");
+            TunnelFailure::new(TunnelFailureKind::TunnelFailurePairVerify, e)
+        })?;
 
         finish_tunnel(&mut rpc, socket_addr, &extras).await
     });
@@ -906,6 +966,10 @@ pub unsafe extern "C" fn tunnel_create_rppairing_multihost(
             ffi_err!(failure.error)
         }
     }
+}
+
+fn no_answer(limit: Duration) -> String {
+    format!("no answer within {} s", limit.as_secs())
 }
 
 fn get_pin(cb: Option<extern "C" fn(*mut c_void) -> *const c_char>, ctx: &PinCtx) -> String {

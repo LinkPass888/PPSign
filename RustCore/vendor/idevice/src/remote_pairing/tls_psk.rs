@@ -302,10 +302,17 @@ fn decrypt_record(
         return Err(IdeviceError::InternalError("Empty decrypted data".into()));
     }
 
-    // Remove PKCS#7 padding: last byte is pad_value, remove (pad_value+1) bytes
+    // Remove PKCS#7 padding: last byte is pad_value, remove (pad_value+1) bytes.
+    // The byte is the peer's and nothing has vouched for it yet (the MAC is
+    // compared below), so it can claim more padding than the record holds.
     let pad_value = *decrypted.last().unwrap() as usize;
-    let content_len = decrypted.len() - (pad_value + 1);
     let mac_len = keys.suite.mac_key_len();
+    let content_len = decrypted
+        .len()
+        .checked_sub(pad_value + 1)
+        .ok_or_else(|| {
+            IdeviceError::InternalError("Decrypted content too short for MAC".into())
+        })?;
     if content_len < mac_len {
         return Err(IdeviceError::InternalError(
             "Decrypted content too short for MAC".into(),
@@ -383,11 +390,19 @@ fn parse_handshake_messages(data: &[u8]) -> Vec<(u8, Vec<u8>)> {
 
 /// Perform TLS 1.2 PSK handshake and return an encrypted stream.
 pub async fn tls_psk_handshake<S: AsyncRead + AsyncWrite + Unpin + Send>(
-    mut stream: S,
+    stream: S,
     psk: &[u8],
 ) -> Result<TlsPskStream<S>, IdeviceError> {
     let mut client_random = [0u8; 32];
     rand::fill(&mut client_random);
+    handshake_with_random(stream, psk, client_random).await
+}
+
+async fn handshake_with_random<S: AsyncRead + AsyncWrite + Unpin + Send>(
+    mut stream: S,
+    psk: &[u8],
+    client_random: [u8; 32],
+) -> Result<TlsPskStream<S>, IdeviceError> {
     let mut server_random = [0u8; 32];
     let mut selected_cipher = [0u8; 2];
     let mut transcript = Vec::new();
@@ -430,8 +445,9 @@ pub async fn tls_psk_handshake<S: AsyncRead + AsyncWrite + Unpin + Send>(
                 HS_SERVER_HELLO => {
                     // ServerHello layout (after 4-byte handshake header):
                     // 2 bytes version, 32 bytes random, 1 byte session_id_len,
-                    // session_id, 2 bytes cipher_suite
-                    if payload.len() >= 4 + 2 + 32 {
+                    // session_id, 2 bytes cipher_suite. The session_id length
+                    // is byte 38, so 39 bytes are needed to read it.
+                    if payload.len() >= 39 {
                         server_random.copy_from_slice(&payload[6..38]);
                         let sid_len = payload[38] as usize;
                         if payload.len() >= 39 + sid_len + 2 {
@@ -519,11 +535,15 @@ pub async fn tls_psk_handshake<S: AsyncRead + AsyncWrite + Unpin + Send>(
                 if plaintext.len() >= 4 && plaintext[0] == HS_FINISHED {
                     let server_vd =
                         finished_verify_data(&master, b"server finished", &transcript, suite);
-                    if plaintext[4..] == server_vd {
-                        debug!("Server Finished verified!");
-                    } else {
-                        debug!("Server Finished verify_data mismatch (continuing anyway)");
+                    // The record's MAC only shows the peer holds the key. The
+                    // verify_data is what shows it saw the same handshake,
+                    // cipher suite included, so a mismatch ends it.
+                    if plaintext[4..] != server_vd {
+                        return Err(IdeviceError::InternalError(
+                            "TLS server Finished doesn't match the handshake".into(),
+                        ));
                     }
+                    debug!("Server Finished verified!");
                     break;
                 }
             }

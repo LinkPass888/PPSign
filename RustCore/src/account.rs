@@ -377,6 +377,19 @@ pub unsafe fn apple_signin(
     }
 }
 
+/// The error text for a `sign_app` that failed. A failed device registration
+/// is left without the `sign_app failed: ` prefix, since nothing was signed
+/// and the app shows its own guide for it. The report prints each error after
+/// a bullet, so the first line is read without it.
+fn sign_failure_text(report: &Report) -> String {
+    let message = report_text(report);
+    if apple_session::first_line(&message).starts_with("device registration failed") {
+        message
+    } else {
+        format!("sign_app failed: {message}")
+    }
+}
+
 /// Sign the IPA at `ipa_path`, setting `*out_signed_path` to the `.app` bundle.
 ///
 /// `udid` is registered with the team before the profile is requested, or Apple
@@ -464,16 +477,7 @@ pub unsafe fn sign_ipa(
                     extra_entitlements.as_ref(),
                 )
                 .await
-                .map_err(|e| {
-                    // Left unprefixed so the app still recognises a failed
-                    // registration and shows its guide.
-                    let message = report_text(&e);
-                    if message.starts_with("device registration failed") {
-                        message
-                    } else {
-                        format!("sign_app failed: {message}")
-                    }
-                })?;
+                .map_err(|e| sign_failure_text(&e))?;
             Ok::<_, String>(signed.to_string_lossy().to_string())
         })
     }));

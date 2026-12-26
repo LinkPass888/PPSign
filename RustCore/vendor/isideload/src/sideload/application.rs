@@ -22,7 +22,21 @@ const ALT_PAIRING_FILE: &str = "ALTPairingFile.dat";
 
 pub struct Application {
     pub bundle: Bundle,
-    //pub temp_path: PathBuf,
+    unpacked: Unpacked,
+}
+
+/// The folder an IPA was unpacked into, deleted when this is dropped, so that
+/// signing that stops partway, or is dropped while it waits for Apple, leaves
+/// nothing behind. Empty for an app that's signed where it already was, and
+/// once [`Application::into_bundle_dir`] has handed the folder over.
+struct Unpacked(Option<PathBuf>);
+
+impl Drop for Unpacked {
+    fn drop(&mut self) {
+        if let Some(dir) = self.0.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
 }
 
 /// The first bytes of an AppleDouble file (`._name`), what macOS writes for a
@@ -128,6 +142,25 @@ fn extract_archive<R: std::io::Read + std::io::Seek>(
             entry
                 .read_to_string(&mut target)
                 .context("Failed to read a link in the archive")?;
+            // Where the link really is: its entry's path may go through a link
+            // to a folder nearer the root.
+            let depth = parent
+                .canonicalize()
+                .ok()
+                .and_then(|real| real.strip_prefix(&root).ok().map(|below| below.components().count()))
+                .ok_or_else(|| {
+                    SideloadError::InvalidBundle(format!(
+                        "The archive's entry {} goes through a link out of the app",
+                        entry.name()
+                    ))
+                })?;
+            if !link_stays_inside(&target, depth) {
+                warn!(
+                    "Left out the link {}: its target {target:?} could be outside the app",
+                    entry.name()
+                );
+                continue;
+            }
             #[cfg(unix)]
             std::os::unix::fs::symlink(&target, &out).context("Failed to create a link in the app")?;
             // Where links can't be made, the file holds its target, as zip does.
@@ -150,6 +183,43 @@ fn extract_archive<R: std::io::Read + std::io::Seek>(
     Ok(())
 }
 
+/// True when a link to `target`, in a folder `depth` folders below the
+/// extraction root, can only lead to somewhere under that root. Signing writes
+/// `Info.plist`, `embedded.mobileprovision` and `ALTCertificate.p12` by name
+/// into the app, following links, and the upload reads every file the same way:
+/// a link out of the folder (four `..` from `Payload/X.app` reach the host's
+/// own container) would have those overwrite, or send to the device, a file
+/// that isn't the app's.
+///
+/// The target has to be relative, with every `..` before its first name and no
+/// more of them than `depth`, which is the form of the links a bundle carries
+/// (`Versions/Current/X`, `A`, `../Shared`). A `..` after a name isn't followed
+/// from where it's written but from where that name leads, once it is a link
+/// itself, so `a/../../x` can't be judged by reading it, and can't be judged by
+/// following it either while later entries and signing still add to the app.
+/// Without one, a target goes up from the folder the link is really in, by real
+/// folders, and then only down, through names that are files, folders or links
+/// held to the same rule, so it stays under the root whatever is added later.
+/// An empty target leads nowhere and can't be made into a link.
+fn link_stays_inside(target: &str, depth: usize) -> bool {
+    use std::path::Component;
+
+    if target.is_empty() {
+        return false;
+    }
+    let mut ups = 0;
+    let mut named = false;
+    for component in Path::new(target).components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir if !named => ups += 1,
+            Component::Normal(_) => named = true,
+            _ => return false,
+        }
+    }
+    ups <= depth
+}
+
 /// True when the deepest part of `path` that exists is inside `root` once its
 /// links are followed, so creating the rest of it can't land outside.
 fn stays_inside(root: &Path, path: &Path) -> bool {
@@ -166,6 +236,11 @@ fn stays_inside(root: &Path, path: &Path) -> bool {
 }
 
 impl Application {
+    /// Opens the `.app` folder at `path`, or unpacks the IPA there into a
+    /// folder of its own, `<temp>/<uuid>_extracted`: named after the IPA, two
+    /// signings of files with the same name would delete each other's app.
+    /// The folder goes with the `Application` unless
+    /// [`into_bundle_dir`](Self::into_bundle_dir) keeps it.
     pub fn new(path: PathBuf) -> Result<Self, Report> {
         if !path.exists() {
             bail!(SideloadError::InvalidBundle(
@@ -174,22 +249,13 @@ impl Application {
         }
 
         let mut bundle_path = path.clone();
-        //let mut temp_path = PathBuf::new();
+        let mut unpacked = Unpacked(None);
 
         if path.is_file() {
-            let temp_dir = std::env::temp_dir();
-            let temp_path = temp_dir.join(
-                path.file_name()
-                    .ok_or_report()?
-                    .to_string_lossy()
-                    .to_string()
-                    + "_extracted",
-            );
-            if temp_path.exists() {
-                std::fs::remove_dir_all(&temp_path)
-                    .context("Failed to remove existing temporary directory")?;
-            }
+            let temp_path =
+                std::env::temp_dir().join(format!("{}_extracted", uuid::Uuid::new_v4()));
             std::fs::create_dir_all(&temp_path).context("Failed to create temporary directory")?;
+            unpacked.0 = Some(temp_path.clone());
 
             let file = File::open(&path).context("Failed to open application archive")?;
             let mut archive =
@@ -234,9 +300,14 @@ impl Application {
         }
         let bundle = Bundle::new(bundle_path)?;
 
-        Ok(Application {
-            bundle, /*temp_path*/
-        })
+        Ok(Application { bundle, unpacked })
+    }
+
+    /// The app's folder, handed to the caller: an IPA's unpacked copy is no
+    /// longer deleted with the `Application`, and is the caller's to delete.
+    pub fn into_bundle_dir(mut self) -> PathBuf {
+        self.unpacked.0 = None;
+        self.bundle.bundle_dir
     }
 
     pub fn get_special_app(&self) -> Option<SpecialApp> {
@@ -611,9 +682,7 @@ mod tests {
             write_info(&app_dir, info);
             write_info(&widget_dir, &[("CFBundleIdentifier", "com.example.app.widget")]);
 
-            let app = Application {
-                bundle: Bundle::new(app_dir).unwrap(),
-            };
+            let app = Application::new(app_dir).unwrap();
             TestApp { root, app }
         }
 
@@ -791,7 +860,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// A link in the archive can't take a later entry's write out of the app.
+    /// An entry can't be written through a link that leads out of the app. The
+    /// archive's own escaping link is left out, and what was to go through it
+    /// lands in the app.
+    #[cfg(unix)]
     #[test]
     fn refuses_to_write_through_a_link_out_of_the_app() {
         use std::io::Write;
@@ -808,9 +880,30 @@ mod tests {
         zip.write_all(b"evil").unwrap();
         zip.finish().unwrap();
 
-        assert!(Application::new(ipa.clone()).is_err());
+        // The same file with no link entry before it, which would replace
+        // the one put here.
+        let through = root.join("Through.ipa");
+        let mut zip = zip::ZipWriter::new(File::create(&through).unwrap());
+        zip.start_file("Payload/T.app/out/Evil/evil.txt", options).unwrap();
+        zip.write_all(b"evil").unwrap();
+        zip.finish().unwrap();
+        let planted = root.join("planted");
+        std::fs::create_dir_all(planted.join("Payload/T.app")).unwrap();
+        std::os::unix::fs::symlink(&outside, planted.join("Payload/T.app/out")).unwrap();
+        let mut archive = zip::ZipArchive::new(File::open(&through).unwrap()).unwrap();
+        assert!(extract_archive(&mut archive, &planted).is_err());
         assert!(!outside.join("Evil").exists());
-        let _ = std::fs::remove_dir_all(std::env::temp_dir().join("Link.ipa_extracted"));
+
+        let unpacked = root.join("unpacked");
+        std::fs::create_dir_all(&unpacked).unwrap();
+        let mut archive = zip::ZipArchive::new(File::open(&ipa).unwrap()).unwrap();
+        extract_archive(&mut archive, &unpacked).unwrap();
+        let app = unpacked.join("Payload/T.app");
+        let is_link = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_symlink());
+        assert!(is_link(&app.join("Current")));
+        assert!(!is_link(&app.join("out")));
+        assert_eq!(std::fs::read(app.join("out/Evil/evil.txt")).unwrap(), b"evil");
+        assert!(!outside.join("Evil").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -822,9 +915,7 @@ mod tests {
 
         let dir = TempDir::new();
         let app_dir = write_app_with_both_extension_kinds(&dir.0);
-        let mut app = Application {
-            bundle: Bundle::new(app_dir.clone()).unwrap(),
-        };
+        let mut app = Application::new(app_dir.clone()).unwrap();
         app.update_bundle_id("com.zarz.mornye", "com.zarz.mornye.TEAMID1234")
             .unwrap();
 
