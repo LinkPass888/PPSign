@@ -210,13 +210,7 @@ struct TunnelView: View {
 			}.value
 			await MainActor.run {
 				_loopbackIsOn = connected
-				if !connected {
-					_loopbackStatus = .localized("Off")
-				} else if let carrier = LoopbackVPN.carrierName {
-					_loopbackStatus = .localized("On · %@", arguments: carrier)
-				} else {
-					_loopbackStatus = .localized("On")
-				}
+				_loopbackStatus = connected ? .localized("On") : .localized("Off")
 			}
 		}
 	}
