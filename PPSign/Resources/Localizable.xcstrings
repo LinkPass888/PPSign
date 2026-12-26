@@ -133704,6 +133704,150 @@
           }
         }
       }
+    },
+    "On" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启"
+          }
+        }
+      }
+    },
+    "No RP pairing file" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No RP pairing file"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无 RP 配对文件"
+          }
+        }
+      }
+    },
+    "Connection failed (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection failed (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接失败（%@）"
+          }
+        }
+      }
+    },
+    "Tunnel setup failed (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tunnel setup failed (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隧道建立失败（%@）"
+          }
+        }
+      }
+    },
+    "Wi-Fi address %@ is unreachable (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi address %@ is unreachable (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi 地址 %@ 连不上（%@）"
+          }
+        }
+      }
+    },
+    "Hotspot address %@ is unreachable (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hotspot address %@ is unreachable (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "热点地址 %@ 连不上（%@）"
+          }
+        }
+      }
+    },
+    "Local network address %@ is unreachable (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local network address %@ is unreachable (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地网络地址 %@ 连不上（%@）"
+          }
+        }
+      }
+    },
+    "Device address %@ is unreachable (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device address %@ is unreachable (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设备地址 %@ 连不上（%@）"
+          }
+        }
+      }
+    },
+    "Couldn't connect to this device. Neither route worked:\n· Direct Lockdown (No VPN): %@\n· Loopback: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't connect to this device. Neither route worked:\n· Direct Lockdown (No VPN): %@\n· Loopback: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接这台设备，两条路都没走通：\n· 直连 Lockdown（免 VPN）：%@\n· 回环：%@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -17,7 +17,11 @@ public class HeartbeatManager {
 	
 	public var fileManager = FileManager.default
 	var provider: TcpProviderHandle?
+	/// Details of the last Classic loopback provider failure (pre-iOS 17.4), for error messages.
+	var classicProviderFailure: String?
 	var directProvider: TcpProviderHandle?
+	/// Localized reason the last direct provider build failed, for error messages.
+	var directProviderFailure: String?
 	/// The local interface address `directProvider` was built for, so it is
 	/// rebuilt when the device switches networks (Wi-Fi ↔ hotspot).
 	var directProviderAddress: String?

@@ -367,7 +367,7 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 			let reason = Self.describe(error)
 			Logger.misc.error("Self-update failed: \(reason)")
 			FileLogger.error("Failed: version=\(release.version) — \(reason)", category: "update")
-			failureNeedsVPN = method == .idevice && Self.isLoopbackFailure(error, reason: reason)
+			failureNeedsVPN = method == .idevice && Self.isLoopbackFailure(error)
 			phase = .failed(reason)
 		}
 	}
@@ -424,10 +424,9 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	/// Only failures caused by the loopback tunnel being down should offer LocalDevVPN;
 	/// a missing certificate, pairing file, or unrelated error must not.
-	private static func isLoopbackFailure(_ error: Error, reason: String) -> Bool {
+	private static func isLoopbackFailure(_ error: Error) -> Bool {
 		let nsError = error as NSError
-		if nsError.domain == "SelfUpdate", nsError.code == -7 { return true }
-		return reason == LoopbackVPN.notConnectedMessage || reason == LoopbackVPN.notInstalledMessage
+		return nsError.domain == "SelfUpdate" && nsError.code == -7
 	}
 
 	/// IDeviceSwift errors hide their text behind no LocalizedError, so reflect out the real message.
@@ -622,15 +621,28 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	@MainActor
 	private func ensureIDeviceRoute() async throws {
-		if await LoopbackVPN.isRouteAvailable() { return }
-		var connected = false
-		if LoopbackVPN.isAutoConnectEnabled {
-			connected = await LoopbackVPN.ensureConnected()
+		// Direct lockdown first, then the loopback route (with its pairing
+		// prerequisite), matching the install route selection.
+		let checks = await Task.detached(priority: .utility) {
+			HeartbeatManager.shared.probeRoutes()
+		}.value
+		if checks.direct.isAvailable || checks.loopback.isAvailable { return }
+
+		var loopback = checks.loopback
+		let canUseLoopback = await Task.detached(priority: .utility) {
+			HeartbeatManager.shared.hasLoopbackPrerequisite()
+		}.value
+		if LoopbackVPN.isAutoConnectEnabled, canUseLoopback {
+			if await LoopbackVPN.ensureConnected() { return }
+			loopback = await Task.detached(priority: .utility) {
+				HeartbeatManager.shared.probeLoopbackRoute()
+			}.value
 		}
-		if !connected {
-			let message = LoopbackVPN.isAppInstalled ? LoopbackVPN.notConnectedMessage : LoopbackVPN.notInstalledMessage
-			throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: message])
-		}
+		let message = HeartbeatManager.routeFailureMessage(
+			direct: checks.direct.reason ?? .localized("Not reachable"),
+			loopback: loopback.reason ?? .localized("Not reachable")
+		)
+		throw NSError(domain: "SelfUpdate", code: -7, userInfo: [NSLocalizedDescriptionKey: message])
 	}
 
 	// MARK: - Server signing

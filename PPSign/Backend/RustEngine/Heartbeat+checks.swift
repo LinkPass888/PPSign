@@ -1,6 +1,33 @@
 import Foundation
 import SideInstallerFFI
 
+/// A way of reaching this device's services without a computer.
+enum DeviceRoute: String, Sendable {
+	/// Direct lockdown over Wi-Fi or personal hotspot, with a Classic pairing file.
+	case direct
+	/// The loopback route to the device IP: the RSD tunnel with an RP pairing
+	/// file on iOS 17.4+, or the Classic TCP provider on older systems.
+	case loopback
+}
+
+/// Result of checking one route before using it.
+struct RouteCheck: Sendable {
+	let route: DeviceRoute
+	let isAvailable: Bool
+	/// Localized reason the route can't be used; nil when available.
+	let reason: String?
+
+	var logText: String {
+		isAvailable ? "ok" : "failed(\(reason ?? "unknown"))"
+	}
+}
+
+/// Both routes' checks, in selection order.
+struct RouteReport: Sendable {
+	let direct: RouteCheck
+	let loopback: RouteCheck
+}
+
 // MARK: - Class extension: socket
 extension HeartbeatManager {
 	/// Check connection to socket/tunnel
@@ -143,16 +170,85 @@ extension HeartbeatManager {
 		return true
 	}
 
-	/// Whether the direct (no VPN) lockdown channel should be used.
-	/// Blocks while probing, so call off the main thread.
+	/// Whether direct lockdown (Classic pairing over Wi-Fi/hotspot) can be
+	/// used right now. Blocks while probing, so call off the main thread.
 	func shouldUseDirectLockdown() -> Bool {
-		guard Self.hasClassicPairingFile() else { return false }
-		// Direct lockdown dials the local Wi-Fi/hotspot address; cellular has none
-		guard NetworkInterfaces.localAddress != nil else { return false }
-		// A Classic-only pairing file cannot build an RSD tunnel, so skip it
-		// even while the loopback VPN is up.
-		let rsdUnavailable = !Self.hasRsdPairingFile()
-		guard rsdUnavailable || !LoopbackVPN.isTunnelUp else { return false }
-		return DirectLockdownTransport.probe().isReachable
+		probeDirectRoute().isAvailable
+	}
+
+	/// Checks direct lockdown: a Classic pairing file and lockdownd answering
+	/// on the best local Wi-Fi/hotspot address. Blocking; call off main.
+	func probeDirectRoute() -> RouteCheck {
+		guard Self.hasClassicPairingFile() else {
+			return RouteCheck(route: .direct, isAvailable: false, reason: .localized("No Classic pairing file"))
+		}
+		// Direct lockdown dials the local Wi-Fi/hotspot address; cellular has none.
+		guard NetworkInterfaces.localAddress != nil else {
+			return RouteCheck(route: .direct, isAvailable: false, reason: .localized("No available network interface"))
+		}
+		let probe = DirectLockdownTransport.probe()
+		if probe.isReachable {
+			return RouteCheck(route: .direct, isAvailable: true, reason: nil)
+		}
+		let reason: String
+		if let address = probe.localAddress {
+			let detail = probe.errorMessage ?? "Connection failed"
+			switch probe.interfaceName {
+			case "en0":
+				reason = String.localized("Wi-Fi address %@ is unreachable (%@)", arguments: address, detail)
+			case "bridge100":
+				reason = String.localized("Hotspot address %@ is unreachable (%@)", arguments: address, detail)
+			default:
+				reason = String.localized("Local network address %@ is unreachable (%@)", arguments: address, detail)
+			}
+		} else {
+			reason = .localized("No available network interface")
+		}
+		return RouteCheck(route: .direct, isAvailable: false, reason: reason)
+	}
+
+	/// Whether the loopback route's pairing prerequisite is met on this
+	/// system: an RP pairing file on iOS 17.4+, a Classic one on older systems.
+	func hasLoopbackPrerequisite() -> Bool {
+		isRsd ? Self.hasRsdPairingFile() : Self.hasClassicPairingFile()
+	}
+
+	/// Checks the loopback route: pairing prerequisite and an answer from the
+	/// device IP. Blocking; call off the main thread.
+	func probeLoopbackRoute() -> RouteCheck {
+		if isRsd {
+			guard Self.hasRsdPairingFile() else {
+				return RouteCheck(route: .loopback, isAvailable: false, reason: .localized("No RP pairing file"))
+			}
+		} else {
+			guard Self.hasClassicPairingFile() else {
+				return RouteCheck(route: .loopback, isAvailable: false, reason: .localized("No Classic pairing file"))
+			}
+		}
+		let socket = checkSocketConnection(timeoutInSeconds: 1.0)
+		if socket.isConnected {
+			return RouteCheck(route: .loopback, isAvailable: true, reason: nil)
+		}
+		return RouteCheck(
+			route: .loopback,
+			isAvailable: false,
+			reason: String.localized(
+				"Device address %@ is unreachable (%@)",
+				arguments: ipAddress, socket.error ?? "Connection failed"
+			)
+		)
+	}
+
+	/// Checks direct first, then the loopback route.
+	func probeRoutes() -> RouteReport {
+		RouteReport(direct: probeDirectRoute(), loopback: probeLoopbackRoute())
+	}
+
+	/// User-facing error listing why each route failed.
+	static func routeFailureMessage(direct: String, loopback: String) -> String {
+		String.localized(
+			"Couldn't connect to this device. Neither route worked:\n· Direct Lockdown (No VPN): %@\n· Loopback: %@",
+			arguments: direct, loopback
+		)
 	}
 }

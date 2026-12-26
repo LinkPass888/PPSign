@@ -703,7 +703,7 @@ final class RustEngine: ObservableObject {
 		if let directProvider {
 			try _check(installation_proxy_connect(directProvider, &client))
 		} else {
-			try heartbeat.connectRSD { installation_proxy_connect_rsd($0, $1, &client) }
+			try heartbeat.connectRSD(tryDirect: false) { installation_proxy_connect_rsd($0, $1, &client) }
 		}
 		guard let client else { throw RustEngineError(message: "installation_proxy client was null") }
 		defer { installation_proxy_client_free(client) }
@@ -744,7 +744,7 @@ final class RustEngine: ObservableObject {
 		if let directProvider {
 			try _check(misagent_connect(directProvider, &client))
 		} else {
-			try heartbeat.connectRSD { misagent_connect_rsd($0, $1, &client) }
+			try heartbeat.connectRSD(tryDirect: false) { misagent_connect_rsd($0, $1, &client) }
 		}
 		guard let client else { throw RustEngineError(message: "misagent client was null") }
 		defer { misagent_client_free(client) }

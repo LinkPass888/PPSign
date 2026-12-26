@@ -6,14 +6,14 @@ import SwiftUI
 /// idevice install can run.
 enum InstallSetupIssue: Equatable {
 	case pairingMissing
-	case loopbackNotConnected(installed: Bool)
+	case noRouteAvailable(message: String)
 
 	var message: String {
 		switch self {
 		case .pairingMissing:
 			.localized("No pairing file found. Go to Settings → Installation to import or create one.")
-		case .loopbackNotConnected(let installed):
-			installed ? LoopbackVPN.notConnectedMessage : LoopbackVPN.notInstalledMessage
+		case .noRouteAvailable(let message):
+			message
 		}
 	}
 
@@ -21,7 +21,7 @@ enum InstallSetupIssue: Equatable {
 	var settingsAnchor: String {
 		switch self {
 		case .pairingMissing: .localized("Pairing")
-		case .loopbackNotConnected: .localized("Loopback")
+		case .noRouteAvailable: .localized("Loopback")
 		}
 	}
 }
@@ -236,16 +236,36 @@ final class AppInstaller: ObservableObject {
 	}
 
 	private func _awaitLoopbackVPN() async throws {
-		// Direct lockdown (Classic pairing over Wi-Fi/hotspot) needs no tunnel;
-		// don't report a VPN problem when it answers.
-		if await LoopbackVPN.isRouteAvailable() { return }
+		// Direct lockdown first, then the loopback route (with its pairing
+		// prerequisite). Don't report a VPN problem when either answers.
+		let checks = await Task.detached(priority: .utility) {
+			HeartbeatManager.shared.probeRoutes()
+		}.value
+		if checks.direct.isAvailable || checks.loopback.isAvailable { return }
 
-		if LoopbackVPN.isAutoConnectEnabled {
+		// A missing pairing prerequisite can't be fixed by a VPN.
+		var loopback = checks.loopback
+		let canUseLoopback = await Task.detached(priority: .utility) {
+			HeartbeatManager.shared.hasLoopbackPrerequisite()
+		}.value
+		if LoopbackVPN.isAutoConnectEnabled, canUseLoopback {
 			isAwaitingVPN = true
 			defer { isAwaitingVPN = false }
 			if await LoopbackVPN.ensureConnected() { return }
+			loopback = await Task.detached(priority: .utility) {
+				HeartbeatManager.shared.probeLoopbackRoute()
+			}.value
 		}
-		throw InstallSetupError(issue: .loopbackNotConnected(installed: LoopbackVPN.isAppInstalled))
+		let directReason = checks.direct.reason ?? .localized("Not reachable")
+		let loopbackReason = loopback.reason ?? .localized("Not reachable")
+		FileLogger.error(
+			"install: route checks failed direct=\(directReason) loopback=\(loopbackReason)",
+			category: "install"
+		)
+		throw InstallSetupError(issue: .noRouteAvailable(message: HeartbeatManager.routeFailureMessage(
+			direct: directReason,
+			loopback: loopbackReason
+		)))
 	}
 
 	private func _package() async throws -> (package: URL, exported: URL?) {

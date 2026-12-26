@@ -140,6 +140,7 @@ extension HeartbeatManager {
 			guard socket.isConnected else {
 				let reason = socket.error ?? "Socket connection failed"
 				Logger.heartbeat.error("Socket connection failed: \(reason, privacy: .public)")
+				classicProviderFailure = String.localized("Device address %@ is unreachable (%@)", arguments: ipAddress, reason)
 				completion(IDeviceSwiftError(message: reason))
 				return
 			}
@@ -171,7 +172,17 @@ extension HeartbeatManager {
 		let direct: Bool
 	}
 
-	func connectRSD(_ connect: (AdapterHandle, RsdHandshakeHandle) -> UnsafeMutablePointer<IdeviceFfiError>?) throws {
+	/// Failure while building the loopback RSD tunnel, distinct from a service
+	/// connection failure on an existing tunnel.
+	struct RSDTunnelError: LocalizedError {
+		let detail: String
+		var errorDescription: String? { detail }
+	}
+
+	/// Connects over the shared RSD tunnel, rebuilding it when the existing
+	/// connection fails. Pass `tryDirect: false` when the caller already tried
+	/// direct lockdown and wants the loopback route only.
+	func connectRSD(tryDirect: Bool = true, _ connect: (AdapterHandle, RsdHandshakeHandle) -> UnsafeMutablePointer<IdeviceFfiError>?) throws {
 		Self._rsdLock.lock()
 		defer { Self._rsdLock.unlock() }
 
@@ -181,7 +192,7 @@ extension HeartbeatManager {
 			idevice_error_free(error)
 		}
 
-		try _rebuildRSDTunnel()
+		try _rebuildRSDTunnel(tryDirect: tryDirect)
 
 		guard let adapter, let handshake else {
 			throw IDeviceSwiftError(message: "Cannot find RSD adapter")
@@ -192,7 +203,7 @@ extension HeartbeatManager {
 		}
 	}
 
-	private func _rebuildRSDTunnel() throws {
+	private func _rebuildRSDTunnel(tryDirect: Bool) throws {
 		_stopSharedRSDHeartbeat()
 		if let handshake {
 			rsd_handshake_free(handshake)
@@ -203,45 +214,61 @@ extension HeartbeatManager {
 			self.adapter = nil
 		}
 
-		// Without the loopback VPN, 10.7.0.1 is unreachable. Use the same
-		// VPN-free route SideInstaller 2.7.0 uses: a lo0-bound dual-stack
+		// Direct lockdown first (Classic pairing over Wi-Fi/hotspot): the same
+		// VPN-free route SideInstaller 2.7.0 uses, a lo0-bound dual-stack
 		// socket to this iPhone's own lockdownd:62078, then CoreDeviceProxy
 		// for the RSD tunnel. (An RPPairing dial to 49152 on the LAN address
-		// is reset by the device itself.)
-		if !LoopbackVPN.isTunnelUp {
-			do {
-				let opened = try _openDirectLockdownTunnel()
-				adapter = opened.adapter
-				handshake = opened.handshake
-				if let heartbeat = _startRSDHeartbeat(
-					adapter: opened.adapter,
-					handshake: opened.handshake,
-					label: "Direct tunnel heartbeat"
-				) {
-					Self._rsdHeartbeatLock.lock()
-					Self._rsdHeartbeat = heartbeat
-					Self._rsdHeartbeatLock.unlock()
+		// is reset by the device itself.) The loopback tunnel (RP pairing) is
+		// the fallback.
+		var directFailure: String?
+		if tryDirect {
+			let directCheck = probeDirectRoute()
+			if directCheck.isAvailable {
+				do {
+					let opened = try _openDirectLockdownTunnel()
+					adapter = opened.adapter
+					handshake = opened.handshake
+					if let heartbeat = _startRSDHeartbeat(
+						adapter: opened.adapter,
+						handshake: opened.handshake,
+						label: "Direct tunnel heartbeat"
+					) {
+						Self._rsdHeartbeatLock.lock()
+						Self._rsdHeartbeat = heartbeat
+						Self._rsdHeartbeatLock.unlock()
+					}
+					return
+				} catch {
+					directFailure = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+					_logDirectFailure("Direct RSD tunnel unavailable: \(directFailure ?? "?")")
 				}
-				return
-			} catch {
-				let detail = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
-				_logDirectFailure("Direct RSD tunnel unavailable: \(detail)")
-				throw IDeviceSwiftError(message: String.localized(
-					"Direct connection to this device failed (%@). Turn on the loopback VPN and try again.",
-					arguments: detail
-				))
+			} else {
+				directFailure = directCheck.reason
 			}
 		}
 
+		do {
+			try _rebuildLoopbackRSDTunnel()
+		} catch {
+			let loopbackReason = (error as? RSDTunnelError)?.detail
+				?? (error as? LocalizedError)?.errorDescription
+				?? String(describing: error)
+			throw _tunnelFailure(loopback: loopbackReason, direct: directFailure)
+		}
+	}
+
+	/// Builds the RSD tunnel over the loopback route (device IP) with the RP
+	/// pairing file.
+	private func _rebuildLoopbackRSDTunnel() throws {
 		guard let pairingFile = getPairingRsd() else {
-			throw IDeviceSwiftError(message: .localized("No pairing file found. Go to Settings → Installation to import or create one."))
+			throw RSDTunnelError(detail: .localized("No RP pairing file"))
 		}
 		defer { rp_pairing_file_free(pairingFile) }
 
 		var address = sockaddr_in()
 		address.sin_family = sa_family_t(AF_INET)
 		guard inet_pton(AF_INET, ipAddress, &address.sin_addr) == 1 else {
-			throw IDeviceSwiftError(message: "Invalid IP address")
+			throw RSDTunnelError(detail: String.localized("Tunnel setup failed (%@)", arguments: "Invalid IP address"))
 		}
 
 		var lastError: IDeviceSwiftError?
@@ -273,31 +300,58 @@ extension HeartbeatManager {
 			}
 		}
 
-		throw lastError ?? IDeviceSwiftError(message: "Cannot create RSD tunnel")
+		let detail: String
+		if let lastError {
+			detail = lastError.errorDescription ?? lastError.localizedDescription
+		} else {
+			detail = "Cannot create RSD tunnel"
+		}
+		throw RSDTunnelError(detail: String.localized("Tunnel setup failed (%@)", arguments: detail))
+	}
+
+	/// Tunnel failure that still reports the direct route's reason when direct
+	/// was tried first and didn't work either.
+	private func _tunnelFailure(loopback: String, direct: String?) -> RSDTunnelError {
+		RSDTunnelError(detail: direct.map {
+			HeartbeatManager.routeFailureMessage(direct: $0, loopback: loopback)
+		} ?? loopback)
 	}
 
 	/// Opens a dedicated RSD tunnel for a JIT session, independent of the
-	/// shared adapter/handshake other UI calls rebuild.
+	/// shared adapter/handshake other UI calls rebuild. Direct lockdown is
+	/// tried first; the loopback tunnel (RP pairing) is the fallback.
 	func openDedicatedRSDTunnel() throws -> DedicatedRSDTunnel {
-		if !LoopbackVPN.isTunnelUp {
-			let opened = try _openDirectLockdownTunnel()
-			return DedicatedRSDTunnel(
-				adapter: opened.adapter,
-				handshake: opened.handshake,
-				route: "direct: \(opened.route)",
-				direct: true
-			)
+		var directFailure: String?
+		let directCheck = probeDirectRoute()
+		if directCheck.isAvailable {
+			do {
+				let opened = try _openDirectLockdownTunnel()
+				return DedicatedRSDTunnel(
+					adapter: opened.adapter,
+					handshake: opened.handshake,
+					route: "direct: \(opened.route)",
+					direct: true
+				)
+			} catch {
+				directFailure = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+				_logDirectFailure("Direct JIT RSD tunnel unavailable: \(directFailure ?? "?")")
+			}
+		} else {
+			directFailure = directCheck.reason
 		}
 
 		guard let pairingFile = getPairingRsd() else {
-			throw IDeviceSwiftError(message: .localized("No pairing file found. Go to Settings → Installation to import or create one."))
+			throw _tunnelFailure(loopback: .localized("No RP pairing file"), direct: directFailure)
 		}
 		defer { rp_pairing_file_free(pairingFile) }
 
 		var address = sockaddr_in()
 		address.sin_family = sa_family_t(AF_INET)
 		guard inet_pton(AF_INET, ipAddress, &address.sin_addr) == 1 else {
-			throw IDeviceSwiftError(message: "Invalid IP address")
+			throw _tunnelFailure(
+				loopback: String.localized("Tunnel setup failed (%@)", arguments: "Invalid IP address"),
+				direct: directFailure
+			)
 		}
 
 		var ports: [UInt16] = []
@@ -340,7 +394,16 @@ extension HeartbeatManager {
 			_logDirect("JIT RSD tunnel up via \(route)")
 			return DedicatedRSDTunnel(adapter: newAdapter, handshake: newHandshake, route: route, direct: false)
 		}
-		throw lastError ?? IDeviceSwiftError(message: "Cannot create RSD tunnel")
+		let detail: String
+		if let lastError {
+			detail = lastError.errorDescription ?? lastError.localizedDescription
+		} else {
+			detail = "Cannot create RSD tunnel"
+		}
+		throw _tunnelFailure(
+			loopback: String.localized("Tunnel setup failed (%@)", arguments: detail),
+			direct: directFailure
+		)
 	}
 
 	/// Opens the VPN-free RSD tunnel through the direct Classic provider: it
@@ -353,7 +416,7 @@ extension HeartbeatManager {
 	private func _openDirectLockdownTunnel() throws -> (adapter: AdapterHandle, handshake: RsdHandshakeHandle, route: String) {
 		guard let directProvider = ensureDirectProvider() else {
 			_logDirectFailure("Direct RSD: no direct lockdown provider available")
-			throw IDeviceSwiftError(message: String.localized("Direct connection to this device failed. Turn on the loopback VPN and try again."))
+			throw IDeviceSwiftError(message: directProviderFailureReason)
 		}
 		let info = directRouteInfo()
 		let interfaceName = info?.interface ?? "?"
@@ -468,6 +531,13 @@ extension HeartbeatManager {
 		return directHeartbeatActive
 	}
 
+	/// Localized reason the last direct provider build failed, for error messages.
+	var directProviderFailureReason: String {
+		directProviderLock.lock()
+		defer { directProviderLock.unlock() }
+		return directProviderFailure ?? .localized("Not reachable")
+	}
+
 	/// Writes important direct-lockdown / heartbeat milestones to OSLog and
 	/// the in-app log file so a failed install can be diagnosed on-device.
 	private func _logDirect(_ message: String) {
@@ -522,18 +592,21 @@ extension HeartbeatManager {
 		guard let interface = DirectLockdownTransport.bestInterface() else {
 			_logDirectFailure("Direct lockdown: no available network interface")
 			_releaseDirectProviderLocked()
+			directProviderFailure = .localized("No available network interface")
 			return nil
 		}
 
 		if let directProvider, directProviderAddress == interface.address {
 			if isDirectHeartbeatActive {
 				_logDirect("Direct lockdown: reusing provider via \(interface.name) (\(interface.address)), direct heartbeat active")
+				directProviderFailure = nil
 				return directProvider
 			}
 			// The previous heartbeat dropped; reconnect it before handing the
 			// cached provider out again. Only do this once the old loop is gone.
 			_logDirect("Direct lockdown: reusing provider via \(interface.name) (\(interface.address)), direct heartbeat inactive; reconnecting heartbeat")
 			if startDirectHeartbeat(provider: directProvider, interface: interface) {
+				directProviderFailure = nil
 				return directProvider
 			}
 			_releaseDirectProviderLocked()
@@ -547,6 +620,7 @@ extension HeartbeatManager {
 
 		guard let pairingFile = getPairing() else {
 			_logDirectFailure("Direct lockdown: no Classic pairing file available")
+			directProviderFailure = .localized("No Classic pairing file")
 			return nil
 		}
 
@@ -559,11 +633,13 @@ extension HeartbeatManager {
 			let description = Self._describeFfiError(error)
 			_logDirectFailure("Direct lockdown: si_direct_lockdown_provider_new failed via \(interface.name) (\(interface.address)) \(description)")
 			idevice_error_free(error)
+			directProviderFailure = String.localized("Connection failed (%@)", arguments: description)
 			return nil
 		}
 		guard let newProvider else {
 			idevice_pairing_file_free(pairingFile)
 			_logDirectFailure("Direct lockdown: si_direct_lockdown_provider_new returned no provider")
+			directProviderFailure = String.localized("Connection failed (%@)", arguments: "si_direct_lockdown_provider_new returned no provider")
 			return nil
 		}
 		_logDirect("Direct lockdown: provider built via \(interface.name) (\(interface.address)) in \(Self._elapsedMilliseconds(since: providerStart))ms")
@@ -576,6 +652,7 @@ extension HeartbeatManager {
 			_releaseDirectProviderLocked()
 			return nil
 		}
+		directProviderFailure = nil
 		_logDirect("Direct lockdown: provider ready via \(interface.name) (\(interface.address)) with direct heartbeat")
 		return newProvider
 	}
@@ -600,10 +677,12 @@ extension HeartbeatManager {
 			let description = Self._describeFfiError(connectError)
 			_logDirectFailure("Direct heartbeat: heartbeat_connect failed via \(interface.name) (\(interface.address)) \(description)")
 			idevice_error_free(connectError)
+			directProviderFailure = String.localized("Connection failed (%@)", arguments: description)
 			return false
 		}
 		guard let client else {
 			_logDirectFailure("Direct heartbeat: heartbeat_connect returned no client via \(interface.name) (\(interface.address))")
+			directProviderFailure = String.localized("Connection failed (%@)", arguments: "heartbeat_connect returned no client")
 			return false
 		}
 
@@ -709,6 +788,7 @@ extension HeartbeatManager {
 			// The provider never took ownership of the pairing file.
 			idevice_pairing_file_free(pairingFile)
 			Logger.heartbeat.error("Invalid IP address: \(self.ipAddress, privacy: .public)")
+			classicProviderFailure = "Invalid IP address: \(self.ipAddress)"
 			completion(IDeviceSwiftError(message: "Invalid IP address: \(self.ipAddress)"))
 			return
 		}
@@ -720,11 +800,13 @@ extension HeartbeatManager {
 		}
 		
 		if let result {
+			let description = Self._describeFfiError(result)
 			let error = IDeviceSwiftError(result)
-			Logger.heartbeat.error("Failed to create TCP provider: \(Self._describeFfiError(result))")
+			Logger.heartbeat.error("Failed to create TCP provider: \(description)")
 			idevice_error_free(result)
 			// The provider only consumes the pairing file on success.
 			idevice_pairing_file_free(pairingFile)
+			classicProviderFailure = description
 			completion(error)
 			return
 		}
@@ -733,19 +815,23 @@ extension HeartbeatManager {
 		let hbConnectResult = heartbeat_connect(provider, &heartbeatClient)
 		
 		if let hbConnectResult {
+			let description = Self._describeFfiError(hbConnectResult)
 			let error = IDeviceSwiftError(hbConnectResult)
-			Logger.heartbeat.error("Failed to start heartbeat client (vpn \(self.ipAddress):\(self.port)): \(Self._describeFfiError(hbConnectResult))")
+			Logger.heartbeat.error("Failed to start heartbeat client (vpn \(self.ipAddress):\(self.port)): \(description)")
 			idevice_error_free(hbConnectResult)
+			classicProviderFailure = description
 			completion(error)
 			return
 		}
 		
 		guard let heartbeatClient else {
 			Logger.heartbeat.error("Heartbeat client was null after connect")
+			classicProviderFailure = "Heartbeat client was null after connect"
 			completion(IDeviceSwiftError(message: "Heartbeat client was null after connect"))
 			return
 		}
 		
+		classicProviderFailure = nil
 		Logger.heartbeat.info("Heartbeat (vpn) connected via \(self.ipAddress, privacy: .public):\(self.port)")
 		completion(nil)
 		

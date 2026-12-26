@@ -456,8 +456,7 @@ struct LibraryView: View {
         // interface, so looking for one misses it.
         let reachable = await Task.detached(priority: .userInitiated) {
             HeartbeatManager.shared.shouldUseDirectLockdown()
-                || HeartbeatManager.shared.isRsd
-                || HeartbeatManager.shared.checkSocketConnection(timeoutInSeconds: 2).isConnected
+                || LoopbackVPN.isConnected
         }.value
         guard reachable else { return }
         do {

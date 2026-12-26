@@ -107,7 +107,7 @@ extension RustEngine {
 				throw IDeviceSwiftError(error)
 			}
 		} else {
-			try heartbeat.connectRSD { misagent_connect_rsd($0, $1, &client) }
+			try heartbeat.connectRSD(tryDirect: false) { misagent_connect_rsd($0, $1, &client) }
 		}
 		guard let client else { throw RustEngineError(message: "misagent client was null") }
 		defer { misagent_client_free(client) }

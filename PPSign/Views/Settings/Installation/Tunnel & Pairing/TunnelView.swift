@@ -15,6 +15,7 @@ struct TunnelView: View {
 	@State private var _hasOnDevicePairing = false
 	@State private var _exportPairingURL: URL?
 	@State private var _loopbackStatus = ""
+	@State private var _loopbackIsOn = false
 	@State private var _directLockdownStatus = ""
 	@State private var _directLockdownIsOn = false
 	@State private var _isLocalDevVPNInstalled = false
@@ -108,7 +109,7 @@ struct TunnelView: View {
 			_statusRow(
 				title: .localized("Loopback"),
 				value: _loopbackStatus,
-				isOn: LoopbackVPN.isTunnelUp
+				isOn: _loopbackIsOn
 			)
 			.settingsAnchor(.localized("Loopback"))
 			_statusRow(
@@ -197,12 +198,27 @@ struct TunnelView: View {
 		_hasOnDevicePairing = hasRsd
 		_exportPairingURL = HeartbeatManager.exportPairingPath().map { URL(fileURLWithPath: $0) }
 		_isLocalDevVPNInstalled = LoopbackVPN.isAppInstalled
-		if let carrier = LoopbackVPN.carrierName {
-			_loopbackStatus = .localized("On · %@", arguments: carrier)
-		} else {
-			_loopbackStatus = .localized("Off")
-		}
+		_refreshLoopbackStatus()
 		_refreshDirectLockdownStatus()
+	}
+
+	private func _refreshLoopbackStatus() {
+		_loopbackStatus = .localized("Checking…")
+		Task {
+			let connected = await Task.detached(priority: .utility) {
+				LoopbackVPN.isConnected
+			}.value
+			await MainActor.run {
+				_loopbackIsOn = connected
+				if !connected {
+					_loopbackStatus = .localized("Off")
+				} else if let carrier = LoopbackVPN.carrierName {
+					_loopbackStatus = .localized("On · %@", arguments: carrier)
+				} else {
+					_loopbackStatus = .localized("On")
+				}
+			}
+		}
 	}
 
 	private func _refreshDirectLockdownStatus() {
