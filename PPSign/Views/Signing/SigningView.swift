@@ -362,8 +362,11 @@ extension SigningView {
 
 		NBHaptic.tap()
 		_isSigning = true
-		if _autoShowLogs { _isLogPresenting = true }
+		let log = SigningLog.shared
+		log.reset()
 		let name = _temporaryOptions.appName ?? app.name ?? .localized("Unknown")
+		log.info("Starting Apple ID signing for \(name)")
+		if _autoShowLogs { _isLogPresenting = true }
 		JobActivity.shared.begin(.signing, name)
 
 		Task {
@@ -371,11 +374,11 @@ extension SigningView {
 				// Session doesn't survive relaunch; sign in silently
 				// with the stored account instead of bouncing to the
 				// Apple ID page.
-				try await RustEngine.shared._ensureSession()
+				try await RustEngine.shared._ensureSession(log: { line in log.info(line) })
 				guard let account = RustEngine.shared.signedInAccount ?? AppleAccountStore.selected else {
 					throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
 				}
-				let signed = try await AppleIDSigner.sign(app, options: _temporaryOptions)
+				let signed = try await AppleIDSigner.sign(app, options: _temporaryOptions, resetLog: false)
 				_isSigning = false
 				JobActivity.shared.finish(.signing, .done)
 				SigningIdentityStore.record(

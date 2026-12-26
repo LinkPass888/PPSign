@@ -318,10 +318,69 @@ final class RustEngine: ObservableObject {
 	/// Signs in (trying anisette candidates in Auto mode), prompting for 2FA
 	/// and team selection through the published properties. On success the
 	/// account and password are saved and the session is kept for signing.
-	func signIn(email: String, password: String, teamID: String?, servers: [AnisetteServer]) async throws -> AppleAccount {
+	static func _describeNetworkOrTimeoutError(
+		_ error: Error,
+		step: String,
+		server: String? = nil,
+		elapsed: TimeInterval
+	) -> RustEngineError {
+		let raw = error.localizedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+		let lower = raw.lowercased()
+		let secs = Int(elapsed.rounded())
+		let target = server.flatMap { URL(string: $0)?.host ?? ($0.isEmpty ? nil : $0) }
+		let whereText = target.map { "\(step) (\($0))" } ?? step
+
+		let isTimeout = lower.contains("timed out")
+			|| lower.contains("timeout")
+			|| lower.contains("deadline")
+			|| lower.contains("operation timed out")
+			|| (error as NSError).code == NSURLErrorTimedOut
+		if isTimeout {
+			let hint = target != nil
+				? "Check your network/proxy or switch the Anisette server in Settings → Apple ID."
+				: "Check your network/proxy and try again."
+			return RustEngineError(
+				message: "\(whereText) timed out after \(secs)s. \(hint) Detail: \(raw)"
+			)
+		}
+		if lower.contains("connection reset") || lower.contains("early eof") || lower.contains("broken pipe") {
+			let hint = target != nil
+				? "The connection was dropped by the server or proxy; try switching network/proxy or Anisette server."
+				: "The connection was dropped by the server or proxy; try switching network/proxy."
+			return RustEngineError(
+				message: "\(whereText) lost connection after \(secs)s. \(hint) Detail: \(raw)"
+			)
+		}
+		return RustEngineError(message: "\(whereText) failed after \(secs)s: \(raw)")
+	}
+
+	private func _startWaitLogger(step: String, server: String? = nil, log: ((String) -> Void)?) -> Task<Void, Never> {
+		let target = server.flatMap { URL(string: $0)?.host ?? ($0.isEmpty ? nil : $0) }
+		let whereText = target.map { "\(step) (\($0))" } ?? step
+		return Task {
+			var total = 0
+			for delay in [15, 15, 30] {
+				try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+				if Task.isCancelled { return }
+				total += delay
+				let msg = "Still waiting for \(whereText)... (elapsed \(total)s)"
+				FileLogger.log(msg, category: "appleid")
+				log?(msg)
+			}
+		}
+	}
+
+	func signIn(
+		email: String,
+		password: String,
+		teamID: String?,
+		servers: [AnisetteServer],
+		log: ((String) -> Void)? = nil
+	) async throws -> AppleAccount {
 		if isSigningIn {
 			// Previous attempt may be wedged on an unanswered prompt;
 			// cancel it and give it a moment to unwind.
+			log?("Previous sign-in still active; cancelling it...")
 			cancelPrompts()
 			for _ in 0..<50 where isSigningIn {
 				try await Task.sleep(nanoseconds: 100_000_000)
@@ -332,41 +391,58 @@ final class RustEngine: ObservableObject {
 		defer { isSigningIn = false }
 
 		let bridge = self.bridge
+		let candidates = AnisetteSettings.candidates(from: servers)
 
-		FileLogger.log("sign-in started", category: "appleid")
+		FileLogger.log("sign-in started candidates=\(candidates.count)", category: "appleid")
+		log?("Starting Apple ID sign-in for \(email) (\(candidates.count) Anisette server candidate(s))")
 		var lastError: Error?
 		// Each server tries up to 20 anisette identities on -29004. After two
 		// servers of the same kind refuse them all, another won't be luck.
 		var mismatchedServers: [Bool: Int] = [:]
-		for anisette in AnisetteSettings.candidates(from: servers) {
+		for (index, anisette) in candidates.enumerated() {
+			let host = URL(string: anisette)?.host ?? anisette
+			let startedAt = Date()
+			log?("Signing in via Anisette server [\(index + 1)/\(candidates.count)]: \(host)")
+			let waitTask = _startWaitLogger(step: "Apple ID sign-in", server: anisette, log: log)
+			defer { waitTask.cancel() }
 			do {
 				let summary = try await _performSignIn(
 					email: email, password: password, anisette: anisette,
 					teamID: teamID, bridge: bridge
 				)
+				waitTask.cancel()
+				let elapsed = Date().timeIntervalSince(startedAt)
 				let team = Self.team(fromSummary: summary)
 				let account = AppleAccount(email: email, teamID: team?.id, teamName: team?.name)
 				AppleAccountStore.upsert(account, password: password)
 				if AnisetteSettings.auto { AnisetteSettings.url = anisette }
 				signedInAccount = account
 				signInSummary = summary
-				FileLogger.log("sign-in succeeded team=\(team?.id ?? "?") anisette=\(anisette)", category: "appleid")
+				let teamText = team.map { "\($0.name) (\($0.id))" } ?? "default"
+				FileLogger.log("sign-in succeeded team=\(team?.id ?? "?") anisette=\(anisette) elapsed=\(Int(elapsed.rounded()))s", category: "appleid")
+				log?("Apple ID sign-in succeeded: team=\(teamText) via \(host) (\(String(format: "%.1f", elapsed))s)")
 				return account
 			} catch {
-				FileLogger.log("sign-in failed anisette=\(anisette): \(error.localizedDescription)", category: "appleid")
-				lastError = error
+				waitTask.cancel()
+				let elapsed = Date().timeIntervalSince(startedAt)
+				let formatted = Self._describeNetworkOrTimeoutError(error, step: "Apple ID sign-in", server: anisette, elapsed: elapsed)
+				FileLogger.log("sign-in failed anisette=\(anisette) elapsed=\(Int(elapsed.rounded()))s: \(error.localizedDescription)", category: "appleid")
+				log?("Sign-in attempt failed: \(formatted.localizedDescription)")
+				lastError = formatted
 				let text = error.localizedDescription.lowercased()
 				// Apple refused every anisette identity this server offered (-29004).
 				if text.contains("-29004") || text.contains("environment mismatch") {
 					let isWindows = AnisetteSettings.group(anisette) == 3
 					mismatchedServers[isWindows, default: 0] += 1
-					if mismatchedServers[isWindows, default: 0] >= 2 { throw error }
+					if mismatchedServers[isWindows, default: 0] >= 2 { throw formatted }
+					log?("Switching to next Anisette server after -29004 environment mismatch...")
 					continue
 				}
 				// A wrong password or cancelled prompt fails the same way on
 				// every anisette server; only keep trying on server-side
 				// anisette failures, which mention anisette in the message.
-				if !text.contains("anisette") { throw error }
+				if !text.contains("anisette") { throw formatted }
+				log?("Switching to next Anisette server...")
 			}
 		}
 		throw lastError ?? RustEngineError(message: .localized("Sign-in failed"))
@@ -542,11 +618,22 @@ final class RustEngine: ObservableObject {
 	/// Signs the IPA (or .app) at `path` with the signed-in Apple ID.
 	/// Returns the signed .app bundle path. Registers the App ID and
 	/// provisioning profile with Apple as needed.
-	func signIPA(at path: String, udid: String?, deviceName: String?) async throws -> String {
+	func signIPA(
+		at path: String,
+		udid: String?,
+		deviceName: String?,
+		log: ((String) -> Void)? = nil
+	) async throws -> String {
 		guard let session else {
 			throw RustEngineError(message: .localized("Sign in with your Apple ID first"))
 		}
 		let pairing = HeartbeatManager.signingPairingPath() ?? ""
+		let startedAt = Date()
+		let udidLabel = (udid?.isEmpty == false) ? "present" : "missing"
+		let pairingLabel = pairing.isEmpty ? "none" : "present"
+		log?("Calling Apple ID signing core (deviceUDID=\(udidLabel), pairing=\(pairingLabel))")
+		let waitTask = _startWaitLogger(step: "Apple ID signing", server: nil, log: log)
+		defer { waitTask.cancel() }
 		let result: Result<String, Error> = await Task.detached(priority: .userInitiated) {
 			var signed: UnsafeMutablePointer<CChar>?
 			var error: UnsafeMutablePointer<CChar>?
@@ -564,7 +651,15 @@ final class RustEngine: ObservableObject {
 			if let error { si_string_free(error) }
 			return .failure(RustEngineError(message: message))
 		}.value
-		return try result.get()
+		waitTask.cancel()
+		let elapsed = Date().timeIntervalSince(startedAt)
+		switch result {
+		case .success(let signedPath):
+			log?("Apple ID signing core finished in \(String(format: "%.1f", elapsed))s")
+			return signedPath
+		case .failure(let error):
+			throw Self._describeNetworkOrTimeoutError(error, step: "Apple ID signing", server: nil, elapsed: elapsed)
+		}
 	}
 
 	// MARK: Sideloaded apps

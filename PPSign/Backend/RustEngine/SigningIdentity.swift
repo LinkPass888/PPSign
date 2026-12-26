@@ -168,11 +168,14 @@ enum AppleIDSigner {
 	static func sign(
 		_ app: AppInfoPresentable,
 		options: Options = OptionsManager.shared.options,
-		confirmAppIDConsumption: Bool = true
+		confirmAppIDConsumption: Bool = true,
+		resetLog: Bool = true
 	) async throws -> Signed {
 		let engine = RustEngine.shared
 		let log = SigningLog.shared
-		log.reset()
+		if resetLog {
+			log.reset()
+		}
 		log.info(.localized("Preparing to sign %@", arguments: app.name ?? .localized("app")))
 
 		// Whether the copy being signed still carries its Watch folder, so a
@@ -186,18 +189,23 @@ enum AppleIDSigner {
 			guard let sourceURL = Storage.shared.getAppDirectory(for: app) else {
 				throw RustEngineError(message: .localized("App bundle not found"))
 			}
+			log.info("Source bundle located: \(sourceURL.lastPathComponent)")
 
 			// Ask before signing: how many App IDs Apple would register for this
 			// app, and whether the team has enough left.
 			if confirmAppIDConsumption, let bundleID = Bundle(url: sourceURL)?.bundleIdentifier ?? app.identifier {
+				log.info("Checking App ID quota for \(bundleID)...")
 				try await _confirmAppIDConsumption(bundleID: bundleID, engine: engine)
+				log.info("App ID quota confirmed")
 			}
 
 			// Like SideInstaller: when the team already has a certificate but
 			// its key isn't here, get it from SideStore instead of asking
 			// Apple for another certificate.
+			log.info("Checking development certificates...")
 			if let certs = await _cachedDevCertificates(engine),
 			   !certs.isEmpty, !certs.contains(where: \.isSigning) {
+				log.info("Existing certificate lacks local key; requesting handoff from SideStore")
 				// Re-check next time so the certificate shared from SideStore is picked up.
 				_devCertCache.removeAll()
 				let template = "ppsign://certificate?data=$(BASE64_CERT)&password=$(PASSWORD)"
@@ -258,7 +266,8 @@ enum AppleIDSigner {
 			let signedPath = try await engine.signIPA(
 				at: copied.path,
 				udid: deviceUDID,
-				deviceName: UIDevice.current.name
+				deviceName: UIDevice.current.name,
+				log: { line in log.info(line) }
 			)
 			log.success(.localized("Signed successfully"))
 

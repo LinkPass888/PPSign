@@ -45,7 +45,7 @@ struct AppleIDSettingsView: View {
 		}
 		.dismissableKeyboard()
 		.fullScreenCover(isPresented: $_isAddingAccount) {
-			AppleIDLoginSheet {
+			AppleIDLoginSheet(servers: _servers) {
 				_accounts = AppleAccountStore.accounts
 				_selectedID = AppleAccountStore.selected?.id
 			}
@@ -245,6 +245,9 @@ struct AppleIDLoginSheet: View {
 	@State private var _email = ""
 	@FocusState private var _emailFocused: Bool
 	@State private var _password = ""
+	@State private var _isSigningIn = false
+	@State private var _errorMessage: String?
+	var servers: [AnisetteServer] = AnisetteServer.bundledDefaults
 	var onDone: () -> Void = {}
 
 	var body: some View {
@@ -257,8 +260,10 @@ struct AppleIDLoginSheet: View {
 						.autocorrectionDisabled()
 						.keyboardType(.emailAddress)
 						.textContentType(.username)
+						.disabled(_isSigningIn)
 					SecureField(.localized("Password"), text: $_password)
 						.textContentType(.password)
+						.disabled(_isSigningIn)
 				} footer: {
 					Text(.localized("Passwords are stored in the Keychain on this device and sent only to Apple when signing in."))
 				}
@@ -269,31 +274,61 @@ struct AppleIDLoginSheet: View {
 			.toolbar {
 				ToolbarItem(placement: .cancellationAction) {
 					Button(.localized("Cancel")) { _dismiss() }
+						.disabled(_isSigningIn)
 				}
 				ToolbarItem(placement: .confirmationAction) {
-					Button(.localized("Save")) { _save() }
-						.appToolbarAction()
-						.disabled(!_canSave)
+					Button {
+						_signIn()
+					} label: {
+						if _isSigningIn {
+							ProgressView()
+						} else {
+							Text(.localized("Sign In"))
+						}
+					}
+					.appToolbarAction()
+					.disabled(!_canSignIn || _isSigningIn)
 				}
+			}
+			.alert(
+				.localized("Sign In Failed"),
+				isPresented: Binding(
+					get: { _errorMessage != nil },
+					set: { if !$0 { _errorMessage = nil } }
+				)
+			) {
+				Button(.localized("OK"), role: .cancel) { _errorMessage = nil }
+			} message: {
+				Text(_errorMessage ?? "")
 			}
 		}
 	}
 
-	private var _canSave: Bool {
+	private var _canSignIn: Bool {
 		!_email.trimmingCharacters(in: .whitespaces).isEmpty && !_password.isEmpty
 	}
 
-	/// SideInstaller-style: just store the credentials. Sign-in (and any
-	/// two-factor prompt) happens when signing.
-	private func _save() {
+	private func _signIn() {
 		let email = _email.trimmingCharacters(in: .whitespaces)
-		let existing = AppleAccountStore.accounts.first { $0.id == email.lowercased() }
-		AppleAccountStore.upsert(
-			AppleAccount(email: email, teamID: existing?.teamID, teamName: existing?.teamName),
-			password: _password
-		)
-		_password = ""
-		onDone()
-		_dismiss()
+		let password = _password
+		let existingTeamID = AppleAccountStore.accounts.first { $0.id == email.lowercased() }?.teamID
+		_isSigningIn = true
+		Task {
+			do {
+				_ = try await RustEngine.shared.signIn(
+					email: email,
+					password: password,
+					teamID: existingTeamID,
+					servers: servers
+				)
+				_password = ""
+				_isSigningIn = false
+				onDone()
+				_dismiss()
+			} catch {
+				_isSigningIn = false
+				_errorMessage = error.localizedDescription
+			}
+		}
 	}
 }
