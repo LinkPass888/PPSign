@@ -1,10 +1,3 @@
-//
-//  AppVersionInfo.swift
-//  PPSign
-//
-//  Created by Nagata Asami on 27/7/25.
-//
-
 import SwiftUI
 
 struct AppVersionInfo: View {

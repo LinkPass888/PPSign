@@ -1,11 +1,4 @@
-//
-//  Syscalls.m
-//  PPSign
-//
-//  Created by Ryuk
-//
 //  the same calls again, made by number through syscall()
-//
 
 #include "Guard.h"
 

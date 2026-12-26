@@ -1,11 +1,4 @@
-//
-//  Links.m
-//  PPSign
-//
-//  Created by Ryuk
-//
 //  worse_query: App Group links that lead out of the group
-//
 
 #import <Foundation/Foundation.h>
 

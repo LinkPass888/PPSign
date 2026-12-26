@@ -1,10 +1,3 @@
-//
-//  ConduitInstaller.swift
-//  Feather
-//
-//  Created by samara on 23.04.2025.
-//
-
 import Foundation
 import SwiftUI
 import SideInstallerFFI

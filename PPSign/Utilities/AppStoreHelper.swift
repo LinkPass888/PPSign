@@ -1,10 +1,3 @@
-//
-//  AppStoreHelper.swift
-//  PPSign
-//
-//  Created by Ryuk on 11.10.2025.
-//
-
 import Foundation
 import UIKit
 

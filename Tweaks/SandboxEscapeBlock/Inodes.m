@@ -1,11 +1,4 @@
-//
-//  Inodes.m
-//  PPSign
-//
-//  Created by Ryuk
-//
 //  pathleak: inode lookups naming other apps' containers
-//
 
 #include "Guard.h"
 

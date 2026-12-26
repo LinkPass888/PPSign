@@ -1,8 +1,3 @@
-//
-//  WebManager.swift
-//  PPSign
-//
-
 import Foundation
 import UIKit
 import OSLog

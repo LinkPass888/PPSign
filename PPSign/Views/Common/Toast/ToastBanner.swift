@@ -1,10 +1,3 @@
-//
-//  ToastBanner.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 struct ToastBanner: View {

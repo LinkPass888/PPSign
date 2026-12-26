@@ -1,10 +1,3 @@
-//
-//  AboutView.swift
-//  PPSign
-//
-//  Created by samara on 30.04.2025.
-//
-
 import SwiftUI
 import NimbleViews
 import UIKit

@@ -1,10 +1,3 @@
-//
-//  AppInstaller.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Combine
 import Foundation
 import SwiftUI

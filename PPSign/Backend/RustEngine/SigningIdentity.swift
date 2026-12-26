@@ -1,10 +1,5 @@
-//
-//  SigningIdentity.swift
-//  PPSign
-//
 //  Signing identity choice (certificate vs Apple ID) and per-bundle-ID
 //  persistence: an app defaults to the identity it was last signed with.
-//
 
 import Foundation
 import UIKit

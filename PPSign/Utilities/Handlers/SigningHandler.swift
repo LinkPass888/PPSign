@@ -1,10 +1,3 @@
-//
-//  SigningHandler.swift
-//  PPSign
-//
-//  Created by samara on 17.04.2025.
-//
-
 import Foundation
 import ZsignC
 import UIKit
@@ -464,7 +457,6 @@ extension SigningHandler {
 			
 			var didChange = false
 			
-			// CFBundleIdentifier
 			if let oldValue = infoDict["CFBundleIdentifier"] as? String {
 				let newValue = oldValue.replacingOccurrences(of: oldIdentifier, with: newIdentifier)
 				if oldValue != newValue {
@@ -473,7 +465,6 @@ extension SigningHandler {
 				}
 			}
 			
-			// WKCompanionAppBundleIdentifier
 			if let oldValue = infoDict["WKCompanionAppBundleIdentifier"] as? String {
 				let newValue = oldValue.replacingOccurrences(of: oldIdentifier, with: newIdentifier)
 				if oldValue != newValue {

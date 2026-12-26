@@ -1,10 +1,5 @@
-//
-//  WebManagerServer.swift
-//  PPSign
-//
 //  On-device LAN server to push IPAs/tweaks via browser (HTTP) or mounted drive (WebDAV).
 //  Reuses Vapor from the install server.
-//
 
 import Foundation
 import Vapor

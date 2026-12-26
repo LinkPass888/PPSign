@@ -1,10 +1,3 @@
-//
-//  InstallProgressView.swift
-//  PPSign
-//
-//  Created by samara on 23.04.2025.
-//
-
 import SwiftUI
 
 struct InstallProgressView: View {

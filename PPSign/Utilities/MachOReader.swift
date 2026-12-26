@@ -1,10 +1,3 @@
-//
-//  MachOReader.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 /// Bounds checked reads over third party Mach-O binaries: malformed input returns nil or empty.

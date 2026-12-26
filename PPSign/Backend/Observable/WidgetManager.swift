@@ -1,8 +1,3 @@
-//
-//  WidgetManager.swift
-//  PPSign
-//
-
 import UIKit
 import Combine
 import WidgetKit

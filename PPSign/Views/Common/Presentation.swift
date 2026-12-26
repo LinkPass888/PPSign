@@ -1,10 +1,3 @@
-//
-//  Presentation.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 import NimbleExtensions
 

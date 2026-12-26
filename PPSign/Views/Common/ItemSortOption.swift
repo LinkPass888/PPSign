@@ -1,10 +1,3 @@
-//
-//  ItemSortOption.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import NimbleExtensions
 

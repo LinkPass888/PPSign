@@ -1,10 +1,3 @@
-//
-//  InfoPlistPlan.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 /// Everything signing writes into an app's Info.plist, so the editor can show the same changes the signer applies.

@@ -1,10 +1,3 @@
-//
-//  PlistValueRow.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 // MARK: - View

@@ -1,13 +1,8 @@
-//
-//  RSDHeartbeat.swift
-//  PPSign
-//
 //  Answers the device's heartbeat over an RSD tunnel
 //  (`com.apple.mobile.heartbeat.shim.remote`). iOS closes an RSD tunnel
 //  (direct lockdown / CoreDeviceProxy, or a debugger session over RPPairing)
 //  shortly after its heartbeat stops, which would leave an attached app
 //  frozen at its next JIT request.
-//
 
 import Foundation
 import SideInstallerFFI

@@ -1,9 +1,4 @@
-//
-//  DownloadControlIntent.swift
-//  PPSign
-//
 //  App Intents for Live Activity download controls
-//
 
 import Foundation
 import AppIntents

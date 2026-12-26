@@ -1,10 +1,3 @@
-//
-//  EscapeScanGate.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 enum EscapeScanSettings {

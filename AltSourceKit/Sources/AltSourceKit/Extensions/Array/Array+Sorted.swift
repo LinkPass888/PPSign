@@ -1,10 +1,3 @@
-//
-//  Array+Sorted.swift
-//  Feather
-//
-//  Created by Lakhan Lothiyi on 19/04/2025.
-//
-
 import Foundation
 
 extension Array where Element: Comparable {

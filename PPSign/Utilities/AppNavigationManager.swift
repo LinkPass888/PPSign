@@ -1,9 +1,4 @@
-//
-//  AppNavigationManager.swift
-//  PPSign
-//
 //  Navigation manager for handling app scrolling and tab switching
-//
 
 import Foundation
 import SwiftUI

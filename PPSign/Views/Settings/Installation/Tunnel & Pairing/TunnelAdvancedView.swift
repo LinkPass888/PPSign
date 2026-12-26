@@ -1,9 +1,4 @@
-//
-//  TunnelAdvancedView.swift
-//  PPSign
-//
 //  Device address, pushed from the idevice installation page.
-//
 
 import SwiftUI
 import NimbleViews

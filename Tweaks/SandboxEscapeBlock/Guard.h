@@ -1,10 +1,3 @@
-//
-//  Guard.h
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 #ifndef Guard_h
 #define Guard_h
 

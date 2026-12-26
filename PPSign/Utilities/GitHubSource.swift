@@ -1,10 +1,5 @@
-//
-//  GitHubSource.swift
-//  PPSign
-//
 //  GitHub repositories as sources: paste a repository link and its
 //  releases with IPA assets become a browsable source.
-//
 
 import Foundation
 import Security

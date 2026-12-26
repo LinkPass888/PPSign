@@ -1,9 +1,4 @@
-//
-//  DownloadProgressAttributes.swift
-//  PPSign
-//
 //  Live Activity attributes for download progress
-//
 
 import Foundation
 import ActivityKit

@@ -1,10 +1,3 @@
-//
-//  DuoDisplay.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 
 enum DuoDisplay {

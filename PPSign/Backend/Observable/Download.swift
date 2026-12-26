@@ -1,8 +1,3 @@
-//
-//  Download.swift
-//  PPSign
-//
-
 import Foundation
 import Combine
 import UIKit

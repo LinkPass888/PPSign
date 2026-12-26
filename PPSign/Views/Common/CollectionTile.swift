@@ -1,8 +1,3 @@
-//
-//  CollectionTile.swift
-//  PPSign
-//
-
 import SwiftUI
 import NimbleViews
 import NukeUI

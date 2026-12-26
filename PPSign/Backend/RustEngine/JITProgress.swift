@@ -1,11 +1,6 @@
-//
-//  JITProgress.swift
-//  PPSign
-//
 //  Progress of a JIT launch: the Developer Disk Image being checked,
 //  downloaded and mounted, then the app being launched. Reported from the
 //  background JIT thread and shown in the JIT list.
-//
 
 import Combine
 import Foundation

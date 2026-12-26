@@ -1,11 +1,6 @@
-//
-//  TweakExtractor.swift
-//  PPSign
-//
 //  Pulls injectable artifacts (.dylib / .framework / .bundle / .deb) out of an
 //  existing .app bundle or an .ipa/.tipa archive so they can be imported into the
 //  Tweak Manager. Callers are responsible for cleaning up any returned work dir.
-//
 
 import Foundation
 import OSLog

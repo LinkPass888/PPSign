@@ -1,8 +1,3 @@
-//
-//  AppleIDWidget.swift
-//  PPSignWidgetExtension
-//
-
 import SwiftUI
 import WidgetKit
 

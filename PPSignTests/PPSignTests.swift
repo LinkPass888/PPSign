@@ -1,10 +1,3 @@
-//
-//  PPSignTests.swift
-//  PPSignTests
-//
-//  Created by Lakhan Lothiyi on 19/04/2025.
-//
-
 import XCTest
 @testable import PPSign
 @testable import Esign

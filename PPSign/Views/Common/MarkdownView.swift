@@ -1,10 +1,3 @@
-//
-//  MarkdownView.swift
-//  PPSign
-//
-//  Created by Ryuk on 05.07.2026.
-//
-
 import SwiftUI
 
 struct MarkdownView: View {

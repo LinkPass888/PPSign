@@ -1,9 +1,4 @@
-//
-//  SideloadedDetailView.swift
-//  PPSign
-//
 //  Detail for a sideloaded app, mirroring SideInstaller's My Apps detail.
-//
 
 import SwiftUI
 import NimbleViews

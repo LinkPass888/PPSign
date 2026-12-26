@@ -1,10 +1,3 @@
-//
-//  Storage+Identities.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 struct AppIdentity: Identifiable {

@@ -1,10 +1,3 @@
-//
-//  DownloadsNavigator.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import NimbleExtensions
 

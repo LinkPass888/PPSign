@@ -1,10 +1,3 @@
-//
-//  InstallQueue.swift
-//  PPSign
-//
-//  Created by Ryuk on 24.08.2026.
-//
-
 import Foundation
 import SwiftUI
 import NimbleExtensions

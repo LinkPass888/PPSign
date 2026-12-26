@@ -1,10 +1,3 @@
-//
-//  ToastPreferences.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 enum ToastKind: String, CaseIterable, Codable {

@@ -1,9 +1,4 @@
-//
-//  SourceAppsCoordinator+TableView.swift
-//  PPSign
-//
 //  Extracted from SourceAppsTableRepresentableView.swift for maintainability.
-//
 
 import SwiftUI
 import AltSourceKit

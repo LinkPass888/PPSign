@@ -1,10 +1,5 @@
-//
-//  KeyboardDismiss.swift
-//  PPSign
-//
 //  Lets the keyboard be dismissed by scrolling the list or tapping a Done button
 //  above the keyboard, so text fields inside Forms/Lists never trap the user.
-//
 
 import SwiftUI
 import UIKit

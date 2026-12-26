@@ -1,13 +1,8 @@
-//
-//  SpecialAppHandoff.swift
-//  PPSign
-//
 //  SideInstaller-style post-install hand-off for SideStore,
 //  LiveContainer+SideStore, and AltStore: pairing file placement and the
 //  Account.sideconf certificate hand-off, written into the installed
 //  app's container over house_arrest. Certificate injection into the
 //  bundle itself already happens inside si_sign_ipa (isideload).
-//
 
 import Foundation
 import SideInstallerFFI

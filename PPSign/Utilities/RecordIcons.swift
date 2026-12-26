@@ -1,10 +1,3 @@
-//
-//  RecordIcons.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 
 /// Icons kept next to a history, so rows still have one after the app is gone from the library

@@ -1,8 +1,3 @@
-//
-//  SourceCollections.swift
-//  PPSign
-//
-
 import Foundation
 import AltSourceKit
 

@@ -1,8 +1,3 @@
-//
-//  WidgetSnapshot.swift
-//  PPSign
-//
-
 import Foundation
 
 struct WidgetSnapshot: Codable, Equatable, Sendable {

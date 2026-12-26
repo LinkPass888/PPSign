@@ -1,9 +1,3 @@
-//
-//  DownloadHeaderView.swift
-//  PPSign
-//
-//  Created by samara on 16.05.2025.
-//
 import SwiftUI
 import Foundation
 import NimbleExtensions

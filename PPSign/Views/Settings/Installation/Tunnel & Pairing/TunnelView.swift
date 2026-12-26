@@ -1,10 +1,5 @@
-//
-//  TunnelView.swift
-//  PPSign
-//
 //  Pairing, loopback, and mobile data for idevice installs,
 //  formerly the standalone Advanced page.
-//
 
 import SwiftUI
 import NimbleViews

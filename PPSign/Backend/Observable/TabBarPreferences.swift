@@ -1,12 +1,7 @@
-//
-//  TabBarPreferences.swift
-//  PPSign
-//
 //  Source of truth for tab bar order, visibility, labels, shrink-on-scroll and
 //  default launch tab. Default tabs carry no native `.customizationID`, so order
 //  is purely the ForEach order — no conflict with `.tabViewCustomization` (which
 //  only governs Certificates + Sources).
-//
 
 import UIKit
 import NimbleExtensions

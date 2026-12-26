@@ -1,10 +1,3 @@
-//
-//  SourceUpdatesView.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import NukeUI
 import AltSourceKit

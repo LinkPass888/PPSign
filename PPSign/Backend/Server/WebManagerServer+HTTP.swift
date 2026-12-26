@@ -1,10 +1,5 @@
-//
-//  WebManagerServer+HTTP.swift
-//  PPSign
-//
 //  Browser page (served from WebManager.html), uploads, inbox files, and
 //  certificate / app management for the HTTP interface.
-//
 
 import Foundation
 import Vapor

@@ -1,10 +1,3 @@
-//
-//  ArchiveEngine.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import Zip
 import ZIPFoundation

@@ -1,10 +1,3 @@
-//
-//  ToolbarButtonWrapper.swift
-//  Stars
-//
-//  Created by samara on 7.04.2025.
-//
-
 import SwiftUI
 import NimbleExtensions
 

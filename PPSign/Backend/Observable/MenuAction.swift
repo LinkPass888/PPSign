@@ -1,10 +1,3 @@
-//
-//  MenuAction.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 /// Optional long-press items, each case gets a toggle in settings

@@ -1,10 +1,3 @@
-//
-//  LibraryInfoView.swift
-//  PPSign
-//
-//  Created by samara on 14.04.2025.
-//
-
 import SwiftUI
 import NimbleViews
 import ZsignC

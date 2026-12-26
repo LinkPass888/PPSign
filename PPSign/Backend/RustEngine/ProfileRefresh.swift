@@ -1,11 +1,6 @@
-//
-//  ProfileRefresh.swift
-//  PPSign
-//
 //  The SideStore refresh: ask Apple for fresh provisioning profiles for
 //  the resigned bundle IDs and install them on the device via misagent.
 //  No re-signing, no IPA needed; the 7-day expiry resets.
-//
 
 import Foundation
 import SideInstallerFFI

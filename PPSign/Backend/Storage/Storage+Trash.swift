@@ -1,10 +1,3 @@
-//
-//  Storage+Trash.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import CoreData
 
 // MARK: - Class extension: Undoable deletes

@@ -1,10 +1,3 @@
-//
-//  ImportFolder.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import UniformTypeIdentifiers
 import NimbleViews

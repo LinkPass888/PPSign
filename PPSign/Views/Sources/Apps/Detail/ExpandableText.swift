@@ -1,11 +1,3 @@
-//
-//  ExpandableText.swift
-//  PPSign
-//
-//  Created by samsam on 7/26/25.
-//
-
-
 import SwiftUI
 import NaturalLanguage
 import Translation

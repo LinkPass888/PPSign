@@ -1,10 +1,5 @@
-//
-//  ToolsView.swift
-//  PPSign
-//
 //  JIT, development certificates, and App ID capabilities,
 //  backed by the Rust engine.
-//
 
 import SwiftUI
 import NimbleViews

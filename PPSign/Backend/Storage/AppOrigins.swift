@@ -1,10 +1,3 @@
-//
-//  AppOrigins.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 struct AppOrigin: Codable, Hashable, Sendable {

@@ -1,8 +1,3 @@
-//
-//  DownloadStatus.swift
-//  PPSign
-//
-
 import SwiftUI
 import Combine
 

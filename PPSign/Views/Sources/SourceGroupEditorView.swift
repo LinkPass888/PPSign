@@ -1,8 +1,3 @@
-//
-//  SourceGroupEditorView.swift
-//  PPSign
-//
-
 import SwiftUI
 import CoreData
 import NimbleViews

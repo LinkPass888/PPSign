@@ -1,10 +1,3 @@
-//
-//  DownloadsHero.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import Combine
 import NimbleViews

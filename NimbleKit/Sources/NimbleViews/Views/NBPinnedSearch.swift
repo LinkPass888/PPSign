@@ -1,10 +1,3 @@
-//
-//  NBPinnedSearch.swift
-//  NimbleKit
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 public extension View {

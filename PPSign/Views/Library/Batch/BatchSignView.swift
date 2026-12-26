@@ -1,10 +1,3 @@
-//
-//  BatchSignView.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import CoreData
 import NimbleViews

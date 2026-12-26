@@ -1,12 +1,7 @@
-//
-//  DirectLockdownTransport.swift
-//  PPSign
-//
 //  Direct (no VPN) access to this device's lockdownd over a local network
 //  interface. On supported systems lockdownd accepts connections from the
 //  device's own Wi-Fi or personal-hotspot address, so a Classic pairing
 //  record is enough to talk to it without a loopback tunnel.
-//
 
 import Foundation
 import Darwin

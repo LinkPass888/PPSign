@@ -1,11 +1,4 @@
-//
-//  Services.m
-//  PPSign
-//
-//  Created by Ryuk
-//
 //  daemons with escape bugs any app can reach
-//
 
 #import <Foundation/Foundation.h>
 

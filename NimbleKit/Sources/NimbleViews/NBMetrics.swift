@@ -1,10 +1,5 @@
-//
-//  NBMetrics.swift
-//  NimbleKit
-//
 //  Central design tokens (corner radii, spacing) so values aren't copy-pasted
 //  across the app. The iOS 26 "Liquid Glass" sizes live here in one place.
-//
 
 import SwiftUI
 

@@ -1,10 +1,3 @@
-//
-//  PlistDiff.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 /// Compares plist entries against a reference set, such as what a certificate's provisioning

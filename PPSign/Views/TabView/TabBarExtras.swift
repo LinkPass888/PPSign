@@ -1,8 +1,3 @@
-//
-//  TabBarExtras.swift
-//  PPSign
-//
-
 import SwiftUI
 
 /// Tab bar badge counts. PPSign keeps source updates on the Library tab.

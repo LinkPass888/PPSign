@@ -1,10 +1,3 @@
-//
-//  CertificatesInfoEntitlementView.swift
-//  PPSign
-//
-//  Created by samara on 27.04.2025.
-//
-
 import SwiftUI
 import UIKit
 import NimbleViews

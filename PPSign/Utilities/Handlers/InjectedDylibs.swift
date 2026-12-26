@@ -1,10 +1,3 @@
-//
-//  InjectedDylibs.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import Zsign
 

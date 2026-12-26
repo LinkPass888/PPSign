@@ -1,11 +1,6 @@
-//
-//  SignInPromptPresenter.swift
-//  PPSign
-//
 //  Top-level 2FA / team prompt presenter. Presented from the topmost UIKit
 //  controller instead of a SwiftUI `.sheet` on the root view, so prompts can
 //  appear over a `fullScreenCover` (e.g. SigningView) without a modal conflict.
-//
 
 import SwiftUI
 import UIKit

@@ -1,10 +1,3 @@
-//
-//  Guard.m
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 #include "Guard.h"
 
 #include <dlfcn.h>

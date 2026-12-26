@@ -1,11 +1,6 @@
-//
-//  JITEnabler.swift
-//  PPSign
-//
 //  Opens an app under debugserver with JIT on, following SideInstaller's
 //  proven JIT session: a dedicated RSD tunnel of its own, keep-alive while
 //  attached, sturdier attach, and following LiveContainer's exit-45 relaunch.
-//
 
 import Foundation
 import SideInstallerFFI

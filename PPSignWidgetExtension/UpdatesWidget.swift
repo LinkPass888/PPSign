@@ -1,8 +1,3 @@
-//
-//  UpdatesWidget.swift
-//  PPSignWidgetExtension
-//
-
 import SwiftUI
 import WidgetKit
 import UIKit

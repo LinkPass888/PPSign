@@ -1,10 +1,3 @@
-//
-//  Array+safe.swift
-//  Feather
-//
-//  Created by Lakhan Lothiyi on 19/04/2025.
-//
-
 extension Array {
 	/// Returns the element at the specified index if it is within bounds, otherwise nil.
 	///

@@ -1,10 +1,3 @@
-//
-//  EscapeTrust.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 /// Matched by contents so a same-named fake is still scanned

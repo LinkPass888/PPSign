@@ -1,10 +1,3 @@
-//
-//  SettingsView.swift
-//  PPSign
-//
-//  Created by samara on 10.04.2025.
-//
-
 import SwiftUI
 import CoreData
 import NimbleViews

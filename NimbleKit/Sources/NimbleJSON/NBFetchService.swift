@@ -1,10 +1,3 @@
-//
-//  FetchService.swift
-//  Loader
-//
-//  Created by samara on 14.03.2025.
-//
-
 import Foundation
 import OSLog
 

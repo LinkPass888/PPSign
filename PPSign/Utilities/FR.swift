@@ -1,10 +1,3 @@
-//
-//  FR.swift
-//  PPSign
-//
-//  Created by samara on 22.04.2025.
-//
-
 import Foundation.NSURL
 import UIKit.UIImage
 import ZsignC

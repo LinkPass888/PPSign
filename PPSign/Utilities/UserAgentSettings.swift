@@ -1,10 +1,3 @@
-//
-//  UserAgentSettings.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 final class UserAgentSettings: ObservableObject {

@@ -1,8 +1,3 @@
-//
-//  Storage+ProvisionIdentifier.swift
-//  PPSign
-//
-
 import Foundation
 
 extension Storage {

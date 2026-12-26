@@ -1,10 +1,3 @@
-//
-//  SigningPresetsMenu.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 struct SigningPresetsMenu: View {

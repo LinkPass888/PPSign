@@ -1,5 +1,4 @@
 //
-//  AppleIDSettingsView.swift
 //  PPSign
 //
 //  Apple ID signing accounts, backed by the unified Rust engine

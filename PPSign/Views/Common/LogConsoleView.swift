@@ -1,10 +1,3 @@
-//
-//  LogConsoleView.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import UIKit
 

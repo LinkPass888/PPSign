@@ -1,9 +1,3 @@
-//
-//  SourcesView.swift
-//  PPSign
-//
-//  Created by samara on 10.04.2025.
-//
 import CoreData
 import AltSourceKit
 import SwiftUI

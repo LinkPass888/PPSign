@@ -1,10 +1,3 @@
-//
-//  MachOEntitlements.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 enum MachOEntitlements {

@@ -1,9 +1,4 @@
-//
-//  TweakModels.swift
-//  PPSign
-//
 //  Extracted from TweakManager.swift for maintainability.
-//
 
 import Foundation
 import NimbleExtensions

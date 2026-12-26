@@ -1,10 +1,5 @@
-//
-//  RustArchive.swift
-//  PPSign
-//
 //  Parallel zip extraction / creation in the Rust core, replacing the
 //  single-threaded Swift Zip backend on the hot paths.
-//
 
 import Foundation
 import SideInstallerFFI

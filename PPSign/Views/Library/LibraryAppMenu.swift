@@ -1,10 +1,3 @@
-//
-//  LibraryAppMenu.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 struct LibraryAppMenu: View {

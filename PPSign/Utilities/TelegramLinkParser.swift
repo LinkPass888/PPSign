@@ -1,8 +1,3 @@
-//
-//  TelegramLinkParser.swift
-//  PPSign
-//
-
 import Foundation
 import UIKit
 

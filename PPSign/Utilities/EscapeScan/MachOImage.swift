@@ -1,10 +1,3 @@
-//
-//  MachOImage.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 /// Every range is bounds checked, input is untrusted

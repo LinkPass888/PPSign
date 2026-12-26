@@ -1,10 +1,3 @@
-//
-//  SigningPresetManager.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 
 struct SigningPreset: Codable, Identifiable, Equatable {

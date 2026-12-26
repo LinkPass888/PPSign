@@ -1,10 +1,3 @@
-//
-//  FlexibleHeader.swift
-//  PPSign
-//
-//  Created by samsam on 7/25/25.
-//
-
 import SwiftUI
 
 @available(iOS 18.0, *)

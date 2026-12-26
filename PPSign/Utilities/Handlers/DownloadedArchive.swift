@@ -1,11 +1,6 @@
-//
-//  DownloadedArchive.swift
-//  PPSign
-//
 //  Helpers for URL downloads that deliver a ZIP (e.g. GitHub Actions artifacts):
 //  deciding whether a file should be unpacked as a plain ZIP, and finding the
 //  `.ipa` / `.tipa` files inside the single extraction level.
-//
 
 import Foundation
 import ZIPFoundation

@@ -1,5 +1,4 @@
 //
-//  Server+Compute.swift
 //  feather
 //
 //  Created by samara on 22.08.2024.

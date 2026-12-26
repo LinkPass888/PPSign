@@ -1,10 +1,3 @@
-//
-//  AppearanceTintColorView.swift
-//  PPSign
-//
-//  Created by samara on 14.06.2025.
-//
-
 import SwiftUI
 import NimbleViews
 

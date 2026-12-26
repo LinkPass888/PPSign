@@ -1,8 +1,3 @@
-//
-//  AppUpdateChecker.swift
-//  PPSign
-//
-
 import Foundation
 import Combine
 import CoreData

@@ -1,10 +1,3 @@
-//
-//  InstalledAppState.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import UIKit
 

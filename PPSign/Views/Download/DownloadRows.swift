@@ -1,10 +1,3 @@
-//
-//  DownloadRows.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import NukeUI
 import NimbleViews

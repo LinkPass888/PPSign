@@ -1,10 +1,3 @@
-//
-//  NBFlatList.swift
-//  NimbleKit
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 // Grouped unless asked, because plain pins section headers over the rows

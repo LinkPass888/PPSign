@@ -1,12 +1,7 @@
-//
-//  SystemNotifications.swift
-//  PPSign
-//
 //  Categories and per-category switches for notifications shown outside
 //  the app. Each category is registered with the notification center and
 //  stamped on the content, and posting is gated by the user's switch in
 //  Settings → Notifications.
-//
 
 import Foundation
 import UserNotifications

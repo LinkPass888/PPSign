@@ -1,10 +1,3 @@
-//
-//  SigningLog.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 // zsign stdout batches rather than one view update per appended line

@@ -1,11 +1,4 @@
-//
-//  Queries.m
-//  PPSign
-//
-//  Created by Ryuk
-//
 //  bad_query: container query domains that climb out
-//
 
 #include "Guard.h"
 

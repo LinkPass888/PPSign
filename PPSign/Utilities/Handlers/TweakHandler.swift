@@ -1,5 +1,4 @@
 //
-//  DylibHandler.swift
 //  feather
 //
 //  Created by samara on 8/17/24.
@@ -346,7 +345,6 @@ class TweakHandler {
 
 		// We check for "@rpath" and "/Frameworks/", if they're both enabled force
 		// the inject folder to be root "/" instead, as the @rpath is already in
-		// frameworks
 		if path == .rpath && folder == .frameworks {
 			injectFolder = .root
 		}

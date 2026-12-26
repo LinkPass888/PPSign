@@ -1,10 +1,3 @@
-//
-//  ProgressIcon.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 struct ProgressIcon<Icon: View>: View {

@@ -1,12 +1,5 @@
-//
-//  FilePickerFix.m
-//  PPSign
-//
-//  Created by Ryuk
-//
 //  force the picker into copy mode and relocate anything that still lands outside
 //  the sandbox before the app sees it
-//
 
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>

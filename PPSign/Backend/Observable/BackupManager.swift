@@ -1,10 +1,3 @@
-//
-//  BackupManager.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import Zip
 

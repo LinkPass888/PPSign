@@ -1,10 +1,3 @@
-//
-//  InstallHistory.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 
 struct InstallRecord: Codable, Identifiable, Hashable {

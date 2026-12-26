@@ -1,11 +1,6 @@
-//
-//  PairingActivityAttributes.swift
-//  PPSign
-//
 //  Live Activity attributes for on-device pairing, modeled on
 //  SideInstaller by FrizzleM. Compiled into the app and the widget
 //  extension.
-//
 
 import Foundation
 import ActivityKit

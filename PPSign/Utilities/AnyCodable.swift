@@ -1,10 +1,3 @@
-//
-//  AnyCodable.swift
-//  PPSign
-//
-//  Created by samara on 27.04.2025.
-//
-
 import Foundation
 
 struct AnyCodable: Codable {

@@ -1,10 +1,5 @@
-//
-//  RustEngineTools.swift
-//  PPSign
-//
 //  Tools backed by the Rust engine: development certificates and App ID
 //  capabilities (si_cert_* / si_appid_* from SideInstaller by FrizzleM).
-//
 
 import Foundation
 import SideInstallerFFI

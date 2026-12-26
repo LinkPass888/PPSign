@@ -1,12 +1,7 @@
-//
-//  AppButtons.swift
-//  PPSign
-//
 //  Shared action button styles. Every prominent and secondary button in the
 //  app funnels through these so fill, foreground, shape, press feedback and
 //  disabled treatment stay consistent — no per-screen `.tint(.primary)` or
 //  system-blue one-offs.
-//
 
 import SwiftUI
 

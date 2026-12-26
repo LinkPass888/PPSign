@@ -1,10 +1,3 @@
-//
-//  Options+Resolve.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 // MARK: - Extension: Per-app resolution

@@ -1,9 +1,4 @@
-//
-//  NBHaptic.swift
-//  NimbleKit
-//
 //  Tiny wrapper around UIFeedbackGenerator so tactile feedback is one call site.
-//
 
 #if canImport(UIKit)
 import UIKit

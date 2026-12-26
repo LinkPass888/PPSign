@@ -1,10 +1,3 @@
-//
-//  SigningCustomizationView.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import PhotosUI
 import NimbleViews

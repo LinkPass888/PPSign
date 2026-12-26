@@ -1,9 +1,4 @@
-//
-//  WebManagerView.swift
-//  PPSign
-//
 //  Controls the Web Manager server: HTTP upload page + WebDAV mount.
-//
 
 import SwiftUI
 import NimbleViews

@@ -1,8 +1,3 @@
-//
-//  SourceAppActions.swift
-//  PPSign
-//
-
 import SwiftUI
 import AltSourceKit
 

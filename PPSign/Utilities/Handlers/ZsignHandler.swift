@@ -1,10 +1,3 @@
-//
-//  ZsignHandler.swift
-//  PPSign
-//
-//  Created by samara on 17.04.2025.
-//
-
 import Foundation
 import Zsign
 import SideInstallerFFI

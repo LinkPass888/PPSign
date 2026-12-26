@@ -1,12 +1,7 @@
-//
-//  JITKeepAlive.swift
-//  PPSign
-//
 //  Keeps PPSign running while it is attached to an app under the debugger:
 //  a debugger that iOS suspends leaves the app frozen at its next JIT request.
 //  Silent audio (mixable, loops forever) plus a background task, with the
 //  audio reclaimed every 2 s in case another app took the audio session.
-//
 
 import AVFoundation
 import Foundation

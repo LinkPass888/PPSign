@@ -1,11 +1,6 @@
-//
-//  RefreshIntent.swift
-//  PPSign
-//
 //  Re-signs every app signed with the user's Apple ID and reinstalls it,
 //  resetting the 7-day expiry. Runs in the app process so Shortcuts can
 //  trigger it in the background.
-//
 
 import Foundation
 import AppIntents

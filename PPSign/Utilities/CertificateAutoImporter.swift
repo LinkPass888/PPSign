@@ -1,9 +1,4 @@
-//
-//  CertificateAutoImporter.swift
-//  PPSign
-//
 //  Auto-imports bundled certificates with hash-based change detection
-//
 
 import Foundation
 import SwiftUI

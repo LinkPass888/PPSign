@@ -1,10 +1,3 @@
-//
-//  DocumentPicker.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 import UniformTypeIdentifiers
 import NimbleExtensions

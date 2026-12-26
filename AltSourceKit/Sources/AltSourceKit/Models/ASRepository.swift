@@ -1,10 +1,3 @@
-//
-//  Repository.swift
-//  Feather
-//
-//  Created by Lakhan Lothiyi on 19/04/2025.
-//
-
 import Foundation
 import SwiftUI
 
@@ -119,22 +112,6 @@ public struct ASRepository: Sendable, Decodable, Hashable, Identifiable {
 		iconURL ?? apps.first?.iconURL
 	}
 
-	//	func encode(to encoder: any Encoder) throws {
-	//		var container = encoder.container(keyedBy: CodingKeys.self)
-	//		try container.encode(id, forKey: .id)
-	//		try container.encode(name, forKey: .name)
-	//
-	//		try container.encodeIfPresent(subtitle, forKey: .subtitle)
-	//		try container.encodeIfPresent(description, forKey: .description)
-	//		try container.encodeIfPresent(website, forKey: .website)
-	//
-	//		try container.encodeIfPresent(patreonURL, forKey: .patreonURL)
-	//		try container.encodeIfPresent(userInfo, forKey: .userInfo)
-	//
-	//		try container.encodeIfPresent(apps, forKey: .apps)
-	//		try container.encodeIfPresent(featuredApps, forKey: .featuredApps)
-	//		try container.encodeIfPresent(news, forKey: .news)
-	//	}
 }
 
 // MARK: - App
@@ -303,45 +280,6 @@ extension ASRepository {
 				)
 			}
 		}
-
-		//		func encode(to encoder: any Encoder) throws {
-		//			var container = encoder.container(keyedBy: CodingKeys.self)
-		//			try container.encode(id, forKey: .id)
-		//			try container.encode(name, forKey: .name)
-		//
-		//			try container.encodeIfPresent(subtitle, forKey: .subtitle)
-		//			try container.encodeIfPresent(description, forKey: .description)
-		//
-		//			try container.encode(developer, forKey: .developer)
-		//
-		//			try container.encode(versions, forKey: .versions)
-		//
-		//			try container.encode(version, forKey: .version)
-		//
-		//			try container.encode(versionDate, forKey: .versionDate)
-		//
-		//			try container.encodeIfPresent(versionDescription, forKey: .versionDescription)
-		//
-		//			try container.encode(downloadURL, forKey: .downloadURL)
-		//
-		//			try container.encode(localizedDescription, forKey: .localizedDescription)
-		//
-		//			try container.encode(iconURL, forKey: .iconURL)
-		//
-		//			try container.encodeIfPresent(tintColor, forKey: .tintColor)
-		//
-		//			if let size = size {
-		//				try container.encode(size, forKey: .size)
-		//			}
-		//
-		//			try container.encode(category, forKey: .category)
-		//			try container.encode(beta, forKey: .beta)
-		//
-		//			// try container.encode(permissions, forKey: .permissions)
-		//			// try container.encode(appPermissions, forKey: .appPermissions)
-		//
-		//			try container.encode(screenshots, forKey: .screenshots)
-		//		}
 
 		public enum CodingKeys: String, CodingKey {
 			case id = "bundleIdentifier"
@@ -622,7 +560,6 @@ public struct DateParsed: Codable, Equatable, Hashable, Comparable, Sendable {
 			)
 		}
 		
-		// timestamp (e.g., 1699999999.0)
 		if let timestamp = try? container.decode(Double.self) {
 			self.date = Date(timeIntervalSince1970: timestamp)
 			self.rawDate = .number(timestamp)

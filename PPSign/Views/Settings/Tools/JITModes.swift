@@ -1,12 +1,7 @@
-//
-//  JITModes.swift
-//  PPSign
-//
 //  How JIT stays on, following SideInstaller: attach-and-detach, or stay
 //  attached answering the app's breakpoint calls (universal / legacy /
 //  Geode). Automatic picks by app name on devices that need regions
 //  prepared (iOS 26+ TXM chips).
-//
 
 import Foundation
 

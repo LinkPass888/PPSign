@@ -1,5 +1,4 @@
 //
-//  RustEngine.swift
 //  PPSign
 //
 //  Swift wrapper over the unified Rust engine (RustCore/, SideInstallerFFI):

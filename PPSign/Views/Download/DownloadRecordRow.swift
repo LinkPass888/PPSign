@@ -1,10 +1,3 @@
-//
-//  DownloadRecordRow.swift
-//  PPSign
-//
-//  Created by Ryuk on 01.12.2026.
-//
-
 import SwiftUI
 
 struct DownloadRecordRow: View {

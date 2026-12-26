@@ -1,10 +1,3 @@
-//
-//  EscapeRule.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 struct EscapeRule: Identifiable, Hashable {

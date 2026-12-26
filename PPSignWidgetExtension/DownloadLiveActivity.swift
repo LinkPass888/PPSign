@@ -1,8 +1,3 @@
-//
-//  DownloadLiveActivity.swift
-//  PPSignWidgetExtension
-//
-
 import ActivityKit
 import WidgetKit
 import SwiftUI

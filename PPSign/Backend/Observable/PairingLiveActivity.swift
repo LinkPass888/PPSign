@@ -1,11 +1,6 @@
-//
-//  PairingLiveActivity.swift
-//  PPSign
-//
 //  Drives the pairing Live Activity, modeled on SideInstaller by
 //  FrizzleM: up while pairing, showing the PIN once Settings asks for
 //  it, so the code can be read without leaving Settings.
-//
 
 import ActivityKit
 import UIKit

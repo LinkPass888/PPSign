@@ -1,8 +1,3 @@
-//
-//  WidgetTimeline.swift
-//  PPSignWidgetExtension
-//
-
 import SwiftUI
 import WidgetKit
 

@@ -1,10 +1,3 @@
-//
-//  EscapeScanner.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import CryptoKit
 

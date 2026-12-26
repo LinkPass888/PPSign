@@ -1,10 +1,3 @@
-//
-//  SyscallTracer.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 /// Works out which kernel call each `svc` makes, input is untrusted arm64 code

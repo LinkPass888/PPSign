@@ -1,10 +1,5 @@
-//
-//  LinkTagParser.swift
-//  PPSign
-//
 //  Extracts hidden `<tg-link>`/`<gh-link>` tags that sources embed in app descriptions,
 //  so they render as buttons instead of raw markup.
-//
 
 import Foundation
 import UIKit

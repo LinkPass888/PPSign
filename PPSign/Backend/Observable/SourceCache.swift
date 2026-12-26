@@ -1,10 +1,3 @@
-//
-//  SourceCache.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import CryptoKit
 import NimbleExtensions

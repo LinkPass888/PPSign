@@ -1,10 +1,3 @@
-//
-//  Storage+Certificate.swift
-//  PPSign
-//
-//  Created by samara on 16.04.2025.
-//
-
 import CoreData
 import UIKit.UIImpactFeedbackGenerator
 import Zsign

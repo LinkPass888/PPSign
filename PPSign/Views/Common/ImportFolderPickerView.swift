@@ -1,10 +1,3 @@
-//
-//  ImportFolderPickerView.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers

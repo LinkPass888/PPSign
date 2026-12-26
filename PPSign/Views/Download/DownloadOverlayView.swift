@@ -1,10 +1,3 @@
-//
-//  DownloadOverlayView.swift
-//  PPSign
-//
-//  Created by Ryuk on 13.10.2025.
-//
-
 import SwiftUI
 import Foundation
 import Combine

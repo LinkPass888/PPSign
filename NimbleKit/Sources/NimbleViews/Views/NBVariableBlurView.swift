@@ -1,5 +1,4 @@
 //
-//  VariableBlurView.swift
 //  VariableBlurView
 //
 //  Created by A. Zheng (github.com/aheze) on 5/29/23.

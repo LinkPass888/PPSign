@@ -1,10 +1,3 @@
-//
-//  LocalCertificateProfileServer.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 import Vapor
 

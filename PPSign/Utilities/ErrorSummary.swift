@@ -1,11 +1,6 @@
-//
-//  ErrorSummary.swift
-//  PPSign
-//
 //  Folds a multi-line engine error (the box-drawn rootcause report RustCore
 //  prints) into the one specific reason a toast can show, while the activity
 //  log keeps the whole report line by line.
-//
 
 import Foundation
 

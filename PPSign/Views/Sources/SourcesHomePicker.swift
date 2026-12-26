@@ -1,8 +1,3 @@
-//
-//  SourcesHomePicker.swift
-//  PPSign
-//
-
 import SwiftUI
 import NukeUI
 

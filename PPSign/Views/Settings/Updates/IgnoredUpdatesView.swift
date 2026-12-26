@@ -1,9 +1,4 @@
-//
-//  IgnoredUpdatesView.swift
-//  PPSign
-//
 //  Manage apps whose update checks are ignored.
-//
 
 import SwiftUI
 import NimbleViews

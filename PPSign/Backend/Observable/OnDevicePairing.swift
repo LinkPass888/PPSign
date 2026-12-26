@@ -1,11 +1,6 @@
-//
-//  OnDevicePairing.swift
-//  PPSign
-//
 //  On-device RPPairing host, driven by the Rust engine's si_pairing_* FFI
 //  (SideInstaller by FrizzleM). Bonjour advertising stays in Swift: the
 //  ready callback hands over the service id, port, and TXT records.
-//
 
 import UIKit
 import UserNotifications

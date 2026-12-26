@@ -1,10 +1,3 @@
-//
-//  RSDPortDiscovery.swift
-//  IDeviceKit
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import dnssd
 

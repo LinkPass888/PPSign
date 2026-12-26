@@ -1,10 +1,3 @@
-//
-//  LocalCertificate.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import Crypto
 import SwiftASN1

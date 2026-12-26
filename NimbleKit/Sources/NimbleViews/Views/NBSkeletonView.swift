@@ -1,10 +1,5 @@
-//
-//  NBSkeletonView.swift
-//  NimbleKit
-//
 //  Redacted placeholder rows for loading states (reads as "content is coming"
 //  instead of a bare centered spinner). iOS 14+ (.redacted).
-//
 
 import SwiftUI
 

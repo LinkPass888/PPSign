@@ -1,13 +1,8 @@
-//
-//  JITDeveloperDiskImage.swift
-//  PPSign
-//
 //  Puts the Developer Disk Image (debugserver) on this iPhone before a JIT
 //  session takes its RSD handshake: iOS 26.4+ installs it as a Cryptex1
 //  through cryptexd, older systems mount the personalized image through the
 //  image mounter. The image is downloaded on demand into Caches and kept
 //  there, so later JIT runs skip the download.
-//
 
 import Foundation
 import SideInstallerFFI

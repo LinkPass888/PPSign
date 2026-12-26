@@ -1,10 +1,3 @@
-//
-//  SettingsAnchor.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 private struct SettingsFocusKey: EnvironmentKey {

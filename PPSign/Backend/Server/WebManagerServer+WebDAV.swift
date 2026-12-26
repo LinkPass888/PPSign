@@ -1,9 +1,4 @@
-//
-//  WebManagerServer+WebDAV.swift
-//  PPSign
-//
 //  WebDAV subset so the inbox mounts read/write in Finder (dav://) and the iOS Files app.
-//
 
 import Foundation
 import Vapor

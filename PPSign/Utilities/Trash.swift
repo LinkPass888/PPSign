@@ -1,10 +1,3 @@
-//
-//  Trash.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 struct Trash {

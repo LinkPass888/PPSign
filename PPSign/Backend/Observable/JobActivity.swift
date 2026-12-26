@@ -1,8 +1,3 @@
-//
-//  JobActivity.swift
-//  PPSign
-//
-
 import ActivityKit
 import UIKit
 

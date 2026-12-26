@@ -1,10 +1,3 @@
-//
-//  OnDevicePairingSection.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 @available(iOS 27.0, *)

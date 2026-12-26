@@ -1,10 +1,3 @@
-//
-//  SettingsPage.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 struct SettingsRoute: Hashable {

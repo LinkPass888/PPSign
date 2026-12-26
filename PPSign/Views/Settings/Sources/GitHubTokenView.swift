@@ -1,8 +1,3 @@
-//
-//  GitHubTokenView.swift
-//  PPSign
-//
-
 import SwiftUI
 import NimbleViews
 

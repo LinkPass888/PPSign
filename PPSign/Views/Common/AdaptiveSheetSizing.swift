@@ -1,10 +1,3 @@
-//
-//  AdaptiveSheetSizing.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 extension View {

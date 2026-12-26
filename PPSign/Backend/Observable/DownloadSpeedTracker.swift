@@ -1,10 +1,3 @@
-//
-//  DownloadSpeedTracker.swift
-//  PPSign
-//
-//  Created by Ryuk on 22.08.2026.
-//
-
 import Foundation
 
 struct DownloadSpeedTracker {

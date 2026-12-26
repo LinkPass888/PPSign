@@ -1,10 +1,3 @@
-//
-//  ScreenshotPreviewView.swift
-//  PPSign
-//
-//  Created by Nagata Asami on 2/8/25.
-//
-
 import SwiftUI
 import NukeUI
 

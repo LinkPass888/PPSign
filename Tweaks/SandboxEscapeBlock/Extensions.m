@@ -1,11 +1,4 @@
-//
-//  Extensions.m
-//  PPSign
-//
-//  Created by Ryuk
-//
 //  every known escape ends with the app redeeming a token itself; only the OS may
-//
 
 #include "Guard.h"
 

@@ -1,10 +1,3 @@
-//
-//  RowPill.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 
 struct RowPill: View {

@@ -1,10 +1,3 @@
-//
-//  InfoPlistCommonKeys.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 struct InfoPlistCommonKey: Identifiable {

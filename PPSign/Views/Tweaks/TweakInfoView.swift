@@ -1,10 +1,3 @@
-//
-//  TweakInfoView.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import SwiftUI
 import NimbleViews
 

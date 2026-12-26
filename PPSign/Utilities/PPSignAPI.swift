@@ -1,9 +1,4 @@
-//
-//  PPSignAPI.swift
-//  PPSign
-//
 //  PPSign configuration and constants
-//
 
 import Foundation
 import Security

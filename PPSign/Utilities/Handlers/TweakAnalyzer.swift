@@ -1,12 +1,7 @@
-//
-//  TweakAnalyzer.swift
-//  PPSign
-//
 //  Inspects a tweak file (.dylib/.framework/.deb/.bundle/.appex) and reports what it
 //  is, what it links against, where it should be injected, and whether anything it
 //  needs (e.g. CydiaSubstrate) is missing — so the user knows if an app will work or
 //  crash, and PPSign can auto-pick a sensible injection path.
-//
 
 import Foundation
 import OSLog

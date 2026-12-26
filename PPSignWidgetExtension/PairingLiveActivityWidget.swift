@@ -1,10 +1,5 @@
-//
-//  PairingLiveActivityWidget.swift
-//  PPSignWidgetExtension
-//
 //  Draws the pairing Live Activity, modeled on SideInstaller by
 //  FrizzleM.
-//
 
 import ActivityKit
 import WidgetKit

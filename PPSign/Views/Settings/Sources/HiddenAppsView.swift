@@ -1,8 +1,3 @@
-//
-//  HiddenAppsView.swift
-//  PPSign
-//
-
 import SwiftUI
 import AltSourceKit
 import NimbleViews

@@ -1,10 +1,3 @@
-//
-//  LogPresentation.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 
 enum LogKind {

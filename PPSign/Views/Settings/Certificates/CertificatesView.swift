@@ -1,10 +1,3 @@
-//
-//  CertificatesView.swift
-//  PPSign
-//
-//  Created by samara on 15.04.2025.
-//
-
 import SwiftUI
 import CoreData
 import NimbleViews

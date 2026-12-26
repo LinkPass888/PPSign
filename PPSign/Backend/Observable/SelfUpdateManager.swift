@@ -1,10 +1,3 @@
-//
-//  SelfUpdateManager.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 import CoreData
 import UIKit

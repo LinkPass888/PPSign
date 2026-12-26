@@ -1,10 +1,3 @@
-//
-//  DebArchive.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 enum DebArchive {

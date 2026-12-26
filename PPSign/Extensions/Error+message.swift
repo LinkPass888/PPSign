@@ -1,10 +1,3 @@
-//
-//  Error+message.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import Foundation
 
 extension Error {

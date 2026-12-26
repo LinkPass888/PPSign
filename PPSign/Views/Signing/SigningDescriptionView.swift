@@ -1,9 +1,4 @@
-//
-//  SigningDescriptionView.swift
-//  PPSign
-//
 //  Created on 08.02.2026.
-//
 
 import SwiftUI
 import NimbleViews

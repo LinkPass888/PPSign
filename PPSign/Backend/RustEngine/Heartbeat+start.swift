@@ -1,8 +1,3 @@
-//
-//  Heartbeat+start.swift
-//  Feather
-//
-
 import Foundation
 import UIKit
 import OSLog

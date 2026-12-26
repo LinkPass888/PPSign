@@ -1,5 +1,4 @@
 //
-//  RustEngineSupport.swift
 //  PPSign
 //
 //  Support types for the Rust engine shim, ported from IDeviceKit

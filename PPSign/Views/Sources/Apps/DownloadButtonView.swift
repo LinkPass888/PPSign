@@ -1,9 +1,3 @@
-//
-//  DownloadButtonView.swift
-//  PPSign
-//
-//  Created by samsam on 7/25/25.
-//
 import SwiftUI
 import Combine
 import AltSourceKit

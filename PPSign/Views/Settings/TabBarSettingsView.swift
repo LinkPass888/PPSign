@@ -1,10 +1,5 @@
-//
-//  TabBarSettingsView.swift
-//  PPSign
-//
 //  Reorder, hide, label, shrink-on-scroll and pick the default launch tab.
 //  Backed by TabBarPreferences, which both tab bars read from.
-//
 
 import SwiftUI
 import NimbleViews

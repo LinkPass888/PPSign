@@ -1,8 +1,3 @@
-//
-//  NetworkInterfaces.swift
-//  PPSign
-//
-
 import Foundation
 
 enum NetworkInterfaces {

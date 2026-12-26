@@ -1,11 +1,6 @@
-//
-//  TweakManager.swift
-//  PPSign
-//
 //  Library of reusable tweaks (.dylib/.deb/.framework/.bundle) with versions and
 //  auto-inject rules. Persisted as a JSON manifest, not CoreData, to stay clear of
 //  the CoreData store's destroy-and-recreate corruption fallback.
-//
 
 import Foundation
 import NimbleExtensions

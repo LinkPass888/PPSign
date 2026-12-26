@@ -1,9 +1,4 @@
-//
-//  FileManager+clone.swift
-//  PPSign
-//
 //  APFS copy-on-write cloning with a plain-copy fallback.
-//
 
 import Foundation
 import Darwin

@@ -1,10 +1,3 @@
-//
-//  LoopbackVPN.swift
-//  PPSign
-//
-//  Created by Ryuk
-//
-
 import UIKit
 
 /// The loopback address of this device, as in SideInstaller's Advanced
