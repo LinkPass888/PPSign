@@ -30,9 +30,12 @@ extension DownloadManager: URLSessionDownloadDelegate {
 		}
 		
 		if isAppInBackground {
-			let activeDownloads = downloads.filter { $0.progress > 0 && $0.progress < 1.0 && $0.id != download.id }
-			if activeDownloads.isEmpty {
-				UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["merged_download_progress"])
+			DispatchQueue.main.async { [weak self] in
+				guard let self else { return }
+				let activeDownloads = self.downloads.filter { $0.progress > 0 && $0.progress < 1.0 && $0.id != download.id }
+				if activeDownloads.isEmpty {
+					UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["merged_download_progress"])
+				}
 			}
 		}
 		
@@ -54,15 +57,18 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			try FileManager.default.moveItem(at: location, to: destinationURL)
 
 			// ID-keyed so duplicates count correctly (drives the X/Y counter).
-			finishedDownloadingIDs.insert(download.id)
-
-			if downloadActivity != nil {
-				let activeDownloads = downloads.filter {
-					($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused) ||
-					($0.unpackageProgress > 0 && $0.unpackageProgress < 1.0)
+			DispatchQueue.main.async { [weak self] in
+				guard let self else { return }
+				self.finishedDownloadingIDs.insert(download.id)
+				self.clearProgress(for: download.id)
+				if self.downloadActivity != nil {
+					let activeDownloads = self.downloads.filter {
+						($0.progress > 0 && $0.progress < 1.0 && !$0.isPaused) ||
+						($0.unpackageProgress > 0 && $0.unpackageProgress < 1.0)
+					}
+					self.forceNextProgressUpdate()
+					self.updateLiveActivity(activeDownloads: activeDownloads)
 				}
-				forceNextProgressUpdate()
-				updateLiveActivity(activeDownloads: activeDownloads)
 			}
 
 			try handlePackageFile(url: destinationURL, dl: download)
@@ -73,32 +79,7 @@ extension DownloadManager: URLSessionDownloadDelegate {
 	
 	func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
 		guard let download = getDownloadTask(by: downloadTask) else { return }
-
-		download.bytesDownloaded = totalBytesWritten
-
-		if totalBytesExpectedToWrite > 0 {
-			download.totalBytes = totalBytesExpectedToWrite
-			download.progress = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-		} else if download.totalBytes > 0 {
-			// Server returned 0; fall back to the last known total.
-			download.progress = Double(totalBytesWritten) / Double(download.totalBytes)
-		}
-
-		let activeDownloads = self.downloads.filter { $0.progress > 0 && $0.progress < 1.0 && !$0.isPaused }
-		guard !activeDownloads.isEmpty else { return }
-		if self.isAppInBackground {
-			// One reused runtime assertion keeps the download alive in the
-			// background; UI/Live Activity updates stay throttled.
-			self.keepChunkBackgroundTaskAlive()
-		}
-		let now = Date()
-		if now.timeIntervalSince(self.lastUpdateTime) >= self.updateThrottle {
-			if self.downloadActivity != nil {
-				self.updateLiveActivity(activeDownloads: activeDownloads)
-			} else {
-				self.startLiveActivityIfNeeded()
-			}
-		}
+		noteProgress(for: download, bytes: totalBytesWritten, total: totalBytesExpectedToWrite)
 	}
 	
 	func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -175,9 +156,9 @@ extension DownloadManager: URLSessionDownloadDelegate {
 			Toast.error(status)
 		}
 
-		download.isActive = false
-
 		DispatchQueue.main.async {
+			download.isActive = false
+			self.clearProgress(for: download.id)
 			self.allActivityDownloads.removeValue(forKey: download.id)
 			self.finishedDownloadingIDs.remove(download.id)
 

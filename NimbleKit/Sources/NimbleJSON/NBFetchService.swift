@@ -68,42 +68,46 @@ extension NBFetchService {
 			}
 
 			let task = URLSession.shared.dataTask(with: request) { data, response, error in
-				if let error = error {
-					Self.log.error("Request FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
-					completion(.failure(NBFetchServiceError.networkError(error)))
-					return
-				}
+				// URLSession calls back on its own serial delegate queue: decode and
+				// hand off the result from a concurrent queue instead of blocking it.
+				DispatchQueue.global(qos: .userInitiated).async {
+					if let error = error {
+						Self.log.error("Request FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+						completion(.failure(NBFetchServiceError.networkError(error)))
+						return
+					}
 
-				let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
+					let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
 
-				guard let data = data else {
-					Self.log.error("Request NO DATA \(url.absoluteString, privacy: .public) (HTTP \(statusCode, privacy: .public))")
-					completion(.failure(NBFetchServiceError.noData))
-					return
-				}
+					guard let data = data else {
+						Self.log.error("Request NO DATA \(url.absoluteString, privacy: .public) (HTTP \(statusCode, privacy: .public))")
+						completion(.failure(NBFetchServiceError.noData))
+						return
+					}
 
-				// Non-2xx responses are logged with a body snippet so auth/server
-				// rejections (e.g. premium 401/403/422) are visible instead of
-				// silently failing to decode and looking like an infinite load.
-				if !(200..<300).contains(statusCode) {
-					let snippet = String(data: data.prefix(512), encoding: .utf8) ?? "<non-utf8 \(data.count) bytes>"
-					Self.log.error("Request HTTP \(statusCode, privacy: .public) \(url.absoluteString, privacy: .public)\nBody: \(snippet, privacy: .public)")
-					completion(.failure(NBFetchServiceError.httpError(statusCode)))
-					return
-				}
+					// Non-2xx responses are logged with a body snippet so auth/server
+					// rejections (e.g. premium 401/403/422) are visible instead of
+					// silently failing to decode and looking like an infinite load.
+					if !(200..<300).contains(statusCode) {
+						let snippet = String(data: data.prefix(512), encoding: .utf8) ?? "<non-utf8 \(data.count) bytes>"
+						Self.log.error("Request HTTP \(statusCode, privacy: .public) \(url.absoluteString, privacy: .public)\nBody: \(snippet, privacy: .public)")
+						completion(.failure(NBFetchServiceError.httpError(statusCode)))
+						return
+					}
 
-				// URLSession automatically decompresses gzip responses,
-				// so we can use the data directly
-				do {
-					let decoder = JSONDecoder()
-					let decodedData = try decoder.decode(T.self, from: data)
-					Self.log.debug("Request OK (HTTP \(statusCode, privacy: .public)) \(url.absoluteString, privacy: .public)")
-					onData?(data)
-					completion(.success(decodedData))
-				} catch {
-					let snippet = String(data: data.prefix(512), encoding: .utf8) ?? "<non-utf8 \(data.count) bytes>"
-					Self.log.error("Request PARSE FAIL (HTTP \(statusCode, privacy: .public)) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)\nBody: \(snippet, privacy: .public)")
-					completion(.failure(NBFetchServiceError.parsingError(error)))
+					// URLSession automatically decompresses gzip responses,
+					// so we can use the data directly
+					do {
+						let decoder = JSONDecoder()
+						let decodedData = try decoder.decode(T.self, from: data)
+						Self.log.debug("Request OK (HTTP \(statusCode, privacy: .public)) \(url.absoluteString, privacy: .public)")
+						onData?(data)
+						completion(.success(decodedData))
+					} catch {
+						let snippet = String(data: data.prefix(512), encoding: .utf8) ?? "<non-utf8 \(data.count) bytes>"
+						Self.log.error("Request PARSE FAIL (HTTP \(statusCode, privacy: .public)) \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)\nBody: \(snippet, privacy: .public)")
+						completion(.failure(NBFetchServiceError.parsingError(error)))
+					}
 				}
 			}
 

@@ -66,6 +66,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	private let _repo = "LinkPass888/PPSign"
 	private let _perPage = 30
+	/// Automatic launch checks wait this long after the last check; manual ones don't.
+	private let _launchCheckTTL: TimeInterval = 6 * 60 * 60
 
 	private enum Keys {
 		static let autoCheck = "Feather.selfUpdateAutoCheck"
@@ -190,6 +192,10 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 	@MainActor
 	func checkOnLaunch() async {
 		guard isAutoCheckEnabled else { return }
+		if let last = UserDefaults.standard.object(forKey: Keys.lastCheck) as? Date,
+		   Date().timeIntervalSince(last) < _launchCheckTTL {
+			return
+		}
 		await check()
 		if available != nil { presentUpdatePrompt = true }
 	}

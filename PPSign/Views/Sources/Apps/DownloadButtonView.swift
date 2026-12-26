@@ -73,6 +73,7 @@ struct DownloadButtonView: View {
 	@State private var isCheckingInstalled = true
 	@State private var hasAppeared = false
 	@State private var activeDownload: Download? = nil
+	@State private var _realBundleIDs: [String]?
 
 	private let tabSelection = TabSelectionObserver.shared
 
@@ -220,15 +221,18 @@ struct DownloadButtonView: View {
 			checkIfInstalled()
 		}
 		.onReceive(NotificationCenter.default.publisher(for: AppOrigins.didChange)) { _ in
+			_realBundleIDs = nil
 			checkIfInstalled()
 		}
 		.onReceive(InstallHistory.shared.$records) { _ in
+			_realBundleIDs = nil
 			checkIfInstalled()
 		}
 		.onReceive(NotificationCenter.default.publisher(for: InstalledAppState.deviceAppsDidChange)) { _ in
 			checkIfInstalled()
 		}
 		.onChange(of: app.currentUniqueId) { _ in
+			_realBundleIDs = nil
 			let current = DownloadManager.shared.getDownload(by: app.currentUniqueId)
 			if current?.id != activeDownload?.id {
 				activeDownload = current
@@ -264,7 +268,9 @@ struct DownloadButtonView: View {
 		// history (first) and AppOrigins (fallback) map the source app to
 		// its real bundle IDs.
 		if info == nil, !appBundleId.isEmpty {
-			for bundleID in AppUpdateChecker.shared.realBundleIDs(for: app, source: source) where bundleID != appBundleId {
+			let bundleIDs = _realBundleIDs ?? AppUpdateChecker.shared.realBundleIDs(for: app, source: source)
+			_realBundleIDs = bundleIDs
+			for bundleID in bundleIDs where bundleID != appBundleId {
 				if let found = _installedInfo(for: bundleID) {
 					info = found
 					break
@@ -279,41 +285,60 @@ struct DownloadButtonView: View {
 		}
 	}
 
-	/// The installed copy of `bundleID`: the registry probe first, then the
-	/// cached device enumeration (same source AppUpdateChecker uses) which
-	/// still knows sideloads signed with another team, with its team-suffixed
-	/// bundle ID.
+	/// The installed copy of `bundleID`: the cached device enumeration first
+	/// (shared index, no registry probe per row), then the registry only while
+	/// no enumeration has been cached yet.
 	private func _installedInfo(for bundleID: String) -> InstalledAppInfo? {
-		if let installed = InstalledAppState.installedSourceApp(bundleID) {
+		if let device = InstalledAppState.deviceIndex().app(for: bundleID) {
 			return InstalledAppInfo(
-				bundleID: installed.bundleID,
-				uuid: Self._signedUUID(for: installed.bundleID) ?? "",
+				bundleID: device.bundleID,
+				uuid: Self._signedUUID(for: device.bundleID) ?? Self._signedUUID(for: bundleID) ?? "",
 				name: app.currentName,
-				version: installed.state.version,
+				version: device.version,
 				type: .signed,
 				sourceVersion: app.currentVersion
 			)
 		}
-		let deviceApps = InstalledAppState.cachedDeviceApps
-		guard let device = deviceApps.first(where: { bundleIDMatches($0.bundleID, bundleID) }) else {
+		guard InstalledAppState.cachedDeviceApps.isEmpty else { return nil }
+		guard let installed = InstalledAppState.installedSourceApp(bundleID) else {
 			return nil
 		}
 		return InstalledAppInfo(
-			bundleID: device.bundleID,
-			uuid: Self._signedUUID(for: device.bundleID) ?? Self._signedUUID(for: bundleID) ?? "",
+			bundleID: installed.bundleID,
+			uuid: Self._signedUUID(for: installed.bundleID) ?? "",
 			name: app.currentName,
-			version: device.version,
+			version: installed.state.version,
 			type: .signed,
 			sourceVersion: app.currentVersion
 		)
 	}
 
+	private static let _signedUUIDLock = NSLock()
+	private static var _signedUUIDCache: [String: String] = [:]
+	private static var _signedUUIDCacheAt = Date.distantPast
+
 	/// Single indexed lookup instead of fetching both library tables for every row.
 	private static func _signedUUID(for bundleID: String) -> String? {
+		_signedUUIDLock.lock()
+		let now = Date()
+		if now.timeIntervalSince(_signedUUIDCacheAt) > 2 {
+			_signedUUIDCache.removeAll()
+			_signedUUIDCacheAt = now
+		}
+		if let cached = _signedUUIDCache[bundleID] {
+			_signedUUIDLock.unlock()
+			return cached.isEmpty ? nil : cached
+		}
+		_signedUUIDLock.unlock()
+
 		let request: NSFetchRequest<Signed> = Signed.fetchRequest()
 		request.predicate = NSPredicate(format: "identifier == %@", bundleID)
 		request.fetchLimit = 1
-		return (try? Storage.shared.context.fetch(request))?.first?.uuid
+		let uuid = (try? Storage.shared.context.fetch(request))?.first?.uuid
+		_signedUUIDLock.lock()
+		_signedUUIDCache[bundleID] = uuid ?? ""
+		_signedUUIDLock.unlock()
+		return uuid
 	}
 }
 struct DownloadProgressButton: View {

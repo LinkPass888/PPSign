@@ -83,13 +83,7 @@ final class SigningHandler: NSObject {
 		
 		SigningLog.shared.info(.localized("Applying modifications"))
 
-		if
-			let identifier = _options.appIdentifier,
-			let oldIdentifier = infoDictionary["CFBundleIdentifier"] as? String
-		{
-			SigningLog.shared.info(.localized("Changing bundle identifier to %@", arguments: identifier))
-			try await _modifyPluginIdentifiers(old: oldIdentifier, new: identifier, for: movedAppPath)
-		}
+		let originalBundleIdentifier = infoDictionary["CFBundleIdentifier"] as? String
 
 		try await _modifyDict(using: infoDictionary, with: _options, to: movedAppPath)
 
@@ -112,7 +106,6 @@ final class SigningHandler: NSObject {
 			try await _removeFiles(for: movedAppPath, from: _options.removeFiles)
 		}
 
-		try await _removePresetFiles(for: movedAppPath)
 		if _options.removeWatchApp {
 			SigningLog.shared.info(.localized("Removing Watch app"))
 			try? _fileManager.removeItem(at: movedAppPath.appendingPathComponent("Watch"))
@@ -146,13 +139,22 @@ final class SigningHandler: NSObject {
 				try await _inject(for: movedAppPath, with: _options)
 			}
 		}
-		
+
+		// One pass over the final bundle collects plugin bundles, code-signature
+		// folders and Mach-O files (including tweaks injected just above).
+		let targets = _enumerateSigningTargets(at: movedAppPath)
+		if let identifier = _options.appIdentifier, let originalBundleIdentifier {
+			SigningLog.shared.info(.localized("Changing bundle identifier to %@", arguments: identifier))
+			try await _modifyPluginIdentifiers(old: originalBundleIdentifier, new: identifier, plugins: targets.plugins)
+		}
+		try await _removePresetFiles(for: movedAppPath, codeSignatures: targets.codeSignatures)
+
 		if _options.escapeScan {
 			try await EscapeScanGate.review(movedAppPath, appName: _options.appName ?? _app.name ?? movedAppPath.lastPathComponent, review: _escapeReview)
 		}
 
 		// iOS "26" (19) needs special treatment
-		try await _locateMachosAndFixupArm64eSlice(for: movedAppPath)
+		try await _locateMachosAndFixupArm64eSlice(machos: targets.machos)
 
 		if _options.mergeEntitlements {
 			try _mergeEntitlements(for: movedAppPath)
@@ -451,12 +453,8 @@ extension SigningHandler {
 	private func _modifyPluginIdentifiers(
 		old oldIdentifier: String,
 		new newIdentifier: String,
-		for app: URL
+		plugins pluginBundles: [URL]
 	) async throws {
-		let pluginBundles = _enumerateFiles(at: app) {
-			$0.hasSuffix(".app") || $0.hasSuffix(".appex")
-		}
-		
 		for bundleURL in pluginBundles {
 			let infoPlistURL = bundleURL.appendingPathComponent("Info.plist")
 			
@@ -517,7 +515,7 @@ extension SigningHandler {
 		}
 	}
 	
-	private func _removePresetFiles(for app: URL) async throws {
+	private func _removePresetFiles(for app: URL, codeSignatures: [URL]) async throws {
 		var files = [
 			"_CodeSignature", // Fallback for some reason the locate doesnt work
 			"embedded.mobileprovision", // Remove this because zsign doesn't replace it
@@ -526,8 +524,7 @@ extension SigningHandler {
 		].map {
 			app.appendingPathComponent($0)
 		}
-		
-		await files += try _locateCodeSignatureDirectories(for: app)
+		files += codeSignatures
 		
 		for file in files {
 			try _fileManager.removeFileIfNeeded(at: file)
@@ -576,15 +573,34 @@ extension SigningHandler {
 		}
 	}
 	
-	private func _locateCodeSignatureDirectories(for app: URL) async throws -> [URL] {
-		_enumerateFiles(at: app) { $0.hasSuffix("_CodeSignature") }
+	private struct SigningTargets {
+		let plugins: [URL]
+		let codeSignatures: [URL]
+		let machos: [URL]
 	}
-	
-	private func _locateMachosAndFixupArm64eSlice(for app: URL) async throws {
-		let machoFiles = _enumerateFiles(at: app) {
-			$0.hasSuffix(".dylib") || $0.hasSuffix(".framework")
+
+	/// Collects plugin bundles (`.app`/`.appex`), `_CodeSignature` folders and
+	/// Mach-O files (`.dylib`/`.framework`) in one walk of the bundle.
+	private func _enumerateSigningTargets(at base: URL) -> SigningTargets {
+		var plugins: [URL] = []
+		var codeSignatures: [URL] = []
+		var machos: [URL] = []
+		guard let fileEnum = _fileManager.enumerator(atPath: base.path) else {
+			return SigningTargets(plugins: plugins, codeSignatures: codeSignatures, machos: machos)
 		}
-		
+		while let file = fileEnum.nextObject() as? String {
+			if file.hasSuffix(".app") || file.hasSuffix(".appex") {
+				plugins.append(base.appendingPathComponent(file))
+			} else if file.hasSuffix("_CodeSignature") {
+				codeSignatures.append(base.appendingPathComponent(file))
+			} else if file.hasSuffix(".dylib") || file.hasSuffix(".framework") {
+				machos.append(base.appendingPathComponent(file))
+			}
+		}
+		return SigningTargets(plugins: plugins, codeSignatures: codeSignatures, machos: machos)
+	}
+
+	private func _locateMachosAndFixupArm64eSlice(machos machoFiles: [URL]) async throws {
 		for fileURL in machoFiles {
 			switch fileURL.pathExtension {
 			case "dylib":
@@ -600,22 +616,6 @@ extension SigningHandler {
 				continue
 			}
 		}
-	}
-	
-	private func _enumerateFiles(at base: URL, where predicate: (String) -> Bool) -> [URL] {
-		guard let fileEnum = _fileManager.enumerator(atPath: base.path) else {
-			return []
-		}
-		
-		var results: [URL] = []
-		
-		while let file = fileEnum.nextObject() as? String {
-			if predicate(file) {
-				results.append(base.appendingPathComponent(file))
-			}
-		}
-		
-		return results
 	}
 }
 

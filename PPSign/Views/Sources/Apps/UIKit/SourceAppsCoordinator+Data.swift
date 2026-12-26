@@ -71,7 +71,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
                 }
                 groupedByName = Dictionary(grouping: sorted) { entry in
                     let first = entry.app.name?.trimmingCharacters(in: .whitespacesAndNewlines).first?.uppercased() ?? "#"
-                    return first.range(of: "[A-Z]", options: .regularExpression) != nil ? first : "#"
+                    return first.unicodeScalars.first.map { $0.value >= 65 && $0.value <= 90 } == true ? first : "#"
                 }
                 sectionTitles = groupedByName.keys.sorted { lhs, rhs in
                     if lhs == "#" { return false }
@@ -135,7 +135,7 @@ extension SourceAppsTableRepresentableView.Coordinator {
         func calculateNameIndexPath(for targetIndex: Int, in allApps: [AppEntry]) -> IndexPath {
             let targetApp = allApps[targetIndex]
             let firstLetter = targetApp.app.name?.trimmingCharacters(in: .whitespacesAndNewlines).first?.uppercased() ?? "#"
-            let sectionKey = firstLetter.range(of: "[A-Z]", options: .regularExpression) != nil ? firstLetter : "#"
+            let sectionKey = firstLetter.unicodeScalars.first.map { $0.value >= 65 && $0.value <= 90 } == true ? firstLetter : "#"
 
             guard let sectionIndex = cache.sectionTitles.firstIndex(of: sectionKey),
                   let appsInSection = cache.groupedByName[sectionKey],

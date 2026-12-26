@@ -144,7 +144,6 @@ struct PPSignApp: App {
             .onAppear {
                 SignInPromptPresenter.shared.start()
 				SystemNotificationCategory.registerAll()
-                JobActivity.shared.start()
 
                 if let style = UIUserInterfaceStyle(rawValue: UserDefaults.standard.integer(forKey: "Feather.userInterfaceStyle")) {
                     UIApplication.topViewController()?.view.window?.overrideUserInterfaceStyle = style
@@ -170,7 +169,7 @@ struct PPSignApp: App {
                 if newPhase == .active, UserDefaults.standard.object(forKey: AppUpdateChecker.launchCheckKey) as? Bool ?? true {
                     Task { await SourcesViewModel.shared.refreshStale(Storage.shared.getSources()) }
                 }
-                if newPhase != .inactive { Task { await WidgetManager.shared.refresh() } }
+                if newPhase == .active { Task { await WidgetManager.shared.refresh() } }
                 if newPhase == .background { WidgetManager.scheduleRefresh() }
             }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in
@@ -614,9 +613,11 @@ class AppDelegate: NSObject, UIApplicationDelegate, DownloadManager.ErrorDelegat
 	) -> Bool {
 		_createPipeline()
 		_createDocumentsDirectories()
-		StorageManager.purgeStaleTemporary()
-		StorageManager.purgeStaleInbox()
-		InstallCleanup.flush()
+		Task.detached(priority: .utility) {
+			StorageManager.purgeStaleTemporary()
+			StorageManager.purgeStaleInbox()
+			await MainActor.run { InstallCleanup.flush() }
+		}
 		_addDefaultCertificates()
 		_registerBackgroundTasks()
 

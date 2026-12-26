@@ -144,15 +144,35 @@ enum AppleAccountStore {
 	private static let accountsKey = "PPSign.appleAccounts"
 	static let selectedKey = "PPSign.selectedAppleAccount"
 
+	private static let _accountsLock = NSLock()
+	private static var _accountsCache: [AppleAccount]?
+
 	static var accounts: [AppleAccount] {
 		get {
-			guard let data = UserDefaults.standard.data(forKey: accountsKey),
-				  let decoded = try? JSONDecoder().decode([AppleAccount].self, from: data)
-			else { return [] }
+			_accountsLock.lock()
+			if let cached = _accountsCache {
+				_accountsLock.unlock()
+				return cached
+			}
+			_accountsLock.unlock()
+
+			let decoded: [AppleAccount]
+			if let data = UserDefaults.standard.data(forKey: accountsKey),
+			   let accounts = try? JSONDecoder().decode([AppleAccount].self, from: data) {
+				decoded = accounts
+			} else {
+				decoded = []
+			}
+			_accountsLock.lock()
+			_accountsCache = decoded
+			_accountsLock.unlock()
 			return decoded
 		}
 		set {
 			UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: accountsKey)
+			_accountsLock.lock()
+			_accountsCache = newValue
+			_accountsLock.unlock()
 		}
 	}
 

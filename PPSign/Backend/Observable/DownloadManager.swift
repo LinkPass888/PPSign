@@ -75,6 +75,72 @@ class DownloadManager: NSObject, ObservableObject {
 	var lastUpdateTime: Date = Date()
 	var updateThrottle: TimeInterval = 2.0
 
+	// Delegate callbacks arrive off the main thread: these keep their lookups
+	// and latest chunk values off the published `downloads` array.
+	private struct WeakDownload { weak var value: Download? }
+	private let _taskLookupLock = NSLock()
+	private var _downloadsByTaskID: [Int: WeakDownload] = [:]
+	private let _chunkLock = NSLock()
+	private var _chunkProgress: [String: (bytes: Int64, total: Int64, publishedAt: Date)] = [:]
+	private let _progressPublishInterval: TimeInterval = 0.1
+
+	func trackTask(_ task: URLSessionDownloadTask, for download: Download) {
+		_taskLookupLock.lock()
+		_downloadsByTaskID[task.taskIdentifier] = WeakDownload(value: download)
+		_taskLookupLock.unlock()
+	}
+
+	/// Records the latest chunk from a delegate queue and publishes UI progress
+	/// on the main thread at most ten times a second.
+	func noteProgress(for download: Download, bytes: Int64, total: Int64) {
+		let now = Date()
+		_chunkLock.lock()
+		var entry = _chunkProgress[download.id] ?? (0, 0, Date.distantPast)
+		entry.bytes = bytes
+		if total > 0 { entry.total = total }
+		let due = now.timeIntervalSince(entry.publishedAt) >= _progressPublishInterval
+		if due { entry.publishedAt = now }
+		_chunkProgress[download.id] = entry
+		_chunkLock.unlock()
+		guard due else { return }
+		DispatchQueue.main.async { [weak self, weak download] in
+			guard let self, let download else { return }
+			self._publishProgress(for: download)
+		}
+	}
+
+	private func _publishProgress(for download: Download) {
+		_chunkLock.lock()
+		let entry = _chunkProgress[download.id]
+		_chunkLock.unlock()
+		guard let entry else { return }
+		download.bytesDownloaded = entry.bytes
+		if entry.total > 0 {
+			download.totalBytes = entry.total
+			download.progress = Double(entry.bytes) / Double(entry.total)
+		} else if download.totalBytes > 0 {
+			download.progress = Double(entry.bytes) / Double(download.totalBytes)
+		}
+		if isAppInBackground {
+			keepChunkBackgroundTaskAlive()
+		}
+		let activeDownloads = downloads.filter { $0.progress > 0 && $0.progress < 1.0 && !$0.isPaused }
+		guard !activeDownloads.isEmpty else { return }
+		if Date().timeIntervalSince(lastUpdateTime) >= updateThrottle {
+			if downloadActivity != nil {
+				updateLiveActivity(activeDownloads: activeDownloads)
+			} else {
+				startLiveActivityIfNeeded()
+			}
+		}
+	}
+
+	func clearProgress(for id: String) {
+		_chunkLock.lock()
+		_chunkProgress.removeValue(forKey: id)
+		_chunkLock.unlock()
+	}
+
 	/// Makes the next Live Activity / progress notification skip the update throttle.
 	func forceNextProgressUpdate() { lastUpdateTime = .distantPast }
 	var activityStateTask: Task<Void, Never>?
@@ -609,6 +675,7 @@ class DownloadManager: NSObject, ObservableObject {
 
 		let task = resumeData.map(session.downloadTask(withResumeData:)) ?? session.downloadTask(with: request)
 		download.task = task
+		trackTask(task, for: download)
 		task.priority = 1.0
 
 		DispatchQueue.main.async {
@@ -691,6 +758,7 @@ class DownloadManager: NSObject, ObservableObject {
 		if let resumeData = download.resumeData {
 			let task = session!.downloadTask(withResumeData: resumeData)
 			download.task = task
+			trackTask(task, for: download)
 			task.resume()
 			download.isActive = true
 			download.isPaused = false
@@ -700,6 +768,7 @@ class DownloadManager: NSObject, ObservableObject {
 			request.setValue(UserAgentSettings.value(forSource: download.origin?.source), forHTTPHeaderField: "User-Agent")
 			let task = session!.downloadTask(with: request)
 			download.task = task
+			trackTask(task, for: download)
 			task.resume()
 			download.isActive = true
 			download.isPaused = false
@@ -805,7 +874,11 @@ class DownloadManager: NSObject, ObservableObject {
 	}
 	
 	func getDownloadTask(by task: URLSessionDownloadTask) -> Download? {
-		return downloads.first(where: { $0.task == task })
+		_taskLookupLock.lock()
+		let found = _downloadsByTaskID[task.taskIdentifier]?.value
+		if found == nil { _downloadsByTaskID.removeValue(forKey: task.taskIdentifier) }
+		_taskLookupLock.unlock()
+		return found
 	}
 	
 	var nonManualDownloads: [Download] {

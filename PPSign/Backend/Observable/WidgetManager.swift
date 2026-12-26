@@ -70,7 +70,7 @@ final class WidgetManager {
 
 	private func _update(reloads: Bool) async {
 		guard Storage.shared.loadError == nil else { return }
-		let old = WidgetSnapshot.load()
+		let old = await Task.detached(priority: .utility) { WidgetSnapshot.load() }.value
 		var new = old ?? WidgetSnapshot()
 
 		let appleIDApps = _appleIDApps()
@@ -90,7 +90,10 @@ final class WidgetManager {
 		new.downloads = await _downloads()
 
 		let hasChanged = new != old
-		if hasChanged { new.save() }
+		if hasChanged {
+			let snapshot = new
+			await Task.detached(priority: .utility) { snapshot.save() }.value
+		}
 		if hasChanged || reloads { Self.reload() }
 	}
 
@@ -203,8 +206,15 @@ final class WidgetManager {
 	private func _icon(at url: URL?) async -> Data? {
 		guard let url else { return nil }
 		if let icon = _icons[url.absoluteString] { return icon }
-		let image = url.isFileURL ? UIImage(contentsOfFile: url.path) : try? await ImagePipeline.shared.image(for: url)
-		let icon = image.map(Self._thumbnail)
+		let icon: Data?
+		if url.isFileURL {
+			icon = await Task.detached(priority: .utility) {
+				UIImage(contentsOfFile: url.path).map(Self._thumbnail)
+			}.value
+		} else {
+			let image = try? await ImagePipeline.shared.image(for: url)
+			icon = await Task.detached(priority: .utility) { image.map(Self._thumbnail) }.value
+		}
 		_icons[url.absoluteString] = icon
 		return icon
 	}

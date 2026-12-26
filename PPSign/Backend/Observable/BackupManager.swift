@@ -301,13 +301,13 @@ final class BackupManager {
 	}
 
 	func open(_ url: URL, password: String) async throws -> BackupArchive {
-		let data = try Data(contentsOf: url)
 		let work = _fm.uniqueTemporaryDirectory("RyukRestore")
 		try _fm.createDirectory(at: work, withIntermediateDirectories: true)
 
 		do {
 			let extractDir = work.appendingPathComponent("extract")
 			try await Task.detached(priority: .userInitiated) {
+				let data = try Data(contentsOf: url)
 				let plaintext = try BackupCrypto.unseal(data, password: password)
 				let packURL = work.appendingPathComponent("pack.zip")
 				try plaintext.write(to: packURL)

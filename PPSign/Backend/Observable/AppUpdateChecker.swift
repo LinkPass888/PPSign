@@ -210,75 +210,24 @@ final class AppUpdateChecker: ObservableObject {
 			source.identifier.map { SourceSnapshot(id: $0, name: source.name ?? repo.name ?? "", repository: repo) }
 		}
 		let origins = AppOrigins.shared.all
-		var library = Storage.shared.getAllApps().compactMap { LibraryEntry($0, origins: origins) }
-		// Match installed bundle IDs against source IDs directly, with
-		// any team suffix stripped — the signing team may not be one of
-		// the saved accounts (SideStore, a certificate, another ID).
-		let installedIndex = InstalledAppState.bundleIndex()
-		// The sideloaded enumeration (cached by Library) is device truth
-		// too, and covers certificate-signed apps the registry probe
-		// may miss.
-		let deviceApps = InstalledAppState.cachedDeviceApps
-		let libraryKeys = Set(library.map(\.key))
-		var deviceEntryUUIDs: Set<String> = []
-		// Install history first: each signed record keeps the real bundle ID
-		// and its source app link (appID) even after the library package is
-		// deleted, so a GitHub repository source can still match its app.
-		// A key the library still holds keeps its library record instead.
-		for record in InstallHistory.shared.records {
+		let library = Storage.shared.getAllApps().compactMap { LibraryEntry($0, origins: origins) }
+		let history = InstallHistory.shared.records.compactMap { record -> HistoryEntry? in
 			guard let appID = record.appID, !appID.isEmpty,
-			      let key = record.originalIdentifier ?? record.identifier, !key.isEmpty,
-			      !libraryKeys.contains(key) else { continue }
-			let device = deviceApps.first { bundleIDMatches($0.bundleID, key) }
-			let installed = device == nil
-				? InstalledAppState.installedSourceApp(key, index: installedIndex)
-				: nil
-			guard let version = device?.version ?? installed?.state.version else { continue }
-			let bundleID = device?.bundleID ?? installed?.bundleID ?? key
-			guard deviceEntryUUIDs.insert("device:\(bundleID)").inserted else { continue }
-			library.append(LibraryEntry(
-				uuid: "device:\(bundleID)",
-				key: key,
-				name: record.name,
-				version: version,
-				origin: AppOrigin(
-					source: record.sourceID,
-					appID: appID,
-					name: record.name,
-					version: record.version
-				)
-			))
+			      let key = record.originalIdentifier ?? record.identifier, !key.isEmpty
+			else { return nil }
+			return HistoryEntry(
+				appID: appID, key: key, name: record.name,
+				sourceID: record.sourceID, version: record.version
+			)
 		}
-		var seen: Set<String> = []
-		for source in sources {
-			for app in source.repository.apps {
-				guard let id = app.id, seen.insert(id).inserted else { continue }
-				let device = deviceApps.first { bundleIDMatches($0.bundleID, id) }
-				let installed = InstalledAppState.installedSourceApp(id, index: installedIndex)
-				guard let version = device?.version ?? installed?.state.version else { continue }
-				let bundleID = device?.bundleID ?? installed?.bundleID ?? id
-				guard deviceEntryUUIDs.insert("device:\(bundleID)").inserted else { continue }
-				library.append(LibraryEntry(
-					uuid: "device:\(bundleID)",
-					key: id,
-					name: app.currentName,
-					version: version,
-					origin: nil
-				))
-			}
-		}
-
-		if !_didPrune, !library.isEmpty {
-			_didPrune = true
-			AppOrigins.shared.prune(keeping: Set(library.map(\.uuid)))
-		}
-
 		let input = Input(
 			sources: sources,
 			library: library,
+			history: history,
 			ignored: SkippedUpdatesManager.shared.bundleIDs,
 			hidden: SourceCollections.shared.hiddenApps,
-			pins: pins
+			pins: pins,
+			teamIDs: AppleAccountStore.accounts.compactMap(\.teamID)
 		)
 
 		_task?.cancel()
@@ -286,6 +235,10 @@ final class AppUpdateChecker: ObservableObject {
 			let result = await Task.detached(priority: .utility) { Self._compute(input) }.value
 			guard !Task.isCancelled else { return }
 
+			if !_didPrune, !result.libraryUUIDs.isEmpty {
+				_didPrune = true
+				AppOrigins.shared.prune(keeping: result.libraryUUIDs)
+			}
 			_sourceIDs = result.sourceIDs
 			self.libraryKeys = result.libraryKeys
 			_candidateUniqueIDs = Set(result.updates.flatMap { update in
@@ -344,18 +297,34 @@ final class AppUpdateChecker: ObservableObject {
 		}
 	}
 
+	private struct HistoryEntry: Sendable {
+		let appID: String
+		let key: String
+		let name: String
+		let sourceID: String?
+		let version: String?
+	}
+
 	private struct Input: Sendable {
 		let sources: [SourceSnapshot]
 		let library: [LibraryEntry]
+		let history: [HistoryEntry]
 		let ignored: Set<String>
 		let hidden: Set<String>
 		let pins: [String: AppOrigin]
+		let teamIDs: [String]
+	}
+
+	private enum InstalledMatch {
+		case found(bundleID: String, state: InstalledAppState)
+		case none
 	}
 
 	private struct Output: Sendable {
 		let updates: [AppUpdate]
 		let sourceIDs: [String: String]
 		let libraryKeys: Set<String>
+		let libraryUUIDs: Set<String>
 	}
 
 	private struct Group {
@@ -366,7 +335,74 @@ final class AppUpdateChecker: ObservableObject {
 	}
 
 	nonisolated private static func _compute(_ input: Input) -> Output {
-		var groups: [String: Group] = Dictionary(grouping: input.library, by: \.key).mapValues { entries in
+		// Everything that queries the device registry or decodes the cached
+		// enumeration runs here, off the main thread.
+		let installedIndex = InstalledAppState.bundleIndex()
+		let deviceIndex = InstalledAppState.InstalledDeviceIndex(apps: InstalledAppState.cachedDeviceApps)
+		var installedCache: [String: InstalledMatch] = [:]
+		func installedMatch(_ id: String) -> InstalledMatch {
+			if let cached = installedCache[id] { return cached }
+			let match: InstalledMatch
+			if let installed = InstalledAppState.installedSourceApp(id, index: installedIndex, teamIDs: input.teamIDs) {
+				match = .found(bundleID: installed.bundleID, state: installed.state)
+			} else {
+				match = .none
+			}
+			installedCache[id] = match
+			return match
+		}
+		func installedVersion(_ id: String) -> (bundleID: String, version: String)? {
+			if let device = deviceIndex.app(for: id) {
+				if let version = device.version { return (device.bundleID, version) }
+			}
+			if case .found(let bundleID, let state) = installedMatch(id), let version = state.version {
+				return (bundleID, version)
+			}
+			return nil
+		}
+
+		var library = input.library
+		let libraryKeys = Set(library.map(\.key))
+		var deviceEntryUUIDs: Set<String> = []
+		// Install history first: each signed record keeps the real bundle ID
+		// and its source app link (appID) even after the library package is
+		// deleted, so a GitHub repository source can still match its app.
+		// A key the library still holds keeps its library record instead.
+		for record in input.history {
+			let key = record.key
+			guard !libraryKeys.contains(key) else { continue }
+			guard let installed = installedVersion(key) else { continue }
+			guard deviceEntryUUIDs.insert("device:\(installed.bundleID)").inserted else { continue }
+			library.append(LibraryEntry(
+				uuid: "device:\(installed.bundleID)",
+				key: key,
+				name: record.name,
+				version: installed.version,
+				origin: AppOrigin(
+					source: record.sourceID,
+					appID: record.appID,
+					name: record.name,
+					version: record.version
+				)
+			))
+		}
+		var seen: Set<String> = []
+		for source in input.sources {
+			for app in source.repository.apps {
+				guard let id = app.id, seen.insert(id).inserted else { continue }
+				guard let installed = installedVersion(id) else { continue }
+				guard deviceEntryUUIDs.insert("device:\(installed.bundleID)").inserted else { continue }
+				library.append(LibraryEntry(
+					uuid: "device:\(installed.bundleID)",
+					key: id,
+					name: app.currentName,
+					version: installed.version,
+					origin: nil
+				))
+			}
+		}
+
+		var groups: [String: Group] = Dictionary(grouping: library, by: \.key).mapValues { entries in
 			// The device copy decides: a newer imported-but-not-installed
 			// package must not hide the update, and cleaning the old
 			// package must not lose it.
@@ -427,7 +463,12 @@ final class AppUpdateChecker: ObservableObject {
 		}
 		.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
 
-		return Output(updates: updates, sourceIDs: sourceIDs, libraryKeys: Set(groups.keys))
+		return Output(
+			updates: updates,
+			sourceIDs: sourceIDs,
+			libraryKeys: Set(groups.keys),
+			libraryUUIDs: Set(library.map(\.uuid))
+		)
 	}
 
 	nonisolated private static func _isPreferred(_ lhs: AppUpdate.Candidate, _ rhs: AppUpdate.Candidate) -> Bool {

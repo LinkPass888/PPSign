@@ -432,7 +432,7 @@ extension SourceAppsView.SortOption {
 			var keys: [String] = []
 			for item in sorted {
 				let first = name(item).trimmingCharacters(in: .whitespaces).first.map { String($0).uppercased() } ?? "#"
-				let key = first.range(of: "[A-Z]", options: .regularExpression) != nil ? first : "#"
+				let key = first.unicodeScalars.first.map { $0.value >= 65 && $0.value <= 90 } == true ? first : "#"
 				if groups[key] == nil { keys.append(key) }
 				groups[key, default: []].append(item)
 			}

@@ -5,9 +5,9 @@
 
 import Foundation
 
-struct WidgetSnapshot: Codable, Equatable {
+struct WidgetSnapshot: Codable, Equatable, Sendable {
 	/// An Apple ID signed app and when its 7-day profile ends.
-	struct AppleID: Codable, Equatable, Identifiable {
+	struct AppleID: Codable, Equatable, Identifiable, Sendable {
 		var name: String
 		var bundleID: String
 		var expiration: Date
@@ -15,15 +15,15 @@ struct WidgetSnapshot: Codable, Equatable {
 		var id: String { bundleID }
 	}
 
-	struct Update: Codable, Equatable, Identifiable {
+	struct Update: Codable, Equatable, Identifiable, Sendable {
 		var id: String
 		var name: String
 		var version: String
 		var icon: Data?
 	}
 
-	struct Download: Codable, Equatable, Identifiable {
-		enum State: String, Codable {
+	struct Download: Codable, Equatable, Identifiable, Sendable {
+		enum State: String, Codable, Sendable {
 			case running, paused, processing, finished, failed
 		}
 

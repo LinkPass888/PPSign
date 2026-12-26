@@ -150,6 +150,9 @@ final class SourcesViewModel: ObservableObject {
 				copy[source] = repo
 				changed = true
 			}
+			for (source, repo) in updates {
+				working[source] = repo
+			}
 			if changed { self.sources = copy }
 		}
 
@@ -205,62 +208,71 @@ final class SourcesViewModel: ObservableObject {
 			items = staleIndices.map { items[$0] }
 		}
 
-		for startIndex in stride(from: 0, to: items.count, by: batchSize) {
-			let endIndex = min(startIndex + batchSize, items.count)
-			let batch = Array(items[startIndex..<endIndex])
-
-			// Child tasks touch only Sendable values, never the NSManagedObject.
-			let fetched: [(Int, ASRepository?)] = await withTaskGroup(of: (Int, ASRepository?).self) { group in
-				for (offset, item) in batch.enumerated() {
-					let globalIndex = startIndex + offset
-					let url = item.url
-					let headers = item.headers
-					let cacheURL = cacheEnabled ? url : nil
-
-					group.addTask {
-						if let github = GitHubRepositoryRef(url: url) {
-							do {
-								let (repo, data) = try await GitHubSource.fetchRepository(github)
-								if let cacheURL { SourceCache.store(data, for: cacheURL) }
-								return (globalIndex, repo)
-							} catch {
-								Logger.misc.error("GitHub source fetch FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
-								return (globalIndex, nil)
-							}
-						}
-						let repo: ASRepository? = await withCheckedContinuation { continuation in
-							service.fetch(from: url, headers: headers, onData: { data in
-								if let cacheURL { SourceCache.store(data, for: cacheURL) }
-							}) { (result: RepositoryDataHandler) in
-								switch result {
-								case .success(let repo):
-									continuation.resume(returning: repo)
-								case .failure(let error):
-									Logger.misc.error("Source fetch FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
-									continuation.resume(returning: nil)
-								}
-							}
-						}
-						return (globalIndex, repo)
+		// Child tasks touch only Sendable values, never the NSManagedObject.
+		func fetchItem(_ item: FetchItem, _ index: Int) async -> (Int, ASRepository?) {
+			let url = item.url
+			let headers = item.headers
+			let cacheURL = cacheEnabled ? url : nil
+			if let github = GitHubRepositoryRef(url: url) {
+				do {
+					let (repo, data) = try await GitHubSource.fetchRepository(github)
+					if let cacheURL { SourceCache.store(data, for: cacheURL) }
+					return (index, repo)
+				} catch {
+					Logger.misc.error("GitHub source fetch FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+					return (index, nil)
+				}
+			}
+			let repo: ASRepository? = await withCheckedContinuation { continuation in
+				service.fetch(from: url, headers: headers, onData: { data in
+					if let cacheURL { SourceCache.store(data, for: cacheURL) }
+				}) { (result: RepositoryDataHandler) in
+					switch result {
+					case .success(let repo):
+						continuation.resume(returning: repo)
+					case .failure(let error):
+						Logger.misc.error("Source fetch FAILED \(url.absoluteString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+						continuation.resume(returning: nil)
 					}
 				}
-
-				var collected: [(Int, ASRepository?)] = []
-				for await pair in group {
-					collected.append(pair)
-				}
-				return collected
 			}
+			return (index, repo)
+		}
 
-			var updates: [(AltSource, ASRepository)] = []
-			for (idx, repo) in fetched {
+		// Bounded sliding window: at most `limit` requests in flight; a finished
+		// one immediately lets the next start instead of waiting for its batch.
+		let limit = max(1, batchSize)
+		let total = items.count
+		await withTaskGroup(of: (Int, ASRepository?).self) { group in
+			var nextIndex = 0
+			while nextIndex < min(limit, total) {
+				let index = nextIndex
+				nextIndex += 1
+				let item = items[index]
+				group.addTask { await fetchItem(item, index) }
+			}
+			var pending: [(AltSource, ASRepository)] = []
+			while let (index, repo) = await group.next() {
 				if let repo {
-					let source = items[idx].source
-					working[source] = repo
-					updates.append((source, repo))
+					let source = items[index].source
+					pending.append((source, repo))
+				}
+				if nextIndex < total {
+					let index = nextIndex
+					nextIndex += 1
+					let item = items[index]
+					group.addTask { await fetchItem(item, index) }
+				}
+				if pending.count >= limit {
+					let updates = pending
+					pending.removeAll(keepingCapacity: true)
+					await MainActor.run { publish(updates) }
 				}
 			}
-			publish(updates)
+			if !pending.isEmpty {
+				let updates = pending
+				await MainActor.run { publish(updates) }
+			}
 		}
 
 		Logger.misc.info("fetchSources DONE: \(working.count, privacy: .public)/\(items.count, privacy: .public) loaded")

@@ -42,6 +42,8 @@ struct LibraryView: View {
     @State private var _deviceApps: [RustEngine.SideloadedApp] = InstalledAppState.cachedDeviceApps
     @State private var _isPaired = false
     @State private var _sourceIconIndex: [String: URL] = [:]
+    @State private var _sourceIconTask: Task<Void, Never>?
+    @State private var _deviceAppsLoading = false
 
     @State private var scrollProxy: ScrollViewProxy?
     
@@ -275,11 +277,11 @@ struct LibraryView: View {
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 scrollProxy = proxy
-                _sourceIconIndex = Self._makeSourceIconIndex(_sources.sources)
+                _scheduleSourceIconIndex(_sources.sources, debounce: false)
                 _refreshInstalledStates()
             }
             .onReceive(_sources.$sources) { sources in
-                _sourceIconIndex = Self._makeSourceIconIndex(sources)
+                _scheduleSourceIconIndex(sources, debounce: true)
             }
             .onChange(of: _signedApps.count) { _ in
                 _refreshInstalledStates()
@@ -441,8 +443,12 @@ struct LibraryView: View {
             AppUpdateChecker.shared.recompute()
         }
         _isPaired = HeartbeatManager.hasAnyPairingFile()
-        if _isPaired {
-            Task { await _loadDeviceApps() }
+        if _isPaired, !_deviceAppsLoading {
+            _deviceAppsLoading = true
+            Task {
+                await _loadDeviceApps()
+                _deviceAppsLoading = false
+            }
         }
     }
 
@@ -678,6 +684,23 @@ struct LibraryView: View {
             }
         }
         return index
+    }
+
+    /// Builds the icon index off the main thread; a burst of source publishes
+    /// cancels the pending build and runs one rebuild after it settles.
+    private func _scheduleSourceIconIndex(_ sources: [AltSource: ASRepository], debounce: Bool) {
+        _sourceIconTask?.cancel()
+        _sourceIconTask = Task {
+            if debounce {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+            }
+            let index = await Task.detached(priority: .utility) {
+                Self._makeSourceIconIndex(sources)
+            }.value
+            guard !Task.isCancelled else { return }
+            _sourceIconIndex = index
+        }
     }
 
     private func _sourceIconURL(for bundleID: String) -> URL? {
