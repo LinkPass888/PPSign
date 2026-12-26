@@ -117,9 +117,12 @@ struct AppleIDSettingsView: View {
 					_accounts = AppleAccountStore.accounts
 				}
 				.swipeActions(edge: .trailing) {
-					Button(.localized("Delete"), systemImage: "trash", role: .destructive) {
+					Button {
 						_confirmingDelete = account
+					} label: {
+						Label(.localized("Delete"), systemImage: "trash")
 					}
+					.tint(.red)
 				}
 			}
 			Button {
@@ -280,11 +283,14 @@ struct AppleIDLoginSheet: View {
 					Button {
 						_signIn()
 					} label: {
-						if _isSigningIn {
-							ProgressView()
-						} else {
+						ZStack {
 							Text(.localized("Sign In"))
+								.opacity(_isSigningIn ? 0 : 1)
+							if _isSigningIn {
+								ProgressView()
+							}
 						}
+						.fixedSize()
 					}
 					.appToolbarAction()
 					.disabled(!_canSignIn || _isSigningIn)
