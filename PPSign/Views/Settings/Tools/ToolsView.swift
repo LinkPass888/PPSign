@@ -252,8 +252,8 @@ struct DevCertificatesView: View {
 
 	var body: some View {
 		NBList(.localized("Development Certificates")) {
-			NBSection(.localized("Certificates")) {
-				if _isLoading {
+			Section {
+				if _isLoading && _certificates.isEmpty {
 					HStack { ProgressView(); Text(.localized("Loading…")) }
 				} else if _certificates.isEmpty {
 					Text(.localized("No development certificates. Add an Apple ID first."))
@@ -305,7 +305,6 @@ struct DevCertificatesView: View {
 							_importData = urls.first.flatMap { try? Data(contentsOf: $0) }
 						}
 				}
-				Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
 			} footer: {
 				Text(.localized("Revoking a certificate breaks every app signed with it until they are re-signed."))
 			}
@@ -314,6 +313,20 @@ struct DevCertificatesView: View {
 					Label(_error, systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote)
 						.foregroundStyle(.red)
+				}
+			}
+		}
+		.toolbar {
+			ToolbarItem(placement: .topBarTrailing) {
+				if _isLoading {
+					ProgressView()
+				} else {
+					Button {
+						_load()
+					} label: {
+						Image(systemName: "arrow.clockwise")
+							.accessibilityLabel(String.localized("Refresh"))
+					}
 				}
 			}
 		}
@@ -456,22 +469,22 @@ struct AppIDsView: View {
 	static let capabilities: [(id: String, name: String, feature: String?)] = [
 		("INCREASED_MEMORY_LIMIT", "Increased Memory Limit", nil),
 		("EXTENDED_VIRTUAL_ADDRESSING", "Extended Virtual Addressing", nil),
-		("INCREASED_DEBUGGING_MEMORY_LIMIT", "Increased Debugging Memory Limit", nil),
+		("INCREASED_MEMORY_LIMIT_DEBUGGING", "Increased Debugging Memory Limit", nil),
 		("APP_GROUPS", "App Groups", "APG3427HIY"),
 		("GAME_CENTER", "Game Center", "gameCenter"),
 		("IN_APP_PURCHASE", "In-App Purchase", "inAppPurchase"),
-		("INTER_APP_AUDIO", "Inter-App Audio", "interAppAudio"),
-		("HEALTHKIT", "HealthKit", "healthKit"),
+		("INTER_APP_AUDIO", "Inter-App Audio", "IAD53UNK2F"),
+		("HEALTHKIT", "HealthKit", "HK421J6T7P"),
 		("HOMEKIT", "HomeKit", "homeKit"),
-		("PERSONAL_VPN", "Personal VPN", "vpn"),
-		("WIRELESS_ACCESSORY_CONFIGURATION", "Wireless Accessory Configuration", "wirelessAccessory"),
+		("PERSONAL_VPN", "Personal VPN", "V66P55NK2I"),
+		("WIRELESS_ACCESSORY_CONFIGURATION", "Wireless Accessory Configuration", "WC421J6T7P"),
 		("DATA_PROTECTION", "Data Protection", "dataProtection"),
 	]
 
 	var body: some View {
 		NBList(.localized("App ID Permissions")) {
-			NBSection(.localized("App IDs")) {
-				if _isLoading {
+			Section {
+				if _isLoading && _appIDs.isEmpty {
 					HStack { ProgressView(); Text(.localized("Loading…")) }
 				} else if _appIDs.isEmpty {
 					Text(.localized("No App IDs. Add an Apple ID first."))
@@ -490,6 +503,8 @@ struct AppIDsView: View {
 								Text(entry.identifier)
 									.font(.footnote)
 									.foregroundStyle(.secondary)
+									.lineLimit(1)
+									.truncationMode(.tail)
 							}
 							Spacer()
 							Image(systemName: "chevron.right")
@@ -497,7 +512,6 @@ struct AppIDsView: View {
 						}
 					}
 				}
-				Button(.localized("Refresh"), systemImage: "arrow.clockwise") { _load() }
 			} footer: {
 				Text(.localized("Enabling a capability changes the next provisioning profile; re-sign and reinstall the app for it to take effect."))
 			}
@@ -509,9 +523,25 @@ struct AppIDsView: View {
 				}
 			}
 		}
+		.toolbar {
+			ToolbarItem(placement: .topBarTrailing) {
+				if _isLoading {
+					ProgressView()
+				} else {
+					Button {
+						_load()
+					} label: {
+						Image(systemName: "arrow.clockwise")
+							.accessibilityLabel(String.localized("Refresh"))
+					}
+				}
+			}
+		}
 		.onAppear(perform: _load)
 		.sheet(item: $_selected) { entry in
-			CapabilityPickerView(entry: entry)
+			CapabilityPickerView(entry: entry) {
+				await _reload(after: entry.appIDID)
+			}
 		}
 	}
 
@@ -527,18 +557,38 @@ struct AppIDsView: View {
 			_isLoading = false
 		}
 	}
+
+	/// Re-fetches the team's App IDs after a capability change and returns
+	/// the updated entry for the picker, keeping the outer list in sync.
+	private func _reload(after appIDID: String) async -> RustEngine.AppIDEntry? {
+		do {
+			let apps = try await _engine.appIDs()
+			_appIDs = apps
+			_error = nil
+			return apps.first { $0.appIDID == appIDID }
+		} catch {
+			_error = error.localizedDescription
+			return nil
+		}
+	}
 }
 
 struct CapabilityPickerView: View {
-	var entry: RustEngine.AppIDEntry
+	@State private var _entry: RustEngine.AppIDEntry
+	private let _reload: () async -> RustEngine.AppIDEntry?
 	@Environment(\.dismiss) private var _dismiss
 	@State private var _chosen: Set<String> = [
 		"INCREASED_MEMORY_LIMIT",
 		"EXTENDED_VIRTUAL_ADDRESSING",
-		"INCREASED_DEBUGGING_MEMORY_LIMIT",
+		"INCREASED_MEMORY_LIMIT_DEBUGGING",
 	]
 	@State private var _isWorking = false
 	@State private var _result: String?
+
+	init(entry: RustEngine.AppIDEntry, reload: @escaping () async -> RustEngine.AppIDEntry?) {
+		_entry = State(initialValue: entry)
+		_reload = reload
+	}
 
 	var body: some View {
 		NavigationStack {
@@ -556,7 +606,7 @@ struct CapabilityPickerView: View {
 								Text(capability.name)
 									.foregroundStyle(.primary)
 								if let feature = capability.feature,
-								   entry.enabledFeatures.contains(feature) {
+								   _entry.enabledFeatures.contains(feature) {
 									Text(.localized("Enabled"))
 										.font(.caption.weight(.bold))
 										.padding(.horizontal, 6)
@@ -573,11 +623,13 @@ struct CapabilityPickerView: View {
 						}
 					}
 				} footer: {
-					Text(entry.identifier)
+					Text(_entry.identifier)
+						.lineLimit(1)
+						.truncationMode(.tail)
 				}
-				if !entry.enabledFeatures.isEmpty {
+				if !_entry.enabledFeatures.isEmpty {
 					Section {
-						ForEach(entry.enabledFeatures.sorted(), id: \.self) { feature in
+						ForEach(_entry.enabledFeatures.sorted(), id: \.self) { feature in
 							HStack {
 								Image(systemName: "checkmark.circle.fill")
 									.foregroundStyle(.green)
@@ -615,13 +667,18 @@ struct CapabilityPickerView: View {
 		Task {
 			do {
 				let results = try await RustEngine.shared.enableCapabilities(
-					appIDID: entry.appIDID, capabilities: Array(_chosen)
+					appIDID: _entry.appIDID, capabilities: Array(_chosen)
 				)
 				let ok = results.filter { $0["ok"] as? Bool == true }.count
 				_result = String.localized(
 					"%lld of %lld enabled. Re-sign and reinstall the app for it to take effect.",
 					arguments: ok, results.count
 				)
+				// Apple's answer after the change, not the snapshot from when
+				// this sheet opened; also refreshes the outer list.
+				if let updated = await _reload() {
+					_entry = updated
+				}
 			} catch {
 				_result = error.localizedDescription
 			}

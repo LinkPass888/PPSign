@@ -81,7 +81,7 @@ pub unsafe fn appid_list(
                     enabled_features: a
                         .features
                         .iter()
-                        .filter(|(_, v)| v.as_boolean() == Some(true))
+                        .filter(|(_, v)| feature_enabled(v))
                         .map(|(k, _)| k.clone())
                         .collect(),
                 })
@@ -281,6 +281,22 @@ pub unsafe fn appid_enable(
             *out_error = cstr("panic while enabling entitlements");
             2
         }
+    }
+}
+
+/// Whether one entry of Apple's `features` dictionary is on. Most services
+/// report a boolean; Data Protection carries a protection level string (off is
+/// ""), so any meaningful string means on.
+fn feature_enabled(value: &plist::Value) -> bool {
+    match value {
+        plist::Value::Boolean(on) => *on,
+        plist::Value::String(text) => {
+            let text = text.trim();
+            !text.is_empty()
+                && !text.eq_ignore_ascii_case("false")
+                && !text.eq_ignore_ascii_case("off")
+        }
+        _ => false,
     }
 }
 

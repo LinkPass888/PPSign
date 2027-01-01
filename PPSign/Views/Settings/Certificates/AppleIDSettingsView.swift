@@ -38,6 +38,12 @@ struct AppleIDSettingsView: View {
 					Label(.localized("App ID Permissions"), systemImage: "app.badge.checkmark")
 				}
 				.settingsAnchor(.localized("App ID Permissions"))
+				NavigationLink {
+					AppleIDSignedAppsView()
+				} label: {
+					Label(.localized("Signed Apps"), systemImage: "checkmark.seal.fill")
+				}
+				.settingsAnchor(.localized("Signed Apps"))
 			} footer: {
 				Text(.localized("Certificates and App ID permissions use the selected Apple ID."))
 			}

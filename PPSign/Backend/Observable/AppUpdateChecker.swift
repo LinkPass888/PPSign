@@ -265,8 +265,13 @@ final class AppUpdateChecker: ObservableObject {
 		let version: String
 		let origin: AppOrigin?
 
-		// Tweaked builds misreport their bundle version.
-		var installedVersion: String { origin?.version ?? version }
+		// Tweaked builds misreport their bundle version, so the origin version
+		// wins unless the device really has a newer one (for example an update
+		// sideloaded from outside the library).
+		var installedVersion: String {
+			guard let originVersion = origin?.version, !originVersion.isEmpty else { return version }
+			return AppUpdateChecker.isNewerVersion(version, than: originVersion) ? version : originVersion
+		}
 
 		init(uuid: String, key: String, name: String, version: String, origin: AppOrigin?) {
 			self.uuid = uuid
