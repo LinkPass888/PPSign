@@ -586,7 +586,7 @@ struct CapabilityPickerView: View {
 	@State private var _result: String?
 
 	init(entry: RustEngine.AppIDEntry, reload: @escaping () async -> RustEngine.AppIDEntry?) {
-		_entry = State(initialValue: entry)
+		__entry = State(initialValue: entry)
 		_reload = reload
 	}
 
