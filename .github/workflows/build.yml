@@ -15,7 +15,6 @@ on:
       - 'license_plist.yml'
       - '.gitignore'
       - '.editorconfig'
-      - 'PPSignTests/**'
   workflow_dispatch:
 
 permissions:
