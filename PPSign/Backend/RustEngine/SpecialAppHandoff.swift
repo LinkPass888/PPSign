@@ -16,9 +16,13 @@ enum SpecialAppHandoff {
 
 	/// The serial number PPSign makes its anisette identities with (isideload's
 	/// `PROVISIONING_SERIAL`). Since December 2026 Apple refuses most identities
-	/// made without one (-29004); SideStore's users get past that by saving this
-	/// one in its settings.
-	private static let anisetteSerialNumber = "C02000000000"
+	/// made without one (-29004); SideStore's users get past that by saving one
+	/// (SideStore #1862). iLoader 2.4.9 sends the same.
+	private static let anisetteSerialNumber = "C02000010000"
+	/// The one PPSign's older builds used. Since 2027-01-01 Apple answers every
+	/// sign-in that sends it with -20970, whatever the address, so it's never
+	/// left in SideStore or given to it.
+	private static let retiredAnisetteSerialNumber = "C02000000000"
 
 	/// Recognizes known stores by bundle ID (base or base.<teamID>).
 	/// LiveContainer only counts when it bundles SideStore.
@@ -168,9 +172,14 @@ enum SpecialAppHandoff {
 				"<MacBookPro18,3> <Mac OS X;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
 			prefs["customAnisetteUserAgent"] = "AuthKit/1 (Macintosh; OS X 26.6) (com.apple.akd/1.0)"
 		}
-		if (prefs["customAnisetteSerialNumber"] as? String ?? "").isEmpty,
-		   let serial = _serialToSave(in: prefs, accountConfig: accountConfig) {
-			prefs["customAnisetteSerialNumber"] = serial
+		let savedSerial = prefs["customAnisetteSerialNumber"] as? String ?? ""
+		let retired = savedSerial == retiredAnisetteSerialNumber
+		if savedSerial.isEmpty || retired {
+			if let serial = _serialToSave(in: prefs, accountConfig: accountConfig) {
+				prefs["customAnisetteSerialNumber"] = serial
+			} else if retired {
+				prefs.removeValue(forKey: "customAnisetteSerialNumber")
+			}
 		}
 	}
 
@@ -181,14 +190,17 @@ enum SpecialAppHandoff {
 	/// from before PPSign made identities with a serial number has none. With
 	/// nothing handed over SideStore makes its own, and needs
 	/// `anisetteSerialNumber` for it. One opened before (`firstLaunch`) may
-	/// already be signed in with an identity made without, so it's left alone;
-	/// a new one signs out when it first starts.
+	/// already be signed in with an identity made without, so it's left alone,
+	/// unless it has the retired serial; a new one signs out when it first starts.
 	private static func _serialToSave(in prefs: [String: Any], accountConfig: Data?) -> String? {
 		guard let accountConfig else {
-			return prefs["firstLaunch"] == nil ? anisetteSerialNumber : nil
+			let retired = prefs["customAnisetteSerialNumber"] as? String == retiredAnisetteSerialNumber
+			return prefs["firstLaunch"] == nil || retired ? anisetteSerialNumber : nil
 		}
 		let fields = (try? JSONSerialization.jsonObject(with: accountConfig)) as? [String: Any]
-		return fields?["anisetteSerialNumber"] as? String
+		let serial = fields?["anisetteSerialNumber"] as? String
+		// That of a sign-in saved by an older PPSign.
+		return serial == retiredAnisetteSerialNumber ? anisetteSerialNumber : serial
 	}
 
 	private static func _keepsClientInfo(_ saved: String) -> Bool {

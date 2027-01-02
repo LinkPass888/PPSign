@@ -11,13 +11,18 @@
 //! built with serde_json, so names containing quotes are escaped correctly.
 //!
 //! Capability IDs aren't validated here: Swift holds the list, and Apple decides
-//! what a team may enable. Each ID is sent as a separate request, so one refusal
-//! doesn't affect the rest, and every result is returned.
+//! what a team may enable. A PATCH replaces the App ID's whole capability set,
+//! so the App ID's currently enabled capabilities are read from the
+//! bundleIdCapabilities collection, merged with the requested ones and sent in
+//! one request. When that read fails, the plist `features` map is used as a
+//! fallback. Per-capability results keep the same shape for Swift.
 
 use std::ffi::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use isideload::dev::{app_ids::AppIdsApi, device_type::DeveloperDeviceType};
+use isideload::dev::{
+    app_ids::AppIdsApi, developer_session::DeveloperSession, device_type::DeveloperDeviceType,
+};
 use serde::Serialize;
 
 use crate::certs::CertSession;
@@ -37,6 +42,8 @@ struct AppIdInfo {
     name: String,
     /// Feature keys Apple reports as enabled (true) on this App ID.
     enabled_features: Vec<String>,
+    /// RFC3339 expiry Apple reports for the App ID, when it has one.
+    expiration_date: Option<String>,
 }
 
 /// What Apple said about one capability.
@@ -84,6 +91,7 @@ pub unsafe fn appid_list(
                         .filter(|(_, v)| feature_enabled(v))
                         .map(|(k, _)| k.clone())
                         .collect(),
+                    expiration_date: a.expiration_date.map(|d| d.to_xml_format()),
                 })
                 .collect();
             serde_json::to_string(&infos).map_err(|e| format!("serialize app IDs: {e}"))
@@ -107,8 +115,9 @@ pub unsafe fn appid_list(
 }
 
 /// Enable each capability in `capabilities` (comma-separated ids) on the App ID
-/// with `app_id_id`. Always reports per-capability results in `*out_json`
-/// unless the whole call failed before any request went out.
+/// with `app_id_id`, keeping the capabilities already on it. Always reports
+/// per-capability results in `*out_json` unless the whole call failed before
+/// any request went out.
 ///
 /// # Safety
 /// `session` must be a valid pointer from `cert_signin`; the C strings valid;
@@ -157,112 +166,156 @@ pub unsafe fn appid_enable(
                 .ok_or_else(|| format!("App ID {app_id_id} is no longer on this team"))?;
 
             let team_id = team.team_id.clone();
-            let mut results: Vec<CapabilityResult> = Vec::with_capacity(wanted.len());
+            let base_url = format!(
+                "https://developerservices2.apple.com/services/v1/bundleIds/{}",
+                app.app_id_id
+            );
 
+            // Apple replaces the whole capability set on PATCH, so start from
+            // what is enabled now. The JSON:API collection sees capabilities
+            // the plist `features` map does not (the memory limits); fall back
+            // to the known feature-key mapping when it cannot be read.
+            let capabilities_url = format!("{base_url}/bundleIdCapabilities");
+            let existing = match fetch_capabilities(dev, &capabilities_url).await {
+                Ok(caps) => caps,
+                Err(e) => {
+                    tracing::warn!(
+                        "Entitlements: reading capabilities of {} failed, falling back to enabled features — {e}",
+                        app.identifier
+                    );
+                    app.features
+                        .iter()
+                        .filter(|(_, v)| feature_enabled(v))
+                        .filter_map(|(k, _)| {
+                            capability_type_for_feature(k)
+                                .map(|id| (id.to_string(), serde_json::json!([])))
+                        })
+                        .collect()
+                }
+            };
+
+            let mut merged = existing;
             for capability in &wanted {
-                let body = serde_json::json!({
-                    "data": {
+                if !merged.iter().any(|(id, _)| id == capability) {
+                    merged.push((capability.clone(), serde_json::json!([])));
+                }
+            }
+            let merged_ids: Vec<&str> = merged.iter().map(|(id, _)| id.as_str()).collect();
+            tracing::info!(
+                "Entitlements: enabling {:?} on {} with merged capabilities {merged_ids:?}",
+                wanted,
+                app.identifier
+            );
+
+            let entries: Vec<serde_json::Value> = merged
+                .iter()
+                .map(|(capability, settings)| {
+                    serde_json::json!({
                         "relationships": {
-                            "bundleIdCapabilities": {
-                                "data": [{
-                                    "relationships": {
-                                        "capability": {
-                                            "data": { "id": capability, "type": "capabilities" }
-                                        }
-                                    },
-                                    "type": "bundleIdCapabilities",
-                                    "attributes": { "settings": [], "enabled": true }
-                                }]
+                            "capability": {
+                                "data": { "id": capability, "type": "capabilities" }
                             }
                         },
-                        "id": &app.app_id_id,
-                        "attributes": {
-                            "hasExclusiveManagedCapabilities": false,
-                            "teamId": &team_id,
-                            "bundleType": "bundle",
-                            "identifier": &app.identifier,
-                            "seedId": &team_id,
-                            "name": &app.name
-                        },
-                        "type": "bundleIds"
-                    }
+                        "type": "bundleIdCapabilities",
+                        "attributes": { "settings": settings, "enabled": true }
+                    })
                 })
-                .to_string();
-
-                // Fetch headers per request: they carry a one-time anisette
-                // password that can expire during a batch.
-                let mut headers = match dev.get_headers().await {
-                    Ok(h) => h,
-                    Err(e) => {
-                        results.push(CapabilityResult {
-                            capability: capability.clone(),
-                            ok: false,
-                            error: format!("anisette headers: {}", report_text(&e)),
-                        });
-                        continue;
-                    }
-                };
-                // Set the JSON:API content type in this map, not on the builder.
-                // `GrandSlam::patch` already sets `text/x-xml-plist`;
-                // `RequestBuilder::headers` replaces same-named headers, while
-                // `RequestBuilder::header` would add a second Content-Type, which
-                // Apple rejects with an empty 400.
-                for (name, value) in [("Content-Type", JSON_API), ("Accept", JSON_API)] {
-                    match value.parse() {
-                        Ok(v) => {
-                            headers.insert(name, v);
-                        }
-                        Err(_) => continue,
-                    }
+                .collect();
+            let body = serde_json::json!({
+                "data": {
+                    "relationships": {
+                        "bundleIdCapabilities": { "data": entries }
+                    },
+                    "id": &app.app_id_id,
+                    "attributes": {
+                        "hasExclusiveManagedCapabilities": false,
+                        "teamId": &team_id,
+                        "bundleType": "bundle",
+                        "identifier": &app.identifier,
+                        "seedId": &team_id,
+                        "name": &app.name
+                    },
+                    "type": "bundleIds"
                 }
+            })
+            .to_string();
 
-                let url = format!(
-                    "https://developerservices2.apple.com/services/v1/bundleIds/{}",
-                    app.app_id_id
-                );
-                let request = match dev.get_grandslam_client().patch(&url) {
-                    Ok(r) => r,
-                    Err(e) => {
-                        results.push(CapabilityResult {
-                            capability: capability.clone(),
-                            ok: false,
-                            error: format!("build request: {}", report_text(&e)),
-                        });
-                        continue;
+            // Fresh headers for the PATCH: they carry a one-time anisette
+            // password.
+            let mut headers = match dev.get_headers().await {
+                Ok(h) => h,
+                Err(e) => {
+                    let message = format!("anisette headers: {}", report_text(&e));
+                    tracing::warn!(
+                        "Entitlements: enabling {:?} on {} failed — {message}",
+                        wanted,
+                        app.identifier
+                    );
+                    return serde_json::to_string(&all_failed(&wanted, &message))
+                        .map_err(|e| format!("serialize results: {e}"));
+                }
+            };
+            // Set the JSON:API content type in this map, not on the builder.
+            // `GrandSlam::patch` already sets `text/x-xml-plist`;
+            // `RequestBuilder::headers` replaces same-named headers, while
+            // `RequestBuilder::header` would add a second Content-Type, which
+            // Apple rejects with an empty 400.
+            for (name, value) in [("Content-Type", JSON_API), ("Accept", JSON_API)] {
+                match value.parse() {
+                    Ok(v) => {
+                        headers.insert(name, v);
                     }
-                };
+                    Err(_) => continue,
+                }
+            }
 
-                let sent = request.headers(headers).body(body).send().await;
+            let request = match dev.get_grandslam_client().patch(&base_url) {
+                Ok(r) => r,
+                Err(e) => {
+                    let message = format!("build request: {}", report_text(&e));
+                    return serde_json::to_string(&all_failed(&wanted, &message))
+                        .map_err(|e| format!("serialize results: {e}"));
+                }
+            };
 
-                match sent {
-                    Ok(response) => {
-                        let status = response.status();
-                        if status.is_success() {
-                            tracing::info!("Entitlements: {capability} enabled on {}", app.identifier);
-                            results.push(CapabilityResult {
+            let sent = request.headers(headers).body(body).send().await;
+
+            let results: Vec<CapabilityResult> = match sent {
+                Ok(response) => {
+                    let status = response.status();
+                    if status.is_success() {
+                        tracing::info!(
+                            "Entitlements: {merged_ids:?} enabled on {}",
+                            app.identifier
+                        );
+                        wanted
+                            .iter()
+                            .map(|capability| CapabilityResult {
                                 capability: capability.clone(),
                                 ok: true,
                                 error: String::new(),
-                            });
-                        } else {
-                            let detail = response.text().await.unwrap_or_default();
-                            tracing::warn!(
-                                "Entitlements: {capability} refused ({status}) — {detail}"
-                            );
-                            results.push(CapabilityResult {
-                                capability: capability.clone(),
-                                ok: false,
-                                error: summarize_apple_error(status.as_u16(), &detail),
-                            });
-                        }
+                            })
+                            .collect()
+                    } else {
+                        let detail = response.text().await.unwrap_or_default();
+                        tracing::warn!(
+                            "Entitlements: enabling {:?} on {} refused ({status}) — {detail}",
+                            wanted,
+                            app.identifier
+                        );
+                        all_failed(&wanted, &summarize_apple_error(status.as_u16(), &detail))
                     }
-                    Err(e) => results.push(CapabilityResult {
-                        capability: capability.clone(),
-                        ok: false,
-                        error: format!("request failed: {}", error_text(&e)),
-                    }),
                 }
-            }
+                Err(e) => {
+                    let message = format!("request failed: {}", error_text(&e));
+                    tracing::warn!(
+                        "Entitlements: enabling {:?} on {} failed — {message}",
+                        wanted,
+                        app.identifier
+                    );
+                    all_failed(&wanted, &message)
+                }
+            };
 
             serde_json::to_string(&results).map_err(|e| format!("serialize results: {e}"))
         })
@@ -281,6 +334,102 @@ pub unsafe fn appid_enable(
             *out_error = cstr("panic while enabling entitlements");
             2
         }
+    }
+}
+
+/// One failed `CapabilityResult` for each requested capability.
+fn all_failed(wanted: &[String], error: &str) -> Vec<CapabilityResult> {
+    wanted
+        .iter()
+        .map(|capability| CapabilityResult {
+            capability: capability.clone(),
+            ok: false,
+            error: error.to_string(),
+        })
+        .collect()
+}
+
+/// Read the enabled capabilities of an App ID from the JSON:API collection as
+/// `(capabilityType, settings)` pairs.
+async fn fetch_capabilities(
+    dev: &mut DeveloperSession,
+    url: &str,
+) -> Result<Vec<(String, serde_json::Value)>, String> {
+    let mut headers = dev
+        .get_headers()
+        .await
+        .map_err(|e| format!("anisette headers: {}", report_text(&e)))?;
+    for (name, value) in [("Content-Type", JSON_API), ("Accept", JSON_API)] {
+        match value.parse() {
+            Ok(v) => {
+                headers.insert(name, v);
+            }
+            Err(_) => continue,
+        }
+    }
+    let request = dev
+        .get_grandslam_client()
+        .get(url)
+        .map_err(|e| format!("build request: {}", report_text(&e)))?;
+    let response = request
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|e| format!("request failed: {}", error_text(&e)))?;
+    let status = response.status();
+    let detail = response.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(summarize_apple_error(status.as_u16(), &detail));
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(&detail).map_err(|e| format!("read capabilities: {e}"))?;
+    let items = value
+        .get("data")
+        .and_then(|d| d.as_array())
+        .ok_or_else(|| "unexpected capabilities response".to_string())?;
+    let mut capabilities = Vec::new();
+    for item in items {
+        let attributes = item.get("attributes");
+        if attributes
+            .and_then(|a| a.get("enabled"))
+            .and_then(|e| e.as_bool())
+            == Some(false)
+        {
+            continue;
+        }
+        let id = attributes
+            .and_then(|a| a.get("capabilityType"))
+            .and_then(|t| t.as_str())
+            .or_else(|| {
+                item.pointer("/relationships/capability/data/id")
+                    .and_then(|t| t.as_str())
+            });
+        let Some(id) = id else { continue };
+        let settings = attributes
+            .and_then(|a| a.get("settings"))
+            .filter(|s| s.is_array())
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!([]));
+        capabilities.push((id.to_string(), settings));
+    }
+    Ok(capabilities)
+}
+
+/// Maps the plist `features` keys `listAppIds` reports to the JSON:API
+/// `capabilityType` ids. Only known mappings are included: an unknown id in
+/// the PATCH would make Apple refuse the whole request.
+fn capability_type_for_feature(key: &str) -> Option<&'static str> {
+    match key {
+        "APG3427HIY" => Some("APP_GROUPS"),
+        "gameCenter" => Some("GAME_CENTER"),
+        "inAppPurchase" => Some("IN_APP_PURCHASE"),
+        "IAD53UNK2F" => Some("INTER_APP_AUDIO"),
+        "HK421J6T7P" => Some("HEALTHKIT"),
+        "homeKit" => Some("HOMEKIT"),
+        "V66P55NK2I" => Some("PERSONAL_VPN"),
+        "WC421J6T7P" => Some("WIRELESS_ACCESSORY_CONFIGURATION"),
+        "dataProtection" => Some("DATA_PROTECTION"),
+        _ => None,
     }
 }
 

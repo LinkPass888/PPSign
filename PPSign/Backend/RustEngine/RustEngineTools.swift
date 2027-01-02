@@ -60,6 +60,7 @@ extension RustEngine {
 		let identifier: String
 		let name: String
 		var enabledFeatures: [String] = []
+		var expirationDate: Date? = nil
 		var id: String { appIDID }
 	}
 
@@ -188,7 +189,8 @@ extension RustEngine {
 				appIDID: entry["app_id_id"] as? String ?? "",
 				identifier: entry["identifier"] as? String ?? "",
 				name: entry["name"] as? String ?? "",
-				enabledFeatures: entry["enabled_features"] as? [String] ?? []
+				enabledFeatures: entry["enabled_features"] as? [String] ?? [],
+				expirationDate: Self._date(entry["expiration_date"])
 			)
 		}
 	}
@@ -231,6 +233,8 @@ extension RustEngine {
 		if let seconds = value as? Int { return Date(timeIntervalSince1970: Double(seconds)) }
 		if let text = value as? String {
 			let formatter = ISO8601DateFormatter()
+			if let date = formatter.date(from: text) { return date }
+			formatter.formatOptions.insert(.withFractionalSeconds)
 			return formatter.date(from: text)
 		}
 		return nil

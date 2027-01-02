@@ -574,6 +574,13 @@ struct AppIDsView: View {
 }
 
 struct CapabilityPickerView: View {
+	private struct CapabilityOutcome: Identifiable {
+		let capability: String
+		let ok: Bool
+		let error: String
+		var id: String { capability }
+	}
+
 	@State private var _entry: RustEngine.AppIDEntry
 	private let _reload: () async -> RustEngine.AppIDEntry?
 	@Environment(\.dismiss) private var _dismiss
@@ -583,16 +590,62 @@ struct CapabilityPickerView: View {
 		"INCREASED_MEMORY_LIMIT_DEBUGGING",
 	]
 	@State private var _isWorking = false
-	@State private var _result: String?
+	@State private var _outcomes: [CapabilityOutcome] = []
+	@State private var _error: String?
 
 	init(entry: RustEngine.AppIDEntry, reload: @escaping () async -> RustEngine.AppIDEntry?) {
 		__entry = State(initialValue: entry)
 		_reload = reload
 	}
 
+	private var _failedOutcomes: [CapabilityOutcome] {
+		_outcomes.filter { !$0.ok }
+	}
+
 	var body: some View {
 		NavigationStack {
 			List {
+				if _isWorking {
+					Section {
+						HStack(spacing: 8) {
+							ProgressView()
+							Text(.localized("Loading…"))
+								.font(.footnote)
+								.foregroundStyle(.secondary)
+						}
+					}
+				}
+				if let _error {
+					Section {
+						Label(_error, systemImage: "exclamationmark.triangle.fill")
+							.font(.footnote)
+							.foregroundStyle(.red)
+					}
+				} else if !_outcomes.isEmpty {
+					Section {
+						Label(
+							String.localized(
+								"%lld of %lld enabled. Re-sign and reinstall the app for it to take effect.",
+								arguments: _outcomes.count - _failedOutcomes.count, _outcomes.count
+							),
+							systemImage: _failedOutcomes.isEmpty ? "checkmark.circle.fill" : "xmark.circle.fill"
+						)
+						.font(.footnote.weight(.medium))
+						.foregroundStyle(_failedOutcomes.isEmpty ? Color.green : Color.red)
+						ForEach(_failedOutcomes) { outcome in
+							VStack(alignment: .leading, spacing: 2) {
+								Text(_displayName(for: outcome.capability))
+									.font(.footnote.weight(.semibold))
+									.foregroundStyle(.red)
+								if !outcome.error.isEmpty {
+									Text(outcome.error)
+										.font(.footnote)
+										.foregroundStyle(.red)
+								}
+							}
+						}
+					}
+				}
 				Section {
 					ForEach(AppIDsView.capabilities, id: \.id) { capability in
 						Button {
@@ -643,9 +696,6 @@ struct CapabilityPickerView: View {
 						Text(.localized("As reported by Apple. Memory limits are not reported here; enabling them again is harmless."))
 					}
 				}
-				if let _result {
-					Section { Text(_result).font(.footnote) }
-				}
 			}
 			.navigationTitle(.localized("Permissions"))
 			.navigationBarTitleDisplayMode(.inline)
@@ -654,33 +704,49 @@ struct CapabilityPickerView: View {
 					Button(.localized("Cancel")) { _dismiss() }
 				}
 				ToolbarItem(placement: .confirmationAction) {
-					Button(.localized("Enable")) { _enable() }
-						.appToolbarAction()
-						.disabled(_chosen.isEmpty || _isWorking)
+					if _isWorking {
+						ProgressView()
+					} else {
+						Button(.localized("Enable")) { _enable() }
+							.appToolbarAction()
+							.disabled(_chosen.isEmpty)
+					}
 				}
 			}
 		}
 	}
 
+	private func _displayName(for id: String) -> String {
+		AppIDsView.capabilities.first { $0.id == id }?.name ?? id
+	}
+
 	private func _enable() {
 		_isWorking = true
+		_outcomes = []
+		_error = nil
 		Task {
 			do {
 				let results = try await RustEngine.shared.enableCapabilities(
 					appIDID: _entry.appIDID, capabilities: Array(_chosen)
 				)
-				let ok = results.filter { $0["ok"] as? Bool == true }.count
-				_result = String.localized(
-					"%lld of %lld enabled. Re-sign and reinstall the app for it to take effect.",
-					arguments: ok, results.count
-				)
+				_outcomes = results.compactMap { result in
+					guard let capability = result["capability"] as? String else { return nil }
+					return CapabilityOutcome(
+						capability: capability,
+						ok: result["ok"] as? Bool == true,
+						error: result["error"] as? String ?? ""
+					)
+				}
+				if _outcomes.isEmpty {
+					_error = String.localized("An unknown error occurred")
+				}
 				// Apple's answer after the change, not the snapshot from when
 				// this sheet opened; also refreshes the outer list.
 				if let updated = await _reload() {
 					_entry = updated
 				}
 			} catch {
-				_result = error.localizedDescription
+				_error = error.localizedDescription
 			}
 			_isWorking = false
 		}
