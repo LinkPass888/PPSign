@@ -21,7 +21,7 @@
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset=".github/images/Image-light.png"><img alt="PPSign" src=".github/images/Image-light.png"></picture></p>
 
-PPSign is derived from [Feather](https://github.com/claration/Feather) by [claration](https://github.com/claration) and [RyukSign](https://github.com/faroukbmiled/RyukSign) by [faroukbmiled](https://github.com/faroukbmiled), with a Tweak Manager, a file transfer server, a better download manager and curated repositories added on top. Upstream attribution is kept, see [Acknowledgements](#acknowledgements).
+PPSign is derived from [Feather](https://github.com/claration/Feather) by [claration](https://github.com/claration) and [RyukSign](https://github.com/faroukbmiled/RyukSign) by [faroukbmiled](https://github.com/faroukbmiled), with a Tweak Manager, a file transfer server, a better download manager and curated repositories added on top. Upstream attribution is kept, see [Acknowledgements](#-acknowledgements).
 
 ## ✨ Features
 
