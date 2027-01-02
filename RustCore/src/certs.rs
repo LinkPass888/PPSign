@@ -31,6 +31,7 @@ use crate::apple_session;
 use crate::error_text::report_text;
 use crate::ffi_util::{cstr, opt_str, req_str};
 use crate::p12::cert_holds_key;
+use crate::redact;
 use crate::team;
 
 /// Opaque handle owning the runtime, developer session and selected team.
@@ -152,7 +153,7 @@ pub unsafe fn cert_signin(
                 "Certs",
             )
             .await?;
-            tracing::info!("Certs: using team {}", team.team_id);
+            tracing::info!("Certs: using team {}", redact::mask_id(&team.team_id));
 
             let summary = team::summary(&team);
             Ok::<_, String>((dev, team, summary))

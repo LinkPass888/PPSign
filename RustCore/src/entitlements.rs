@@ -10,12 +10,13 @@
 //! Unlike isideload's version, the capability ID is a parameter and the body is
 //! built with serde_json, so names containing quotes are escaped correctly.
 //!
-//! Capability IDs aren't validated here: Swift holds the list, and Apple decides
-//! what a team may enable. A PATCH replaces the App ID's whole capability set,
-//! so the App ID's currently enabled capabilities are read from the
-//! bundleIdCapabilities collection, merged with the requested ones and sent in
-//! one request. When that read fails, the plist `features` map is used as a
-//! fallback. Per-capability results keep the same shape for Swift.
+//! Capability IDs aren't validated here: Apple decides what a team may enable,
+//! and `CAPABILITY_FEATURES` below is the only feature-key ↔ capabilityType
+//! table (App ID listing reports the mapped ids to Swift). A PATCH replaces the
+//! App ID's whole capability set, so the App ID's currently enabled capabilities
+//! are read from the bundleIdCapabilities collection, merged with the requested
+//! ones and sent in one request. When that read fails, the plist `features` map
+//! is used as a fallback. Per-capability results keep the same shape for Swift.
 
 use std::ffi::c_char;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -42,6 +43,9 @@ struct AppIdInfo {
     name: String,
     /// Feature keys Apple reports as enabled (true) on this App ID.
     enabled_features: Vec<String>,
+    /// The matching `capabilityType` ids this app's capability list offers,
+    /// mapped from `enabled_features` through `CAPABILITY_FEATURES`.
+    enabled_capabilities: Vec<String>,
     /// RFC3339 expiry Apple reports for the App ID, when it has one.
     expiration_date: Option<String>,
 }
@@ -81,17 +85,26 @@ pub unsafe fn appid_list(
             let infos: Vec<AppIdInfo> = response
                 .app_ids
                 .iter()
-                .map(|a| AppIdInfo {
-                    app_id_id: a.app_id_id.clone(),
-                    identifier: a.identifier.clone(),
-                    name: a.name.clone(),
-                    enabled_features: a
+                .map(|a| {
+                    let enabled_features: Vec<String> = a
                         .features
                         .iter()
                         .filter(|(_, v)| feature_enabled(v))
                         .map(|(k, _)| k.clone())
-                        .collect(),
-                    expiration_date: a.expiration_date.map(|d| d.to_xml_format()),
+                        .collect();
+                    let enabled_capabilities = enabled_features
+                        .iter()
+                        .filter_map(|key| capability_type_for_feature(key))
+                        .map(str::to_string)
+                        .collect();
+                    AppIdInfo {
+                        app_id_id: a.app_id_id.clone(),
+                        identifier: a.identifier.clone(),
+                        name: a.name.clone(),
+                        enabled_features,
+                        enabled_capabilities,
+                        expiration_date: a.expiration_date.map(|d| d.to_xml_format()),
+                    }
                 })
                 .collect();
             serde_json::to_string(&infos).map_err(|e| format!("serialize app IDs: {e}"))
@@ -415,22 +428,34 @@ async fn fetch_capabilities(
     Ok(capabilities)
 }
 
+/// Every capability the App ID UI offers, as `(capabilityType, feature key)`
+/// pairs. This is the single source for the Swift↔Rust mapping: App ID
+/// listing maps Apple's plist features to `capabilityType` ids with it, and
+/// the PATCH fallback maps them back the same way. `None` marks the
+/// capabilities Apple doesn't report in the plist `features` map.
+const CAPABILITY_FEATURES: &[(&str, Option<&str>)] = &[
+    ("INCREASED_MEMORY_LIMIT", None),
+    ("EXTENDED_VIRTUAL_ADDRESSING", None),
+    ("INCREASED_MEMORY_LIMIT_DEBUGGING", None),
+    ("APP_GROUPS", Some("APG3427HIY")),
+    ("GAME_CENTER", Some("gameCenter")),
+    ("IN_APP_PURCHASE", Some("inAppPurchase")),
+    ("INTER_APP_AUDIO", Some("IAD53UNK2F")),
+    ("HEALTHKIT", Some("HK421J6T7P")),
+    ("HOMEKIT", Some("homeKit")),
+    ("PERSONAL_VPN", Some("V66P55NK2I")),
+    ("WIRELESS_ACCESSORY_CONFIGURATION", Some("WC421J6T7P")),
+    ("DATA_PROTECTION", Some("dataProtection")),
+];
+
 /// Maps the plist `features` keys `listAppIds` reports to the JSON:API
 /// `capabilityType` ids. Only known mappings are included: an unknown id in
 /// the PATCH would make Apple refuse the whole request.
 fn capability_type_for_feature(key: &str) -> Option<&'static str> {
-    match key {
-        "APG3427HIY" => Some("APP_GROUPS"),
-        "gameCenter" => Some("GAME_CENTER"),
-        "inAppPurchase" => Some("IN_APP_PURCHASE"),
-        "IAD53UNK2F" => Some("INTER_APP_AUDIO"),
-        "HK421J6T7P" => Some("HEALTHKIT"),
-        "homeKit" => Some("HOMEKIT"),
-        "V66P55NK2I" => Some("PERSONAL_VPN"),
-        "WC421J6T7P" => Some("WIRELESS_ACCESSORY_CONFIGURATION"),
-        "dataProtection" => Some("DATA_PROTECTION"),
-        _ => None,
-    }
+    CAPABILITY_FEATURES
+        .iter()
+        .find(|(_, feature)| *feature == Some(key))
+        .map(|(id, _)| *id)
 }
 
 /// Whether one entry of Apple's `features` dictionary is on. Most services

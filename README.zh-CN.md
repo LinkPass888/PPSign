@@ -21,7 +21,7 @@
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/images/Image-dark.png"><source media="(prefers-color-scheme: light)" srcset=".github/images/Image-light.png"><img alt="PPSign" src=".github/images/Image-light.png"></picture></p>
 
-PPSign 衍生自 [claration](https://github.com/claration) 的 [Feather](https://github.com/claration/Feather) 与 [faroukbmiled](https://github.com/faroukbmiled) 的 [RyukSign](https://github.com/faroukbmiled/RyukSign)，在此基础上增加了插件管理器、文件传输服务器、更完善的下载管理器与精选软件源。上游署名完整保留，见[致谢](#致谢)。
+PPSign 衍生自 [claration](https://github.com/claration) 的 [Feather](https://github.com/claration/Feather) 与 [faroukbmiled](https://github.com/faroukbmiled) 的 [RyukSign](https://github.com/faroukbmiled/RyukSign)，在此基础上增加了插件管理器、文件传输服务器、更完善的下载管理器与精选软件源。上游署名完整保留，见[致谢](#-致谢)。
 
 ## ✨ 功能
 

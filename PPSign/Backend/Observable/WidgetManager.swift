@@ -98,9 +98,6 @@ final class WidgetManager {
 
 	// MARK: Apple ID
 
-	/// How long an Apple ID provisioning profile lasts.
-	private static let _profileLifetime: TimeInterval = 7 * 24 * 3600
-
 	/// Every Apple ID signed app, the one whose profile ends first at the front.
 	/// A signed record with no certificate was signed with the Apple ID; the
 	/// device enumeration adds installed apps and their real profile expiry when
@@ -111,8 +108,9 @@ final class WidgetManager {
 			var bundleID: String
 			var expiration: Date
 		}
-		let teams = Set(AppleAccountStore.accounts.compactMap(\.teamID))
+		let teams = AppleIDSideloadedResolver.knownTeamIDs
 		let team = AppleAccountStore.selected?.teamID
+		let localSigned = AppleIDSideloadedResolver.localSignedApps()
 		var candidates: [String: Candidate] = [:]
 
 		func add(name: String?, bundleID: String, expiration: Date) {
@@ -128,26 +126,19 @@ final class WidgetManager {
 			}
 		}
 
-		for case let app as Signed in Storage.shared.getAllApps() where app.certificate == nil {
+		for app in localSigned where app.certificate == nil {
 			guard let id = app.identifier else { continue }
 			// Apple ID signing installs as `<bundleID>.<TeamID>`.
-			let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
-			var expiration = ProfileExpiryStore.expiry(for: resigned) ?? ProfileExpiryStore.expiry(for: id)
-			if expiration == nil, let date = app.date {
-				// Never refreshed: 7 days from signing.
-				expiration = date.addingTimeInterval(Self._profileLifetime)
-			}
-			guard let expiration else { continue }
+			let resigned = AppleIDSideloadedResolver.resignedBundleID(id, teamID: team)
+			guard let expiration = AppleIDSideloadedResolver.expiry(for: app) else { continue }
 			add(name: app.name, bundleID: resigned, expiration: expiration)
 		}
 
-		for app in InstalledAppState.cachedDeviceApps {
-			let isAppleID = (app.teamID.map { teams.contains($0) } ?? false)
-				|| teams.contains { app.bundleID.hasSuffix("." + $0) }
-				|| SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
-			guard isAppleID else { continue }
-			guard let expiration = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
-				.compactMap({ $0 }).max() else { continue }
+		for app in AppleIDSideloadedResolver.appleIDApps(
+			InstalledAppState.cachedDeviceApps,
+			signedApps: localSigned
+		) {
+			guard let expiration = AppleIDSideloadedResolver.expiry(for: app) else { continue }
 			add(name: app.name, bundleID: app.bundleID, expiration: expiration)
 		}
 

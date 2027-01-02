@@ -170,15 +170,10 @@ struct JITView: View {
 		_error = nil
 		Task {
 			do {
-				let teams = AppleAccountStore.accounts.compactMap(\.teamID)
 				let allApps = try await RustEngine.shared.sideloadedApps()
 				// Real device list: drop cached icons of apps that are gone.
 				SideloadedIconCache.prune(keeping: Set(allApps.map(\.bundleID)))
-				let apps = allApps.filter { app in
-					if let team = app.teamID, teams.contains(team) { return true }
-					if teams.contains(where: { app.bundleID.hasSuffix("." + $0) }) { return true }
-					return SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
-				}
+				let apps = AppleIDSideloadedResolver.appleIDApps(allApps)
 				_apps = apps
 				_JITAppCache.save(apps)
 			} catch {
@@ -464,21 +459,22 @@ struct AppIDsView: View {
 	@State private var _error: String?
 	@State private var _selected: RustEngine.AppIDEntry?
 
-	/// `feature` is the key Apple reports in the App ID's feature list when
-	/// the capability is on; nil when Apple doesn't report it there.
-	static let capabilities: [(id: String, name: String, feature: String?)] = [
-		("INCREASED_MEMORY_LIMIT", "Increased Memory Limit", nil),
-		("EXTENDED_VIRTUAL_ADDRESSING", "Extended Virtual Addressing", nil),
-		("INCREASED_MEMORY_LIMIT_DEBUGGING", "Increased Debugging Memory Limit", nil),
-		("APP_GROUPS", "App Groups", "APG3427HIY"),
-		("GAME_CENTER", "Game Center", "gameCenter"),
-		("IN_APP_PURCHASE", "In-App Purchase", "inAppPurchase"),
-		("INTER_APP_AUDIO", "Inter-App Audio", "IAD53UNK2F"),
-		("HEALTHKIT", "HealthKit", "HK421J6T7P"),
-		("HOMEKIT", "HomeKit", "homeKit"),
-		("PERSONAL_VPN", "Personal VPN", "V66P55NK2I"),
-		("WIRELESS_ACCESSORY_CONFIGURATION", "Wireless Accessory Configuration", "WC421J6T7P"),
-		("DATA_PROTECTION", "Data Protection", "dataProtection"),
+	/// The capabilityType ids the UI offers and their display names. The
+	/// id ↔ Apple feature-key table lives only in RustCore; `si_appid_list`
+	/// reports each App ID's enabled ids in `enabledCapabilities`.
+	static let capabilities: [(id: String, name: String)] = [
+		("INCREASED_MEMORY_LIMIT", "Increased Memory Limit"),
+		("EXTENDED_VIRTUAL_ADDRESSING", "Extended Virtual Addressing"),
+		("INCREASED_MEMORY_LIMIT_DEBUGGING", "Increased Debugging Memory Limit"),
+		("APP_GROUPS", "App Groups"),
+		("GAME_CENTER", "Game Center"),
+		("IN_APP_PURCHASE", "In-App Purchase"),
+		("INTER_APP_AUDIO", "Inter-App Audio"),
+		("HEALTHKIT", "HealthKit"),
+		("HOMEKIT", "HomeKit"),
+		("PERSONAL_VPN", "Personal VPN"),
+		("WIRELESS_ACCESSORY_CONFIGURATION", "Wireless Accessory Configuration"),
+		("DATA_PROTECTION", "Data Protection"),
 	]
 
 	var body: some View {
@@ -658,8 +654,7 @@ struct CapabilityPickerView: View {
 							HStack {
 								Text(capability.name)
 									.foregroundStyle(.primary)
-								if let feature = capability.feature,
-								   _entry.enabledFeatures.contains(feature) {
+								if _entry.enabledCapabilities.contains(capability.id) {
 									Text(.localized("Enabled"))
 										.font(.caption.weight(.bold))
 										.padding(.horizontal, 6)

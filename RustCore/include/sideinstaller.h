@@ -13,24 +13,6 @@
 extern "C" {
 #endif
 
-// ---------------------------------------------------------------------------
-// Logging spine (STEP 1)
-// ---------------------------------------------------------------------------
-
-// Receives every formatted log line (Rust/idevice tracing output). `msg` is
-// only valid for the duration of the call — copy it. May be invoked from
-// arbitrary Rust threads, so the Swift side must marshal to the main queue.
-typedef void (*SILogCallback)(void *ctx, const char *msg);
-
-// Install the global tracing subscriber. Returns 0 on success, 1 if logging
-// was already initialised. Call once at launch.
-int32_t si_log_init(SILogCallback cb, void *ctx);
-
-// Settings › Verbose logging: nonzero lets idevice's DEBUG lines (every plist,
-// XPC message and pairing step it exchanges) into the log; zero, the launch
-// default, holds them back at INFO. Callable before or after si_log_init.
-void si_log_set_verbose(int32_t verbose);
-
 // Liveness probe. Logs through tracing and returns a heap string describing
 // the linked core. Free with si_string_free().
 char *si_ping(void);
@@ -497,7 +479,10 @@ void si_cert_session_free(CertSession *session);
 // installed again for it to take effect.
 
 // List the team's App IDs. BLOCKS. On success *out_json is a heap JSON array of
-// objects: {app_id_id, identifier, name}. Free with si_string_free.
+// objects: {app_id_id, identifier, name, enabled_features, enabled_capabilities,
+// expiration_date}. `enabled_features` are Apple's plist feature keys that are
+// on; `enabled_capabilities` are the matching capabilityType ids from the App ID
+// UI's capability table. Free with si_string_free.
 int32_t si_appid_list(CertSession *session,
                       char **out_json,
                       char **out_error);

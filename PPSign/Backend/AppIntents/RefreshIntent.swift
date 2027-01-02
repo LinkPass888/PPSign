@@ -60,15 +60,10 @@ enum SelfSignedRefresher {
 	/// fresh provisioning profiles installed via misagent, no re-signing.
 	@MainActor
 	static func refreshAll() async throws -> Int {
-		let teams = AppleAccountStore.accounts.compactMap(\.teamID)
 		let apps = try await RustEngine.shared.sideloadedApps()
 		// Real device list: drop cached icons of apps that are gone.
 		SideloadedIconCache.prune(keeping: Set(apps.map(\.bundleID)))
-		let ids = apps.filter { app in
-			if let team = app.teamID, teams.contains(team) { return true }
-			if teams.contains(where: { app.bundleID.hasSuffix("." + $0) }) { return true }
-			return SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true
-		}.map(\.bundleID)
+		let ids = AppleIDSideloadedResolver.appleIDApps(apps).map(\.bundleID)
 		guard !ids.isEmpty else { return 0 }
 		return try await RustEngine.shared.refreshProfiles(bundleIDs: ids).count
 	}

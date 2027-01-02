@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::apple_session::first_line;
 use crate::error_text::report_text;
+use crate::redact;
 
 /// The error a sign-in stops with when the question went unanswered.
 pub(crate) const NONE_PICKED: &str = "No developer team picked.";
@@ -170,7 +171,10 @@ pub(crate) async fn pick(
         return Err("no development teams on this Apple ID".to_string());
     }
     if let Some(id) = wanted.filter(|id| !teams.iter().any(|t| t.team_id == *id)) {
-        tracing::info!("{label}: team {id} isn't one of this Apple Account's teams any more");
+        tracing::info!(
+            "{label}: team {} isn't one of this Apple Account's teams any more",
+            redact::mask_id(id)
+        );
     }
     let index = match decide(&teams, wanted) {
         Pick::Team(index) => index,

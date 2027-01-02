@@ -33,6 +33,7 @@ use tracing::subscriber::NoSubscriber;
 use crate::apple_session;
 use crate::error_text::report_text;
 use crate::ffi_util::cstr;
+use crate::redact;
 use crate::team;
 
 /// `int (*)(void *ctx, const char *teams_json, char *out_buf, size_t buf_len)`.
@@ -320,7 +321,11 @@ pub unsafe fn apple_signin(
             )
             .await?;
             let summary = team::summary(&team);
-            tracing::info!("Developer session OK; building sideloader ({summary})");
+            tracing::info!(
+                "Developer session OK; building sideloader (team: {} ({}))",
+                redact::mask_name(team.name.as_deref()),
+                redact::mask_id(&team.team_id)
+            );
 
             let cert_ctx = TwoFaCtx(team_ctx.0);
             let mut sideloader = SideloaderBuilder::new(dev_session, apple_id.clone())
@@ -460,7 +465,10 @@ pub unsafe fn sign_ipa(
                 );
                 None
             } else {
-                tracing::info!("Registering device {udid} with the team while signing");
+                tracing::info!(
+                    "Registering device {} with the team while signing",
+                    redact::mask_id(&udid)
+                );
                 Some((name, udid.as_str()))
             };
 

@@ -32,13 +32,6 @@
 			remoteGlobalIDString = 3A2F0EE42E96DA5A009DE4CE;
 			remoteInfo = PPSignWidgetExtensionExtension;
 		};
-		AABA5D1D2DB3C87800BFCD2C /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 3379C1B12DA869A1004372DA /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = 3379C1B82DA869A1004372DA;
-			remoteInfo = PPSign;
-		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -61,7 +54,6 @@
 		3A2F0EBE2E96DA0B009DE4CE /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		3A2F0EC02E96DA0B009DE4CE /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		3A2F0EE52E96DA5A009DE4CE /* PPSignWidgetExtensionExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PPSignWidgetExtensionExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
-		AABA5D192DB3C87800BFCD2C /* PPSignTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PPSignTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -127,11 +119,6 @@
 			path = PPSignWidgetExtension;
 			sourceTree = "<group>";
 		};
-		AABA5D1A2DB3C87800BFCD2C /* PPSignTests */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			path = PPSignTests;
-			sourceTree = "<group>";
-		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -163,13 +150,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AABA5D162DB3C87800BFCD2C /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -187,7 +167,6 @@
 			isa = PBXGroup;
 			children = (
 				3379C1BB2DA869A1004372DA /* PPSign */,
-				AABA5D1A2DB3C87800BFCD2C /* PPSignTests */,
 				3A2F0EC22E96DA0B009DE4CE /* PPSignWidgetExtension */,
 				3A2F0EE82E96DA5A009DE4CE /* PPSignWidgetExtension */,
 				3371F7302DA9ECDD00281AC6 /* Frameworks */,
@@ -199,7 +178,6 @@
 			isa = PBXGroup;
 			children = (
 				3379C1B92DA869A1004372DA /* PPSign.app */,
-				AABA5D192DB3C87800BFCD2C /* PPSignTests.xctest */,
 				3A2F0EE52E96DA5A009DE4CE /* PPSignWidgetExtensionExtension.appex */,
 			);
 			name = Products;
@@ -269,29 +247,6 @@
 			productReference = 3A2F0EE52E96DA5A009DE4CE /* PPSignWidgetExtensionExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
-		AABA5D182DB3C87800BFCD2C /* PPSignTests */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = AABA5D1F2DB3C87800BFCD2C /* Build configuration list for PBXNativeTarget "PPSignTests" */;
-			buildPhases = (
-				AABA5D152DB3C87800BFCD2C /* Sources */,
-				AABA5D162DB3C87800BFCD2C /* Frameworks */,
-				AABA5D172DB3C87800BFCD2C /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				AABA5D1E2DB3C87800BFCD2C /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				AABA5D1A2DB3C87800BFCD2C /* PPSignTests */,
-			);
-			name = PPSignTests;
-			packageProductDependencies = (
-			);
-			productName = PPSignTests;
-			productReference = AABA5D192DB3C87800BFCD2C /* PPSignTests.xctest */;
-			productType = "com.apple.product-type.bundle.unit-test";
-		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -308,10 +263,6 @@
 					};
 					3A2F0EE42E96DA5A009DE4CE = {
 						CreatedOnToolsVersion = 26.0.1;
-					};
-					AABA5D182DB3C87800BFCD2C = {
-						CreatedOnToolsVersion = 16.3;
-						TestTargetID = 3379C1B82DA869A1004372DA;
 					};
 				};
 			};
@@ -353,7 +304,6 @@
 			projectRoot = "";
 			targets = (
 				3379C1B82DA869A1004372DA /* PPSign */,
-				AABA5D182DB3C87800BFCD2C /* PPSignTests */,
 				3A2F0EE42E96DA5A009DE4CE /* PPSignWidgetExtensionExtension */,
 			);
 		};
@@ -368,13 +318,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		3A2F0EE32E96DA5A009DE4CE /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		AABA5D172DB3C87800BFCD2C /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -455,13 +398,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		AABA5D152DB3C87800BFCD2C /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -474,11 +410,6 @@
 			platformFilter = ios;
 			target = 3A2F0EE42E96DA5A009DE4CE /* PPSignWidgetExtensionExtension */;
 			targetProxy = 3A2F0EF42E96DA5D009DE4CE /* PBXContainerItemProxy */;
-		};
-		AABA5D1E2DB3C87800BFCD2C /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = 3379C1B82DA869A1004372DA /* PPSign */;
-			targetProxy = AABA5D1D2DB3C87800BFCD2C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -867,31 +798,6 @@
 			};
 			name = "Debug-distribution";
 		};
-		3379C2402E1E53D700A51209 /* Debug-distribution */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_ENTITLEMENTS = "PPSign/Supporting Files/PPSign.entitlements";
-				CODE_SIGN_IDENTITY = "";
-				CODE_SIGN_STYLE = Manual;
-				COMPRESS_PNG_FILES = NO;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				STRIP_PNG_TEXT = NO;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PPSign.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PPSign";
-			};
-			name = "Debug-distribution";
-		};
 		3379C2412E1E53E400A51209 /* Release-distribution */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1008,32 +914,6 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TVOS_DEPLOYMENT_TARGET = 16.0;
 				XROS_DEPLOYMENT_TARGET = 2.2;
-			};
-			name = "Release-distribution";
-		};
-		3379C2432E1E53E400A51209 /* Release-distribution */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_ENTITLEMENTS = "PPSign/Supporting Files/PPSign.entitlements";
-				CODE_SIGN_IDENTITY = "";
-				CODE_SIGN_STYLE = Manual;
-				COMPRESS_PNG_FILES = NO;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				STRIP_PNG_TEXT = NO;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PPSign.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PPSign";
-				VALIDATE_PRODUCT = YES;
 			};
 			name = "Release-distribution";
 		};
@@ -1206,57 +1086,6 @@
 			};
 			name = "Release-distribution";
 		};
-		AABA5D202DB3C87800BFCD2C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_ENTITLEMENTS = "PPSign/Supporting Files/PPSign.entitlements";
-				CODE_SIGN_IDENTITY = "";
-				CODE_SIGN_STYLE = Manual;
-				COMPRESS_PNG_FILES = NO;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				STRIP_PNG_TEXT = NO;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PPSign.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PPSign";
-			};
-			name = Debug;
-		};
-		AABA5D212DB3C87800BFCD2C /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				BUNDLE_LOADER = "$(TEST_HOST)";
-				CODE_SIGN_ENTITLEMENTS = "PPSign/Supporting Files/PPSign.entitlements";
-				CODE_SIGN_IDENTITY = "";
-				CODE_SIGN_STYLE = Manual;
-				COMPRESS_PNG_FILES = NO;
-				CURRENT_PROJECT_VERSION = 2dbf78cc8947292c963bcef71fbde7ffad2180b4;
-				DEVELOPMENT_TEAM = "";
-				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.linkpass.ppsign.tests;
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				SDKROOT = iphoneos;
-				STRIP_PNG_TEXT = NO;
-				SWIFT_EMIT_LOC_STRINGS = NO;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PPSign.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/PPSign";
-				VALIDATE_PRODUCT = YES;
-			};
-			name = Release;
-		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1289,17 +1118,6 @@
 				3A2F0EF92E96DA5D009DE4CE /* Debug-distribution */,
 				3A2F0EFA2E96DA5D009DE4CE /* Release */,
 				3A2F0EFB2E96DA5D009DE4CE /* Release-distribution */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		AABA5D1F2DB3C87800BFCD2C /* Build configuration list for PBXNativeTarget "PPSignTests" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				AABA5D202DB3C87800BFCD2C /* Debug */,
-				3379C2402E1E53D700A51209 /* Debug-distribution */,
-				AABA5D212DB3C87800BFCD2C /* Release */,
-				3379C2432E1E53E400A51209 /* Release-distribution */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

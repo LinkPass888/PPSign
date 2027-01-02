@@ -550,8 +550,8 @@ class DownloadManager: NSObject, ObservableObject {
 		if notifiableDownloads.count == 1 {
 			let download = notifiableDownloads[0]
 			let percent = Int(download.progress * 100)
-			let bytesFormatted = formatBytes(download.bytesDownloaded)
-			let totalFormatted = formatBytes(download.totalBytes)
+			let bytesFormatted = download.bytesDownloaded.formattedByteCount
+			let totalFormatted = download.totalBytes.formattedByteCount
 
 			content.title = download.fileName
 			content.body = "\(bytesFormatted) / \(totalFormatted)"
@@ -564,8 +564,8 @@ class DownloadManager: NSObject, ObservableObject {
 			let totalBytesDownloaded = notifiableDownloads.reduce(Int64(0)) { $0 + $1.bytesDownloaded }
 			let totalBytesExpected = notifiableDownloads.reduce(Int64(0)) { $0 + $1.totalBytes }
 
-			let bytesFormatted = formatBytes(totalBytesDownloaded)
-			let totalFormatted = formatBytes(totalBytesExpected)
+			let bytesFormatted = totalBytesDownloaded.formattedByteCount
+			let totalFormatted = totalBytesExpected.formattedByteCount
 
 			content.title = .localized("Downloading %lld files", arguments: notifiableDownloads.count)
 			content.subtitle = .localized("Overall Progress: %lld%%", arguments: percent)
@@ -618,18 +618,6 @@ class DownloadManager: NSObject, ObservableObject {
 		UNUserNotificationCenter.current().add(request)
 	}
 
-	// MARK: - Helper Methods
-	
-	private static let _byteCountFormatter: ByteCountFormatter = {
-		let formatter = ByteCountFormatter()
-		formatter.countStyle = .binary
-		return formatter
-	}()
-
-	private func formatBytes(_ bytes: Int64) -> String {
-		Self._byteCountFormatter.string(fromByteCount: bytes)
-	}
-	
 	// MARK: - Public Methods
 	
 	func startDownload(from url: URL, id: String = UUID().uuidString, appName: String? = nil, appDescription: String? = nil, origin: AppOrigin? = nil, resumes: Bool = false) -> Download {

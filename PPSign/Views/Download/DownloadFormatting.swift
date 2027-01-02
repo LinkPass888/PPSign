@@ -15,14 +15,6 @@ extension Int64 {
 	}
 }
 
-// MARK: - Date
-extension Date {
-    func stripTime() -> Date {
-        let components = Calendar.current.dateComponents([.year, .month, .day], from: self)
-        return Calendar.current.date(from: components) ?? self
-    }
-}
-
 struct DownloadNavigationHelper {
     static func handleAppNameTap(for download: Download) {
         let appId = download.id

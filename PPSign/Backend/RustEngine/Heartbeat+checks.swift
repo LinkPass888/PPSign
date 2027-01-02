@@ -351,6 +351,40 @@ extension HeartbeatManager {
 		return selection
 	}
 
+	/// Picks the route to install or self-update over: probes the preferred
+	/// route first and the fallback only if it fails; if neither answers,
+	/// starts the loopback VPN (when auto-connect is on and the pairing
+	/// prerequisite is met) and probes loopback once more. Callers turn a
+	/// still-unavailable selection into their own error type.
+	/// - Parameter onAwaitingVPN: Called on the main actor with `true` while
+	///   the loopback VPN is being opened, then `false` when it finishes.
+	func resolveInstallRoute(
+		onAwaitingVPN: (@MainActor (Bool) -> Void)? = nil
+	) async -> RouteSelection {
+		var selection = await Task.detached(priority: .utility) {
+			HeartbeatManager.shared.selectRoute()
+		}.value
+		if selection.hasAvailableRoute { return selection }
+
+		// Neither route answered. A missing pairing prerequisite can't be
+		// fixed by a VPN; otherwise the loopback VPN may only need starting.
+		let canUseLoopback = await Task.detached(priority: .utility) {
+			HeartbeatManager.shared.hasLoopbackPrerequisite()
+		}.value
+		if LoopbackVPN.isAutoConnectEnabled, canUseLoopback {
+			await onAwaitingVPN?(true)
+			let connected = await LoopbackVPN.ensureConnected()
+			await onAwaitingVPN?(false)
+			if connected {
+				let recheck = await Task.detached(priority: .utility) {
+					HeartbeatManager.shared.probeLoopbackRoute()
+				}.value
+				selection.record(recheck)
+			}
+		}
+		return selection
+	}
+
 	/// Whether direct lockdown failed on this exact local network before,
 	/// so loopback should be tried first.
 	func shouldPreferLoopbackForCurrentNetwork() -> Bool {

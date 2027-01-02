@@ -301,8 +301,6 @@ final class RustEngine: ObservableObject {
 
 	var session: OpaquePointer?
 	let bridge = SignInPromptBridge()
-	var _certSession: OpaquePointer?
-	var _certSessionAccountID: String?
 
 	nonisolated static var storageDirectory: URL {
 		let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -635,6 +633,9 @@ final class RustEngine: ObservableObject {
 		session = nil
 		signedInAccount = nil
 		signInSummary = nil
+		// The developer (certificate/App ID) session belongs to the same
+		// Apple ID; drop it together with the signing session.
+		CertSessionStore.shared.reset()
 	}
 
 	var hasSession: Bool { session != nil }

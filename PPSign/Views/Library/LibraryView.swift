@@ -364,21 +364,10 @@ struct LibraryView: View {
             .sorted { (_isAppleIDSigned($0) ? 0 : 1) < (_isAppleIDSigned($1) ? 0 : 1) }
     }
 
-    /// Apple ID signing appends the team ID to the bundle ID; certificate
-    /// signing keeps it. Known account teams and exact signed records
-    /// classify the rest so a certificate-signed copy with the same base
-    /// bundle ID is never pulled into the Apple ID section.
+    /// Uses the shared resolver with this view's loaded library snapshot, so
+    /// the list, detail and widget never disagree about an app.
     private func _isAppleIDSigned(_ app: RustEngine.SideloadedApp) -> Bool {
-        if SigningIdentityStore.isInstalledWithTeamSuffix(app.bundleID, in: [app]) { return true }
-        let knownTeams = AppleAccountStore.accounts.compactMap(\.teamID)
-        if let team = app.teamID, !team.isEmpty, !knownTeams.isEmpty, !knownTeams.contains(team) {
-            return false
-        }
-        if SigningIdentityStore.choice(for: app.bundleID)?.isAppleID == true { return true }
-        return _signedApps.contains { signed in
-            guard signed.certificate == nil, let id = signed.identifier else { return false }
-            return app.bundleID == id
-        }
+        AppleIDSideloadedResolver.isAppleIDSigned(app, signedApps: Array(_signedApps))
     }
 
     /// One entry per bundle ID: highest version, then latest date.
@@ -618,8 +607,7 @@ struct LibraryView: View {
 
             Spacer()
 
-            if let expiry = [app.profileExpiry, ProfileExpiryStore.expiry(for: app.bundleID)]
-                .compactMap({ $0 }).max() {
+            if let expiry = AppleIDSideloadedResolver.expiry(for: app) {
                 let info = expiry.expirationInfo()
                 Button {
                     _renewDeviceApp(app)
@@ -720,22 +708,8 @@ struct LibraryView: View {
     }
 
     private func _expiryInfo(for app: Signed) -> (Date.ExpirationInfo, Date)? {
-        if let expiry = Storage.shared.getCertificate(from: app)?.expiration {
-            return (expiry.expirationInfo(), expiry)
-        }
-        if app.certificate == nil, let id = app.identifier {
-            let team = AppleAccountStore.selected?.teamID
-            let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
-            if let expiry = ProfileExpiryStore.expiry(for: resigned) {
-                return (expiry.expirationInfo(), expiry)
-            }
-            // Never refreshed here: 7 days from signing.
-            if let date = app.date {
-                let expiry = date.addingTimeInterval(7 * 24 * 3600)
-                return (expiry.expirationInfo(), expiry)
-            }
-        }
-        return nil
+        guard let expiry = AppleIDSideloadedResolver.expiry(for: app) else { return nil }
+        return (expiry.expirationInfo(), expiry)
     }
 
     private func _renewDeviceApp(_ app: RustEngine.SideloadedApp) {
@@ -760,8 +734,7 @@ struct LibraryView: View {
     private func _renewLocalApp(_ app: Signed) {
         guard let id = app.identifier else { return }
         _refreshing.insert(id)
-        let team = AppleAccountStore.selected?.teamID
-        let resigned = team.map { id.hasSuffix("." + $0) ? id : id + "." + $0 } ?? id
+        let resigned = AppleIDSideloadedResolver.resignedBundleID(id)
         Task {
             do {
                 let done = try await RustEngine.shared.refreshProfiles(bundleIDs: [resigned])

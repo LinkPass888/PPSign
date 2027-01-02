@@ -621,25 +621,8 @@ final class SelfUpdateManager: NSObject, ObservableObject {
 
 	@MainActor
 	private func ensureIDeviceRoute() async throws -> RouteSelection {
-		// Probe the preferred route first; the fallback is only probed when
-		// the preferred one fails, matching the install route selection.
-		var selection = await Task.detached(priority: .utility) {
-			HeartbeatManager.shared.selectRoute()
-		}.value
+		let selection = await HeartbeatManager.shared.resolveInstallRoute()
 		if selection.hasAvailableRoute { return selection }
-
-		let canUseLoopback = await Task.detached(priority: .utility) {
-			HeartbeatManager.shared.hasLoopbackPrerequisite()
-		}.value
-		if LoopbackVPN.isAutoConnectEnabled, canUseLoopback {
-			if await LoopbackVPN.ensureConnected() {
-				let recheck = await Task.detached(priority: .utility) {
-					HeartbeatManager.shared.probeLoopbackRoute()
-				}.value
-				selection.record(recheck)
-				if recheck.isAvailable { return selection }
-			}
-		}
 		let message = HeartbeatManager.routeFailureMessage(
 			direct: selection.reason(for: .direct),
 			loopback: selection.reason(for: .loopback)

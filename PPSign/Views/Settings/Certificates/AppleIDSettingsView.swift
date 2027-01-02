@@ -72,6 +72,7 @@ struct AppleIDSettingsView: View {
 			Button(.localized("Delete Account"), role: .destructive) {
 				if let account = _confirmingDelete {
 					if _engine.signedInAccount?.id == account.id { _engine.signOut() }
+					_engine.forgetCertSession(accountID: account.id)
 					AppleAccountStore.remove(account)
 					_accounts = AppleAccountStore.accounts
 				}

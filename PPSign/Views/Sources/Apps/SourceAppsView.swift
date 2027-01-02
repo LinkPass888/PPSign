@@ -143,8 +143,11 @@ struct SourceAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .legacyOpaqueNavigationBar()
         .safeAreaInset(edge: .top, spacing: 0) {
-            if _showsTabBar {
-                SourceTabBarView(selectedTab: _selectedTab, updateCount: _updates.count) { _selectedTab = $0 }
+            VStack(spacing: 0) {
+                _sourceErrorBanner
+                if _showsTabBar {
+                    SourceTabBarView(selectedTab: _selectedTab, updateCount: _updates.count) { _selectedTab = $0 }
+                }
             }
         }
         .toolbarTitleMenu {
@@ -409,6 +412,30 @@ struct SourceAppsView: View {
             }
         }
         return messages.isEmpty ? nil : messages.joined(separator: "\n")
+    }
+
+    /// Non-empty list + a refresh failure: keep the old apps visible, but show
+    /// the real error in a slim banner instead of hiding it behind stale data.
+    @ViewBuilder
+    private var _sourceErrorBanner: some View {
+        if let message = _sourceErrorMessage, let sources = _sources, !sources.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.orange)
+                Text(message)
+                    .font(.footnote)
+                    .foregroundStyle(.primary)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
+        }
     }
 
     @ViewBuilder

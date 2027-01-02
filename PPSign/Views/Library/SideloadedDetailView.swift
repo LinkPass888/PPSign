@@ -13,22 +13,6 @@ struct SideloadedDetailView: View {
 	var onReSign: ((Signed) -> Void)?
 	var onDeleteRecord: ((Signed) -> Void)?
 
-	private static let _detailExpiryFormatter: DateComponentsFormatter = {
-		let formatter = DateComponentsFormatter()
-		formatter.unitsStyle = .full
-		formatter.allowedUnits = [.day, .hour]
-		formatter.maximumUnitCount = 2
-		return formatter
-	}()
-
-	private static let _shortExpiryFormatter: DateComponentsFormatter = {
-		let formatter = DateComponentsFormatter()
-		formatter.unitsStyle = .full
-		formatter.allowedUnits = [.hour, .minute]
-		formatter.maximumUnitCount = 1
-		return formatter
-	}()
-
 	@Environment(\.dismiss) private var _dismiss
 
 	private var _name: String {
@@ -45,38 +29,22 @@ struct SideloadedDetailView: View {
 
 	private var _expiry: Date? {
 		[
-			deviceApp?.profileExpiry,
-			_bundleID.isEmpty ? nil : ProfileExpiryStore.expiry(for: _bundleID),
-			localApp.flatMap { Storage.shared.getCertificate(from: $0)?.expiration },
+			deviceApp.flatMap { AppleIDSideloadedResolver.expiry(for: $0) },
+			localApp.flatMap { AppleIDSideloadedResolver.expiry(for: $0) },
 		]
 		.compactMap { $0 }
 		.max()
 	}
 
 	private var _isAppleIDSigned: Bool {
-		if let localApp {
-			return localApp.certificate == nil
-		}
-		let teams = AppleAccountStore.accounts.compactMap(\.teamID)
-		return teams.contains(where: { _bundleID.hasSuffix("." + $0) })
-			|| (deviceApp?.teamID.map { teams.contains($0) } ?? false)
+		AppleIDSideloadedResolver.isAppleIDSigned(deviceApp: deviceApp, localApp: localApp)
 	}
 
 	private func _detailedExpiryText(for expiry: Date, fallback: String) -> String {
-		let now = Date()
-		guard expiry > now else { return fallback }
-		let interval = expiry.timeIntervalSince(now)
-		let raw: String
-		if interval >= 86_400 {
-			let totalHours = Int(interval / 3_600)
-			let days = totalHours / 24
-			let hours = totalHours % 24
-			raw = Self._detailExpiryFormatter.string(from: DateComponents(day: days, hour: hours))
-				?? fallback
-		} else {
-			raw = Self._shortExpiryFormatter.string(from: now, to: expiry) ?? fallback
+		guard let remaining = AppleIDSideloadedResolver.remainingText(until: expiry), !remaining.isEmpty else {
+			return fallback
 		}
-		return SelfSignedExpiryStyle.spacingCJKUnits(raw)
+		return remaining
 	}
 
 	private var _signer: String {
@@ -95,17 +63,7 @@ struct SideloadedDetailView: View {
 	}
 
 	private var _identityKind: String {
-		if localApp != nil {
-			return localApp?.certificate == nil
-				? .localized("Apple ID")
-				: .localized("Certificate")
-		}
-		let teams = AppleAccountStore.accounts.compactMap(\.teamID)
-		if teams.contains(where: { _bundleID.hasSuffix("." + $0) })
-			|| (deviceApp?.teamID.map { teams.contains($0) } ?? false) {
-			return .localized("Apple ID")
-		}
-		return .localized("Certificate")
+		_isAppleIDSigned ? .localized("Apple ID") : .localized("Certificate")
 	}
 
 	var body: some View {

@@ -18,10 +18,10 @@ mod error_text;
 mod ffi_util;
 mod identity;
 mod ipa;
-mod logging;
 mod p12;
 mod pairing;
 mod pairing_port;
+mod redact;
 mod team;
 mod wireguard;
 
@@ -35,23 +35,6 @@ use ffi_util::cstr;
 pub use account::{SignSession, TeamCb, TwoFactorCb};
 pub use certs::CertSession;
 pub use pairing::{PairCancel, PairResult, PinCb, ReadyCb};
-
-/// Initialise the logging spine. `cb` receives every formatted log line
-/// (idevice's tracing output included). `ctx` is passed back untouched.
-///
-/// Returns 0 on success, 1 if logging was already initialised.
-#[no_mangle]
-pub extern "C" fn si_log_init(cb: logging::LogCallback, ctx: *mut c_void) -> i32 {
-    logging::init(cb, ctx)
-}
-
-/// Settings › Verbose logging: nonzero lets idevice's DEBUG lines (every
-/// plist, XPC message and pairing step it exchanges) into the log, zero holds
-/// them back, as at launch. Callable before or after `si_log_init`.
-#[no_mangle]
-pub extern "C" fn si_log_set_verbose(verbose: i32) {
-    logging::set_verbose(verbose != 0)
-}
 
 /// Liveness probe: logs through `tracing` and returns a string to free.
 #[no_mangle]

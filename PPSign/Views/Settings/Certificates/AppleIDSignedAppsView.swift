@@ -10,22 +10,6 @@ struct AppleIDSignedAppsView: View {
 	@State private var _isLoading = false
 	@State private var _error: String?
 
-	private static let _dayHourFormatter: DateComponentsFormatter = {
-		let formatter = DateComponentsFormatter()
-		formatter.unitsStyle = .full
-		formatter.allowedUnits = [.day, .hour]
-		formatter.maximumUnitCount = 2
-		return formatter
-	}()
-
-	private static let _hourMinuteFormatter: DateComponentsFormatter = {
-		let formatter = DateComponentsFormatter()
-		formatter.unitsStyle = .full
-		formatter.allowedUnits = [.hour, .minute]
-		formatter.maximumUnitCount = 1
-		return formatter
-	}()
-
 	var body: some View {
 		NBList(.localized("Signed Apps")) {
 			Section {
@@ -108,21 +92,9 @@ struct AppleIDSignedAppsView: View {
 	private func _expiryText(for expiration: Date?) -> String {
 		guard let expiration else { return .localized("No expiration time") }
 		let dateText = expiration.formatted(date: .abbreviated, time: .shortened)
-		let now = Date()
-		guard expiration > now else {
+		guard let remaining = AppleIDSideloadedResolver.remainingText(until: expiration) else {
 			return String.localized("Expired %@", arguments: dateText)
 		}
-		let interval = expiration.timeIntervalSince(now)
-		let raw: String
-		if interval >= 86_400 {
-			let totalHours = Int(interval / 3_600)
-			raw = Self._dayHourFormatter.string(
-				from: DateComponents(day: totalHours / 24, hour: totalHours % 24)
-			) ?? ""
-		} else {
-			raw = Self._hourMinuteFormatter.string(from: now, to: expiration) ?? ""
-		}
-		let remaining = SelfSignedExpiryStyle.spacingCJKUnits(raw)
 		return String.localized("Remaining %@ · Expires %@", arguments: remaining, dateText)
 	}
 }

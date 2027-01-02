@@ -234,33 +234,16 @@ final class AppInstaller: ObservableObject {
 		_server = try ServerInstaller(app: app, viewModel: viewModel)
 	}
 
-	/// Picks the route to install over, probing the preferred route first and
-	/// the fallback only if it fails. Returns a selection with an available
-	/// route, or throws the combined per-route error.
+	/// Picks the route to install over via the shared resolver, keeping the
+	/// "Connecting to LocalDevVPN" UI state while the VPN is opening and
+	/// mapping failure to this screen's setup error.
 	private func _selectRoute() async throws -> RouteSelection {
-		var selection = await Task.detached(priority: .utility) {
-			HeartbeatManager.shared.selectRoute()
-		}.value
+		let selection = await HeartbeatManager.shared.resolveInstallRoute { [weak self] awaiting in
+			self?.isAwaitingVPN = awaiting
+		}
 		FileLogger.log("install: selectRoute \(selection.logText)", category: "install")
 		if selection.hasAvailableRoute { return selection }
 
-		// Neither route answered. A missing pairing prerequisite can't be
-		// fixed by a VPN; otherwise the loopback VPN may only need starting.
-		let canUseLoopback = await Task.detached(priority: .utility) {
-			HeartbeatManager.shared.hasLoopbackPrerequisite()
-		}.value
-		if LoopbackVPN.isAutoConnectEnabled, canUseLoopback {
-			isAwaitingVPN = true
-			defer { isAwaitingVPN = false }
-			if await LoopbackVPN.ensureConnected() {
-				let recheck = await Task.detached(priority: .utility) {
-					HeartbeatManager.shared.probeLoopbackRoute()
-				}.value
-				selection.record(recheck)
-				FileLogger.log("install: selectRoute after VPN \(selection.logText)", category: "install")
-				if recheck.isAvailable { return selection }
-			}
-		}
 		let directReason = selection.reason(for: .direct)
 		let loopbackReason = selection.reason(for: .loopback)
 		FileLogger.error(
