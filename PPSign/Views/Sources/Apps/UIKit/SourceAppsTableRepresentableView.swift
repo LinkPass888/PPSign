@@ -7,6 +7,7 @@ import UIKit
 struct SourceAppsTableRepresentableView: UIViewRepresentable {
     let sources: [ASRepository]
     let sourcesVersion: Int
+    let sourceErrorMessage: String?
     @Binding var searchText: String
     @Binding var sortOption: SourceAppsView.SortOption
     @Binding var sortAscending: Bool
@@ -99,10 +100,12 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         }
 
         let changes = detectChanges(coordinator: coordinator)
+        let errorChanged = coordinator.sourceErrorMessage != sourceErrorMessage
         coordinator.sources = sources
         coordinator.sourcesVersion = sourcesVersion
+        coordinator.sourceErrorMessage = sourceErrorMessage
 
-        if changes.sourcesChanged {
+        if changes.sourcesChanged || errorChanged {
             coordinator.updateHeader(in: tableView, news: _news, width: tableView.bounds.width)
         }
 
@@ -153,6 +156,7 @@ struct SourceAppsTableRepresentableView: UIViewRepresentable {
         Coordinator(
             sources: sources,
             sourcesVersion: sourcesVersion,
+            sourceErrorMessage: sourceErrorMessage,
             searchText: searchText,
             sortOption: sortOption,
             sortAscending: sortAscending,
@@ -168,6 +172,7 @@ extension SourceAppsTableRepresentableView {
     final class Coordinator: NSObject, UITableViewDataSource, UITableViewDelegate {
         var sources: [ASRepository]
         var sourcesVersion: Int = 0
+        var sourceErrorMessage: String?
         var searchText: String
         var sortOption: SourceAppsView.SortOption
         var sortAscending: Bool
@@ -181,6 +186,7 @@ extension SourceAppsTableRepresentableView {
         let searchDelegate = SourceSearchBarDelegate()
         var searchTextBinding: Binding<String>?
         private var headerContainer: UIView?
+        private var errorBannerView: SourceErrorBannerView?
         private var newsHost: UIHostingController<SourceNewsView>?
         private var headerWidth: CGFloat = 0
         private var headerHeight: CGFloat = 0
@@ -281,6 +287,7 @@ extension SourceAppsTableRepresentableView {
         init(
             sources: [ASRepository],
             sourcesVersion: Int,
+            sourceErrorMessage: String?,
             searchText: String,
             sortOption: SourceAppsView.SortOption,
             sortAscending: Bool,
@@ -296,6 +303,7 @@ extension SourceAppsTableRepresentableView {
             self.onRefresh = onRefresh
             self.onReload = onReload
             self.sourcesVersion = sourcesVersion
+            self.sourceErrorMessage = sourceErrorMessage
             super.init()
 
             searchBar.delegate = searchDelegate
@@ -328,13 +336,17 @@ extension SourceAppsTableRepresentableView {
 
         // MARK: - Table Header (Search Bar + News)
 
-        /// Builds/updates the table header: the search bar on top, and the news strip below when present.
+        /// Builds/updates the table header: the error banner on top (when the
+        /// source failed), the search bar below it, and the news strip last.
         func updateHeader(in tableView: UITableView, news: [ASRepository.News], width: CGFloat) {
             guard width > 0 else { return }
 
             let searchHeight = self.searchHeight(for: width)
             let hasNews = !news.isEmpty
             let newsHeight: CGFloat = hasNews ? 161 : 0
+            let trimmedError = sourceErrorMessage?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let bannerMessage = (trimmedError?.isEmpty == false) ? trimmedError : nil
+            let bannerHeight = bannerMessage.map { SourceErrorBannerView.height(for: $0, width: width) } ?? 0
 
             let container: UIView
             if let existing = headerContainer {
@@ -346,7 +358,23 @@ extension SourceAppsTableRepresentableView {
                 headerContainer = container
             }
 
-            searchBar.frame = CGRect(x: 0, y: 0, width: width, height: searchHeight)
+            if let bannerMessage {
+                let banner: SourceErrorBannerView
+                if let existing = errorBannerView {
+                    banner = existing
+                } else {
+                    banner = SourceErrorBannerView(frame: .zero)
+                    container.addSubview(banner)
+                    errorBannerView = banner
+                }
+                banner.configure(message: bannerMessage)
+                banner.frame = CGRect(x: 0, y: 0, width: width, height: bannerHeight)
+            } else if let banner = errorBannerView {
+                banner.removeFromSuperview()
+                errorBannerView = nil
+            }
+
+            searchBar.frame = CGRect(x: 0, y: bannerHeight, width: width, height: searchHeight)
 
             if hasNews {
                 let host: UIHostingController<SourceNewsView>
@@ -360,13 +388,13 @@ extension SourceAppsTableRepresentableView {
                     container.addSubview(host.view)
                     newsHost = host
                 }
-                host.view.frame = CGRect(x: 0, y: searchHeight, width: width, height: newsHeight)
+                host.view.frame = CGRect(x: 0, y: bannerHeight + searchHeight, width: width, height: newsHeight)
             } else if let host = newsHost {
                 host.view.removeFromSuperview()
                 newsHost = nil
             }
 
-            let height = searchHeight + newsHeight
+            let height = bannerHeight + searchHeight + newsHeight
             container.frame = CGRect(x: 0, y: 0, width: width, height: height)
 
             if tableView.tableHeaderView !== container || abs(headerHeight - height) > 0.5 || abs(headerWidth - width) > 0.5 {
@@ -556,5 +584,81 @@ private final class HeaderSizingTableView: UITableView {
         guard width > 0, abs(width - lastLaidOutWidth) > 0.5 else { return }
         lastLaidOutWidth = width
         onWidthChange?(width)
+    }
+}
+
+// MARK: - Source Error Banner
+/// Slim banner at the top of the table header, above the search bar, so a
+/// refresh failure never covers the search field.
+private final class SourceErrorBannerView: UIView {
+    private static let horizontalPadding: CGFloat = 16
+    private static let verticalPadding: CGFloat = 10
+    private static let iconWidth: CGFloat = 16
+    private static let iconSpacing: CGFloat = 8
+
+    private let iconView = UIImageView(image: UIImage(systemName: "exclamationmark.triangle.fill"))
+    private let messageLabel = UILabel()
+    private let divider = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .secondarySystemBackground
+
+        iconView.tintColor = .systemOrange
+        iconView.contentMode = .scaleAspectFit
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+
+        messageLabel.font = .preferredFont(forTextStyle: .footnote)
+        messageLabel.adjustsFontForContentSizeCategory = true
+        messageLabel.textColor = .label
+        messageLabel.numberOfLines = 3
+        messageLabel.lineBreakMode = .byTruncatingTail
+        messageLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        divider.backgroundColor = .separator
+        divider.translatesAutoresizingMaskIntoConstraints = true
+
+        addSubview(iconView)
+        addSubview(messageLabel)
+        addSubview(divider)
+
+        NSLayoutConstraint.activate([
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Self.horizontalPadding),
+            iconView.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalPadding + 1),
+            iconView.widthAnchor.constraint(equalToConstant: Self.iconWidth),
+            iconView.heightAnchor.constraint(equalToConstant: Self.iconWidth),
+            messageLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: Self.iconSpacing),
+            messageLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.horizontalPadding),
+            messageLabel.topAnchor.constraint(equalTo: topAnchor, constant: Self.verticalPadding),
+            messageLabel.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -Self.verticalPadding),
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let hairline = 1 / max(traitCollection.displayScale, 1)
+        divider.frame = CGRect(x: 0, y: bounds.height - hairline, width: bounds.width, height: hairline)
+    }
+
+    func configure(message: String) {
+        messageLabel.text = message
+    }
+
+    static func height(for message: String, width: CGFloat) -> CGFloat {
+        guard width > 0 else { return 0 }
+        let font = UIFont.preferredFont(forTextStyle: .footnote)
+        let labelWidth = max(width - Self.horizontalPadding * 2 - Self.iconWidth - Self.iconSpacing, 1)
+        let bounding = (message as NSString).boundingRect(
+            with: CGSize(width: labelWidth, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [.font: font],
+            context: nil
+        )
+        let textHeight = min(ceil(bounding.height), ceil(font.lineHeight * 3))
+        return max(textHeight, ceil(font.lineHeight)) + Self.verticalPadding * 2
     }
 }

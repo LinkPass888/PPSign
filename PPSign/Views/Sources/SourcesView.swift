@@ -459,7 +459,8 @@ struct SourcesView: View {
 				viewModel: viewModel,
 				onRefresh: {
 					await self.viewModel.fetchSources(self._sources, refresh: true)
-				}
+				},
+				isSingleSource: true
 			)
 		} label: {
 			SourcesCellView(source: source, isWide: isWide)

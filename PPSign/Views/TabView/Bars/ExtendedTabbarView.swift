@@ -122,7 +122,7 @@ struct ExtendedTabbarView: View {
                 ForEach(_sources, id: \.identifier) { source in
                     Tab(value: TabSelection.source(source.identifier ?? "")) {
                         NavigationStack {
-                            _sourceApps([source])
+                            _sourceApps([source], isSingleSource: true)
                         }
                     } label: {
                         _icon(source.name ?? .localized("Unknown"), iconUrl: source.iconURL)
@@ -202,13 +202,14 @@ struct ExtendedTabbarView: View {
     }
     
     // The sidebar can open these before the Sources tab has loaded anything.
-    private func _sourceApps(_ sources: [AltSource], title: String? = nil, favoritesOnly: Bool = false) -> some View {
+    private func _sourceApps(_ sources: [AltSource], title: String? = nil, favoritesOnly: Bool = false, isSingleSource: Bool = false) -> some View {
         SourceAppsView(
             object: sources,
             viewModel: viewModel,
             onRefresh: { await viewModel.fetchSources(_sources, refresh: true) },
             title: title,
-            favoritesOnly: favoritesOnly
+            favoritesOnly: favoritesOnly,
+            isSingleSource: isSingleSource
         )
         .task { await viewModel.fetchSources(_sources) }
     }

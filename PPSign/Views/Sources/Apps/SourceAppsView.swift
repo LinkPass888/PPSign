@@ -89,6 +89,10 @@ struct SourceAppsView: View {
     var isSourcesRoot = false
     var title: String? = nil
     var favoritesOnly = false
+    /// True only for the page of one specific source; aggregate pages (all
+    /// sources, favorites, groups) stay quiet so one failed source doesn't
+    /// put an error banner above unrelated apps.
+    var isSingleSource = false
     
     private var _updates: [AppUpdate] {
         favoritesOnly ? [] : updateChecker.updates(in: Set(object.compactMap(\.identifier)))
@@ -143,11 +147,8 @@ struct SourceAppsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .legacyOpaqueNavigationBar()
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                _sourceErrorBanner
-                if _showsTabBar {
-                    SourceTabBarView(selectedTab: _selectedTab, updateCount: _updates.count) { _selectedTab = $0 }
-                }
+            if _showsTabBar {
+                SourceTabBarView(selectedTab: _selectedTab, updateCount: _updates.count) { _selectedTab = $0 }
             }
         }
         .toolbarTitleMenu {
@@ -236,6 +237,7 @@ struct SourceAppsView: View {
         SourceAppsTableRepresentableView(
             sources: sources,
             sourcesVersion: _sourcesVersion,
+            sourceErrorMessage: _visibleSourceErrorMessage,
             searchText: $_searchText,
             sortOption: $_sortOption,
             sortAscending: $_sortAscending,
@@ -414,28 +416,12 @@ struct SourceAppsView: View {
         return messages.isEmpty ? nil : messages.joined(separator: "\n")
     }
 
-    /// Non-empty list + a refresh failure: keep the old apps visible, but show
-    /// the real error in a slim banner instead of hiding it behind stale data.
-    @ViewBuilder
-    private var _sourceErrorBanner: some View {
-        if let message = _sourceErrorMessage, let sources = _sources, !sources.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
-                    .lineLimit(3)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.bar)
-            .overlay(alignment: .bottom) { Divider() }
-        }
+    /// Error shown above the list: only on a single source's own page, and
+    /// only while its apps are on screen (the empty state shows the same
+    /// error in its own view instead).
+    private var _visibleSourceErrorMessage: String? {
+        guard isSingleSource, !favoritesOnly, object.count == 1 else { return nil }
+        return _sourceErrorMessage
     }
 
     @ViewBuilder
